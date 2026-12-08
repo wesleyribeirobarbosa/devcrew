@@ -288,6 +288,8 @@ code, pre { font-family: var(--mono); }
 .mini.hot .mini__bar i { background: var(--red); }
 .mini b { color: var(--text); font-weight: 600; }
 .mini.hot b { color: var(--red); }
+.card__tok { font: 600 11px var(--mono); color: var(--text); }
+.card-tokens { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .editor-meters { display: flex; flex-direction: column; gap: 12px; }
 .usage.stale .mini, .editor-meters.stale { opacity: .55; }
 .stale-tag { font: 600 11px var(--mono); color: var(--amber); white-space: nowrap; }

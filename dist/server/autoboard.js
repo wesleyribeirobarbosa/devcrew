@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { OPEN, cardForSession, commentCard, createCard, findCard, readBoard, updateCard } from '../board.js';
+import { COUNTED, OPEN, addCardTokens, cardForSession, commentCard, createCard, findCard, readBoard, updateCard } from '../board.js';
 import { projectDir } from '../paths.js';
 import { findRole, loadRoles } from '../roles.js';
 import { clip } from './normalize.js';
@@ -27,6 +27,34 @@ export function verdict(text) {
  */
 export class AutoBoard {
     roleCache = new Map();
+    /** The tokens each session had already spent, to charge cards only with what comes after. */
+    seen = new Map();
+    /** Sessions already known (loaded from disk) start from what they had spent, not from zero. */
+    constructor(sessions = []) {
+        for (const s of sessions)
+            this.seen.set(s.key, structuredClone(s.models));
+    }
+    /** What a session spent since the last event, per model. Null when nothing. */
+    spent(s) {
+        const before = this.seen.get(s.key) ?? {};
+        const out = {};
+        for (const [model, t] of Object.entries(s.models)) {
+            const b = before[model];
+            const d = {};
+            let any = false;
+            for (const k of ['input', 'output', 'cacheRead', 'cacheWrite', 'turns']) {
+                const n = (t[k] ?? 0) - (b?.[k] ?? 0);
+                if (n > 0) {
+                    d[k] = n;
+                    any = true;
+                }
+            }
+            if (any)
+                out[model] = d;
+        }
+        this.seen.set(s.key, structuredClone(s.models));
+        return Object.keys(out).length ? out : null;
+    }
     roles(project) {
         const hit = this.roleCache.get(project);
         if (hit && Date.now() - hit.at < 30_000)
@@ -36,10 +64,20 @@ export class AutoBoard {
         return roles;
     }
     handle(e, session) {
-        const project = e.project;
+        const spent = session ? this.spent(session) : null;
+        const project = e.project ?? session?.project;
         if (!project || !existsSync(join(projectDir(project), 'board.json')))
             return;
         try {
+            // Tokens go to the card the session works on, while it is with the Developer or past it,
+            // before this event moves anything.
+            if (spent && session) {
+                const card = cardForSession(project, session.key);
+                if (card && COUNTED.includes(card.status))
+                    addCardTokens(project, card.id, spent);
+            }
+            if (!e.project)
+                return;
             this.apply(project, e, session);
         }
         catch {

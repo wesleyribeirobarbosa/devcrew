@@ -2,6 +2,10 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.5.0] - 2026-12-08
+
+- **Tokens per card:** from the moment the Developer picks a card up, the tokens its session spends are added to the card while it is in `doing`, `review` and `qa` (QA rejections included). The card shows the total (`⚡ 120k`) and its details split it into input, output and cache, per model. Saved in `board.json`, so it survives restarts. Claude Code usage is now also read when a subagent starts, and before the event that moves the card, so each role's tokens land in the right column.
+
 ## [0.4.1] - 2026-12-08
 
 - **Stale plan usage is marked:** plan limits more than 30 minutes old are dimmed in the editor bar with a **⚠ 2h ago** tag, and the details explain why. The Claude desktop app saves its usage only when it opens, when a limit is reached and when the 5-hour window resets, and its Code tab does not run the status line, so the real usage may be higher than shown.

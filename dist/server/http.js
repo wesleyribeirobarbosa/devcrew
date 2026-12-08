@@ -71,7 +71,7 @@ export function startServer(opts) {
     void refreshLimits(true);
     const limitTimer = setInterval(() => void refreshLimits(), 60_000);
     limitTimer.unref();
-    const autoboard = new AutoBoard();
+    const autoboard = new AutoBoard(store.sessions.values());
     store.on('event', (e) => {
         broadcast('crew', e);
         if (e.session)

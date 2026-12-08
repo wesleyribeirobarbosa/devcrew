@@ -24,6 +24,18 @@ export interface Move {
   note?: string;
 }
 
+/** Tokens one model spent, as counted from the editor (same shape as the server's usage). */
+export interface CardTokens {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  turns: number;
+}
+
+/** Columns where the work on a card is counted: from the Developer onwards. */
+export const COUNTED: readonly Column[] = ['doing', 'review', 'qa'];
+
 export interface Card {
   id: string;
   title: string;
@@ -38,6 +50,8 @@ export interface Card {
   rejections: number;
   /** Editor session (source:id) working on the card, set by the automatic board. */
   session: string | null;
+  /** Tokens spent per model while the card was in doing, review or qa. */
+  tokens: Record<string, CardTokens>;
   createdAt: string;
   updatedAt: string;
 }
@@ -68,7 +82,7 @@ export function readBoard(project: string): Board {
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as Board;
     if (!Array.isArray(parsed.cards)) return emptyBoard();
-    const cards = parsed.cards.map((c) => ({ ...c, history: c.history ?? [], rejections: c.rejections ?? 0, session: c.session ?? null, comments: c.comments ?? [], acceptance: c.acceptance ?? [] }));
+    const cards = parsed.cards.map((c) => ({ ...c, history: c.history ?? [], rejections: c.rejections ?? 0, session: c.session ?? null, tokens: c.tokens ?? {}, comments: c.comments ?? [], acceptance: c.acceptance ?? [] }));
     return { version: 1, next: parsed.next || cards.length + 1, cards };
   } catch {
     throw new BoardError(`Could not read ${file}: it is not valid JSON.`);
@@ -143,6 +157,7 @@ export function createCard(project: string, input: NewCard, by = 'agent', note?:
       history: [],
       rejections: 0,
       session: input.session ?? null,
+      tokens: {},
       createdAt: now(),
       updatedAt: now(),
     };
@@ -176,6 +191,18 @@ export function updateCard(project: string, id: string, patch: CardPatch, by = '
     if (patch.assignee !== undefined) card.assignee = patch.assignee || null;
     if (patch.session !== undefined) card.session = patch.session;
     card.updatedAt = now();
+    return card;
+  });
+}
+
+/** Adds tokens to a card. It does not count as an update: the card keeps its place and its date. */
+export function addCardTokens(project: string, id: string, delta: Record<string, Partial<CardTokens>>): Card {
+  return mutateBoard(project, (b) => {
+    const card = find(b, id);
+    for (const [model, t] of Object.entries(delta)) {
+      const acc = (card.tokens[model] ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 });
+      for (const k of ['input', 'output', 'cacheRead', 'cacheWrite', 'turns'] as const) acc[k] += t[k] ?? 0;
+    }
     return card;
   });
 }

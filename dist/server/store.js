@@ -60,11 +60,15 @@ export class Store extends EventEmitter {
             if (m)
                 e.model = m;
         }
-        const added = this.add(relativize(e));
-        // Claude Code writes tokens and models to the session transcript: count them when a turn ends.
-        // At the end of a turn, and every 20 seconds while one runs.
+        // Claude Code writes tokens and models to the session transcript: count them when a turn ends,
+        // when a subagent starts or stops, and every 20 seconds while one runs. They are counted before
+        // the event itself, so the tokens land on a card in the column it was in while they were spent.
+        this.countClaudeUsage(e, d);
+        return this.add(relativize(e));
+    }
+    countClaudeUsage(e, d) {
         const key = `claude:${e.session}`;
-        const due = ['stop', 'subagent.stop', 'session.end', 'session.start'].includes(e.kind) || Date.now() - (this.usageAt.get(key) ?? 0) > 20_000;
+        const due = ['stop', 'subagent.start', 'subagent.stop', 'session.end', 'session.start'].includes(e.kind) || Date.now() - (this.usageAt.get(key) ?? 0) > 20_000;
         if (e.source === 'claude' && e.session && typeof d.transcript_path === 'string' && due) {
             this.usageAt.set(key, Date.now());
             const models = safe(() => claudeSessionUsage(d.transcript_path));
@@ -73,7 +77,6 @@ export class Store extends EventEmitter {
                 this.add({ id: eventId(), at: Date.now(), source: 'claude', kind: 'usage', project: e.project, session: e.session, role: null, title: 'Usage', models });
             }
         }
-        return added;
     }
     usageAt = new Map();
     /** Which devcrew project a session works in, learned from the paths its events touch. */

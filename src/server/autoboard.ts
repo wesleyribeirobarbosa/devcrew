@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Card, type Column, OPEN, cardForSession, commentCard, createCard, findCard, readBoard, updateCard } from '../board.js';
+import { type Card, type Column, COUNTED, OPEN, addCardTokens, cardForSession, commentCard, createCard, findCard, readBoard, updateCard } from '../board.js';
 import { projectDir } from '../paths.js';
 import { type Role, findRole, loadRoles } from '../roles.js';
 import { type CrewEvent, clip } from './normalize.js';
 import type { Session } from './store.js';
+import type { Tokens } from './usage.js';
 
 /** What starting each role means for its card. */
 const START: Record<string, (c: Column) => Column> = {
@@ -32,6 +33,34 @@ export function verdict(text: string | undefined): 'pass' | 'fail' | null {
  */
 export class AutoBoard {
   private roleCache = new Map<string, { at: number; roles: Role[] }>();
+  /** The tokens each session had already spent, to charge cards only with what comes after. */
+  private seen = new Map<string, Record<string, Tokens>>();
+
+  /** Sessions already known (loaded from disk) start from what they had spent, not from zero. */
+  constructor(sessions: Iterable<Session> = []) {
+    for (const s of sessions) this.seen.set(s.key, structuredClone(s.models));
+  }
+
+  /** What a session spent since the last event, per model. Null when nothing. */
+  private spent(s: Session): Record<string, Partial<Tokens>> | null {
+    const before = this.seen.get(s.key) ?? {};
+    const out: Record<string, Partial<Tokens>> = {};
+    for (const [model, t] of Object.entries(s.models)) {
+      const b = before[model];
+      const d: Partial<Tokens> = {};
+      let any = false;
+      for (const k of ['input', 'output', 'cacheRead', 'cacheWrite', 'turns'] as const) {
+        const n = (t[k] ?? 0) - (b?.[k] ?? 0);
+        if (n > 0) {
+          d[k] = n;
+          any = true;
+        }
+      }
+      if (any) out[model] = d;
+    }
+    this.seen.set(s.key, structuredClone(s.models));
+    return Object.keys(out).length ? out : null;
+  }
 
   private roles(project: string): Role[] {
     const hit = this.roleCache.get(project);
@@ -42,9 +71,17 @@ export class AutoBoard {
   }
 
   handle(e: CrewEvent, session: Session | undefined): void {
-    const project = e.project;
+    const spent = session ? this.spent(session) : null;
+    const project = e.project ?? session?.project;
     if (!project || !existsSync(join(projectDir(project), 'board.json'))) return;
     try {
+      // Tokens go to the card the session works on, while it is with the Developer or past it,
+      // before this event moves anything.
+      if (spent && session) {
+        const card = cardForSession(project, session.key);
+        if (card && COUNTED.includes(card.status)) addCardTokens(project, card.id, spent);
+      }
+      if (!e.project) return;
       this.apply(project, e, session);
     } catch {
       // A locked or broken board must never break event intake.

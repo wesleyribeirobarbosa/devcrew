@@ -5,6 +5,8 @@ import { projectDir } from './paths.js';
 export const COLUMNS = ['backlog', 'todo', 'doing', 'review', 'qa', 'done', 'cancelled'];
 /** Columns where a card is still open work. */
 export const OPEN = ['backlog', 'todo', 'doing', 'review', 'qa'];
+/** Columns where the work on a card is counted: from the Developer onwards. */
+export const COUNTED = ['doing', 'review', 'qa'];
 export class BoardError extends Error {
 }
 export function isColumn(v) {
@@ -24,7 +26,7 @@ export function readBoard(project) {
         const parsed = JSON.parse(readFileSync(file, 'utf8'));
         if (!Array.isArray(parsed.cards))
             return emptyBoard();
-        const cards = parsed.cards.map((c) => ({ ...c, history: c.history ?? [], rejections: c.rejections ?? 0, session: c.session ?? null, comments: c.comments ?? [], acceptance: c.acceptance ?? [] }));
+        const cards = parsed.cards.map((c) => ({ ...c, history: c.history ?? [], rejections: c.rejections ?? 0, session: c.session ?? null, tokens: c.tokens ?? {}, comments: c.comments ?? [], acceptance: c.acceptance ?? [] }));
         return { version: 1, next: parsed.next || cards.length + 1, cards };
     }
     catch {
@@ -93,6 +95,7 @@ export function createCard(project, input, by = 'agent', note) {
             history: [],
             rejections: 0,
             session: input.session ?? null,
+            tokens: {},
             createdAt: now(),
             updatedAt: now(),
         };
@@ -127,6 +130,18 @@ export function updateCard(project, id, patch, by = 'agent', note) {
         if (patch.session !== undefined)
             card.session = patch.session;
         card.updatedAt = now();
+        return card;
+    });
+}
+/** Adds tokens to a card. It does not count as an update: the card keeps its place and its date. */
+export function addCardTokens(project, id, delta) {
+    return mutateBoard(project, (b) => {
+        const card = find(b, id);
+        for (const [model, t] of Object.entries(delta)) {
+            const acc = (card.tokens[model] ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 });
+            for (const k of ['input', 'output', 'cacheRead', 'cacheWrite', 'turns'])
+                acc[k] += t[k] ?? 0;
+        }
         return card;
     });
 }
