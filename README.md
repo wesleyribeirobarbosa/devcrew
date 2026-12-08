@@ -21,7 +21,7 @@ You write the roles once. devcrew turns them into subagents in all three editors
 Requires Node.js 20+.
 
 ```bash
-npm install -g github:wesleyribeirobarbosa/devcrew
+npm install -g https://github.com/wesleyribeirobarbosa/devcrew/archive/refs/heads/main.tar.gz
 ```
 
 ```bash
@@ -37,7 +37,7 @@ Restart Claude Code, Cursor and Kiro (or reopen the project) so they load the ne
 
 > Use the po agent to turn "players say the jump feels floaty on mobile" into cards, then have the tech-lead plan C-001.
 
-Without a global install, `npx github:wesleyribeirobarbosa/devcrew init` works too. In that case the editors start the MCP server from the copy npx downloaded, so a global install is the more stable choice.
+Install devcrew globally: the editors start its MCP server with the `devcrew` command, so it has to stay on your PATH. Use the tarball URL above. Recent npm versions install `github:` specs globally as a link to a temporary folder, which breaks once npm cleans it.
 
 ## How it works
 
@@ -139,7 +139,7 @@ Anything else (another command, a file outside the project, an unknown tool) sho
 | `maxFixLoops` | How many times QA can send a card back to the dev in one run. |
 | `allowCommands` | Shell commands that run without asking. `*` is a wildcard, and chained commands must all match. |
 
-Agent SDK runs bill like Claude Code usage. To skip that feature (it brings the SDK's native binary), install with `npm install -g --omit=optional github:wesleyribeirobarbosa/devcrew`. The team, the board and the dashboard still work.
+Agent SDK runs bill like Claude Code usage. To skip that feature (it brings the SDK's native binary), install with `npm install -g --omit=optional https://github.com/wesleyribeirobarbosa/devcrew/archive/refs/heads/main.tar.gz`. The team, the board and the dashboard still work.
 
 ## What `devcrew init` writes
 
