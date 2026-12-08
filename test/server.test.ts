@@ -43,7 +43,7 @@ describe('server', () => {
     expect((await call('/')).headers.get('content-type')).toMatch(/text\/html/);
     const state = await (await call('/api/state')).json();
     expect(state.projects.map((p: any) => p.path)).toEqual([project]);
-    expect(state.defaultRoles.map((r: any) => r.id)).toEqual(['po', 'tech-lead', 'dev', 'qa']);
+    expect(state.defaultRoles.map((r: any) => r.id)).toEqual(['po', 'tech-lead', 'dev', 'qa', 'intern']);
   });
 
   it('turns hook calls from each editor into events and sessions', async () => {

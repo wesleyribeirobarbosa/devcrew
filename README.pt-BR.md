@@ -1,0 +1,206 @@
+# devcrew
+
+*[Read in English](README.md)*
+
+**Uma equipe fixa de agentes (Product Owner, Tech Lead, Developer, QA) para Claude Code, Cursor e Kiro, com um painel local que acompanha tudo o que eles fazem.**
+
+[![CI](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml/badge.svg)](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wesleyribeirobarbosa/devcrew?color=ff5fa2)](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest)
+![Node](https://img.shields.io/badge/node-%E2%89%A520-05f5ff)
+![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-b6ff3b)
+
+![O painel do devcrew: a equipe, o quadro e o feed ao vivo do Claude Code, Cursor e Kiro](docs/dashboard.png)
+
+Você escreve os papéis uma vez. O devcrew transforma esses papéis em subagentes nos três editores, ensina quando vale chamar cada um, dá a eles um quadro compartilhado e roda um painel local que mostra o que cada agente está fazendo, em cada editor, na hora.
+
+**O devcrew nunca faz o trabalho.** Ele não roda agentes, não chama modelos e não edita código. Quem trabalha são os seus editores; o devcrew configura, observa e mantém o quadro em dia.
+
+- **Uma equipe, todos os editores.** `po`, `tech-lead`, `dev` e `qa` viram subagentes no Claude Code (`.claude/agents`), no Cursor (`.cursor/agents`) e no Kiro (`.kiro/agents`), gerados dos mesmos arquivos em `.devcrew/roles`.
+- **Um quadro que anda sozinho.** Chamar um papel cria o card, cada papel move o card, o veredito do QA conclui ou reprova, e "cancela" descarta. Tudo a partir dos hooks dos editores. Os agentes escrevem critérios e achados por um servidor MCP, então o mesmo card segue o trabalho do Cursor para o Claude Code e para o Kiro.
+- **Um painel ao vivo.** Os hooks dos editores mandam cada prompt, uso de ferramenta, edição de arquivo e início/fim de subagente para `http://127.0.0.1:4747`. Você vê qual papel está trabalhando, onde e em quê. Quando o agente principal trabalha sozinho (uma pergunta, uma olhada rápida), ele aparece como **Intern** (estagiário).
+- **Os papéis certos, não todos.** As instruções da equipe dizem ao agente principal para chamar só os papéis que a tarefa precisa: um erro de digitação não precisa de ninguém, um bug claro precisa de `dev` e `qa`, uma feature vaga começa pelo `po`.
+- **Só monitora.** O painel não tem botões que iniciam agentes ou mudam arquivos.
+- **Só local.** O servidor escuta em 127.0.0.1, recusa outros hosts e origens e guarda o log em `~/.devcrew`.
+
+## Começo rápido
+
+Requer Node.js 20+.
+
+```bash
+npm install -g https://github.com/wesleyribeirobarbosa/devcrew/releases/latest/download/devcrew.tgz
+```
+
+```bash
+cd seu-projeto
+devcrew init
+```
+
+```bash
+devcrew serve --open
+```
+
+Reinicie o Claude Code, o Cursor e o Kiro (ou reabra o projeto) para eles carregarem os hooks, os agentes e o servidor MCP. Depois trabalhe normalmente. O agente principal chama os papéis que a tarefa precisa, ou você chama um pelo nome:
+
+> O pulo está flutuante no celular, corrige.
+> *(bug claro: o agente chama `dev` e depois `qa`)*
+
+> Usa o po para transformar "um modo de desafio diário" em cards.
+
+Instale o devcrew de forma global: os editores iniciam o servidor MCP com o comando `devcrew`, então ele precisa ficar no PATH. A URL acima sempre aponta para a [release mais recente](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest). Para atualizar, rode o mesmo comando e depois `devcrew sync` em cada projeto. (Evite `npm install -g github:…`: versões recentes do npm instalam isso como link para uma pasta temporária que depois some.)
+
+## Como funciona
+
+```mermaid
+flowchart LR
+  subgraph project[".devcrew/ no seu projeto"]
+    roles["roles/*.md"]
+    board[("board.json")]
+  end
+  roles -- devcrew sync --> CC["Claude Code<br/>.claude/agents"]
+  roles -- devcrew sync --> CU["Cursor<br/>.cursor/agents"]
+  roles -- devcrew sync --> KI["Kiro<br/>.kiro/agents"]
+  CC & CU & KI -- "MCP: board_*" --> board
+  CC & CU & KI -- "hooks → .devcrew/hook.mjs" --> S["devcrew serve<br/>127.0.0.1:4747"]
+  S -- "move cards (auto)" --> board
+  S <--> UI["Painel"]
+```
+
+| Peça | O que faz |
+| --- | --- |
+| `.devcrew/roles/*.md` | A fonte de verdade de cada papel: front matter (nome, título, cor, somente leitura, ferramentas do Kiro) e o prompt do papel. |
+| `devcrew sync` | Gera os arquivos dos editores a partir dos papéis. Rode depois de editar um papel ou de atualizar o devcrew. |
+| `.devcrew/hook.mjs` | Um hook pequeno que todos os editores chamam. Ele manda o evento para o painel e desiste em cerca de um segundo, então nunca deixa o editor lento. Com o servidor desligado, os eventos esperam em `~/.devcrew/spool.jsonl`. |
+| `devcrew mcp` | O quadro como ferramentas MCP: `board_list`, `board_get`, `board_create`, `board_update`, `board_comment`, `team_roles`. |
+| `devcrew serve` | O painel, o log de eventos e o quadro automático. Nunca roda agentes nem mexe em código. |
+
+## A equipe
+
+| Papel | Agente | Cuida de | Mexe no código |
+| --- | --- | --- | --- |
+| Product Owner | `po` | O quê e por quê: cards, critérios de aceite, prioridades | não |
+| Tech Lead | `tech-lead` | Como: planos, revisões, arquitetura, desempenho | não |
+| Developer | `dev` | Implementação, testes, correções | sim |
+| QA Engineer | `qa` | Verificação contra os critérios de aceite, regressões; termina com `VERDICT: pass` ou `VERDICT: fail` | não |
+| Intern | (agente principal) | Perguntas, explicações, tarefinhas sem nenhum papel da equipe. Aparece no painel, não é um subagente. | — |
+
+### Quem é chamado
+
+As instruções da equipe (`.devcrew/TEAM.md`, carregado por todos os editores) dizem ao agente principal para escolher o menor conjunto de papéis que cobre o risco:
+
+| A tarefa | Papéis |
+| --- | --- |
+| Uma pergunta, ler código | nenhum (o Intern) |
+| Erro de digitação, texto, config, correção de uma linha | nenhum, ou `dev` |
+| Um bug claro | `dev` → `qa` |
+| Um bug de causa desconhecida | `tech-lead` → `dev` → `qa` |
+| Uma feature pequena e bem definida | `dev` → `qa` |
+| Uma feature de escopo vago | `po` primeiro, depois o que precisar |
+| Arquitetura, desempenho, dados, saves, segurança | `tech-lead` planeja → `dev` → `tech-lead` revisa → `qa` |
+| Uma feature grande ou uma ideia | `po` quebra em cards, cada card segue sozinho |
+
+O `po` é chamado quando *o que* construir está em aberto, o `tech-lead` quando o *como* está em aberto ou é arriscado, e o `qa` sempre que muda algo que as pessoas veem. Edite a tabela no `TEAM.md` para mudar as regras do seu projeto.
+
+### O quadro anda sozinho
+
+O quadro tem as colunas `backlog`, `todo`, `doing`, `review`, `qa` e `done`, mais `cancelled` (mostrado riscado dentro de done). O painel move os cards a partir dos hooks dos editores, então ninguém precisa lembrar de mover:
+
+| O que acontece no editor | No quadro |
+| --- | --- |
+| Um papel da equipe começa e a sessão não tem card aberto | Um card é criado, com o título do pedido |
+| `po` começa / termina | `backlog` / `todo` |
+| `tech-lead` começa | `todo` para planejar, ou `review` se já houve desenvolvimento |
+| `dev` começa / termina | `doing` / `review` |
+| `qa` começa | `qa` |
+| `qa` termina com `VERDICT: pass` | `done` |
+| `qa` termina com `VERDICT: fail` | volta para `doing`, conta uma reprovação, achados viram comentário |
+| O turno acaba com o trabalho entregue e sem QA | `done` |
+| O usuário diz "cancela", "esquece", "cancel"… | `cancelled` |
+| Um prompt cita um id de card como `C-004` | esse card é retomado em vez de criar outro |
+| Uma task de spec do Kiro começa / termina | `doing` / `done` |
+
+Cada movimento fica no histórico do card, com quem causou. Perguntas e tarefinhas do Intern não criam card. Os agentes continuam usando as ferramentas do quadro para escrever critérios de aceite, planos e achados, e podem mover cards eles mesmos.
+
+### Deixe a equipe com a sua cara
+
+Os papéis são Markdown puro. Edite `.devcrew/roles/dev.md` para dizer "você faz um jogo em Phaser, rode `npm run test:e2e` antes de entregar", ou crie um papel:
+
+```markdown
+---
+id: designer
+name: designer
+title: Game Designer
+short: GD
+color: "#ff5fa2"
+description: Game designer. Use for level layouts, difficulty curves and balancing numbers.
+readonly: true
+kiro_tools: ["read", "web", "@devcrew"]
+---
+You are the Game Designer of this team. ...
+```
+
+Depois rode `devcrew sync`. `readonly: true` bloqueia edição de arquivos no Claude Code (`disallowedTools`) e no Cursor (`readonly`); no Kiro, deixe `write` fora de `kiro_tools`.
+
+## O que o `devcrew init` escreve
+
+| Arquivo | Editor | Observação |
+| --- | --- | --- |
+| `.devcrew/roles/*.md`, `TEAM.md`, `config.json`, `board.json`, `hook.mjs`, `templates.json` | todos | Seus para editar e commitar. O `sync` atualiza os papéis e o `TEAM.md` que você não editou para a versão instalada, mantém os que você editou e adiciona papéis novos. `config.json` pode definir o `name` do projeto no painel. |
+| `.claude/agents/<papel>.md` | Claude Code | Gerado. |
+| `.claude/settings.json` | Claude Code | Hooks assíncronos mesclados; suas configurações e hooks ficam. |
+| `.mcp.json` | Claude Code | Adiciona o servidor `devcrew`, mantém os outros. |
+| `CLAUDE.md` | Claude Code | Adiciona `@.devcrew/TEAM.md` dentro de um bloco marcado. |
+| `.cursor/agents/<papel>.md`, `.cursor/rules/devcrew.mdc` | Cursor | Gerados. |
+| `.cursor/hooks.json`, `.cursor/mcp.json` | Cursor | Mesclados. |
+| `.kiro/agents/<papel>.md`, `.kiro/hooks/devcrew.json`, `.kiro/steering/devcrew.md` | Kiro | Gerados. |
+| `.kiro/settings/mcp.json` | Kiro | Mesclado. |
+
+Arquivos gerados levam a marca `generated by devcrew`. Um arquivo sem ela é seu: o devcrew pula e avisa, a menos que você passe `--force`. Rodar `init` ou `sync` de novo é seguro e não muda nada quando nada mudou. Use `--tools claude,cursor` para configurar só alguns editores.
+
+## Comandos
+
+```text
+devcrew init [dir]     Add the team to a project and set up every editor
+devcrew sync [dir]     Rewrite the editor files (after editing a role, or updating devcrew)
+devcrew serve          Start the dashboard (http://127.0.0.1:4747)
+devcrew projects       List the projects the dashboard knows
+devcrew mcp            Run the board MCP server (editors start this themselves)
+
+--tools claude,cursor,kiro   Only these editors (default: all three)
+--force                      Overwrite agent files that devcrew did not create
+--port <n>                   Dashboard port (default 4747, or DEVCREW_PORT)
+--open                       Open the dashboard in the browser
+```
+
+O painel acompanha todo projeto onde você rodou `devcrew init`. Um projeto que já tem os hooks do devcrew também entra sozinho quando uma sessão começa nele.
+
+## Privacidade
+
+Os eventos dos hooks (prompts, nomes de ferramentas, comandos, caminhos de arquivo e resumos curtos) vão só para o servidor na sua máquina e ficam em `~/.devcrew/events.jsonl`. O log é rotacionado em 10 MB. O devcrew não faz chamadas de rede por conta própria e nunca chama um modelo.
+
+## Releases
+
+Toda mudança que vai para o ar ganha uma release: suba a `version` no `package.json`, adicione a entrada no [CHANGELOG.md](CHANGELOG.md), faça o commit e crie a tag:
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+O workflow de release roda os testes, confere se a tag bate com o `package.json` e publica a release com a entrada do changelog e o `devcrew.tgz`.
+
+## Desenvolvimento
+
+```bash
+git clone https://github.com/wesleyribeirobarbosa/devcrew && cd devcrew
+npm install
+npm test
+```
+
+```bash
+npm run build && node dist/cli.js serve
+```
+
+O repositório guarda o `dist/` compilado, então commite ele junto com as suas mudanças; a CI falha quando ele está desatualizado. O painel é HTML, CSS e JS puros em `web/`, sem etapa de build. O servidor, a CLI e o servidor MCP são TypeScript em `src/`. Os modelos para novos projetos estão em `templates/`.
+
+## Licença
+
+[MIT](LICENSE) © Wesley Ribeiro Barbosa

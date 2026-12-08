@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { homeDir } from '../paths.js';
+import { homeDir, projectDir } from '../paths.js';
+import { loadRoles } from '../roles.js';
 import { findProject } from '../registry.js';
 import { type CrewEvent, type HookEnvelope, normalize, relativize } from './normalize.js';
 
@@ -18,6 +19,10 @@ export interface Session {
   edits: number;
   errors: number;
   last: string;
+  /** The latest prompt, in full (up to 4000 characters). */
+  prompt: string;
+  /** A turn is in progress: a prompt came in and the agent has not stopped yet. */
+  busy: boolean;
   /** Roles (subagents) working inside this session right now. */
   active: string[];
 }
@@ -58,14 +63,47 @@ export class Store extends EventEmitter {
         } catch {}
       }
     }
-    for (const s of this.sessions.values()) if (Date.now() - s.lastAt > IDLE_MS) s.active = [];
+    for (const s of this.sessions.values()) {
+      if (Date.now() - s.lastAt > IDLE_MS) {
+        s.active = [];
+        s.busy = false;
+      }
+    }
   }
 
   /** A raw hook payload from an editor. Returns null when the event is dropped. */
   ingest(env: HookEnvelope): CrewEvent | null {
     const e = normalize(env);
     if (e.project) e.project = findProject(e.project) ?? resolve(e.project);
+    this.attribute(e);
     return this.add(relativize(e));
+  }
+
+  /**
+   * Fills in who did it when the editor does not say: inside a single running subagent it is
+   * that role; with no subagent running it is the main agent, shown as the project's main role
+   * (the Intern).
+   */
+  private attribute(e: CrewEvent) {
+    if (e.role || !e.session || !e.project) return;
+    const s = this.sessions.get(`${e.source}:${e.session}`);
+    const active = s?.active ?? [];
+    if (['tool', 'tool.error', 'file.edit'].includes(e.kind) && active.length === 1) {
+      e.role = active[0];
+      return;
+    }
+    if (active.length || !['prompt', 'tool', 'tool.error', 'file.edit', 'response', 'stop'].includes(e.kind)) return;
+    const main = this.mainRole(e.project);
+    if (main) e.role = main;
+  }
+
+  private mains = new Map<string, { at: number; id: string | null }>();
+  private mainRole(project: string): string | null {
+    const hit = this.mains.get(project);
+    if (hit && Date.now() - hit.at < 30_000) return hit.id;
+    const id = existsSync(join(projectDir(project), 'roles')) ? (loadRoles(project).find((r) => r.main)?.id ?? null) : null;
+    this.mains.set(project, { at: Date.now(), id });
+    return id;
   }
 
   add(e: CrewEvent): CrewEvent {
@@ -92,7 +130,7 @@ export class Store extends EventEmitter {
     const key = `${e.source}:${e.session}`;
     let s = this.sessions.get(key);
     if (!s) {
-      s = { key, source: e.source, id: e.session, project: e.project, startedAt: e.at, lastAt: e.at, ended: false, prompts: 0, tools: 0, edits: 0, errors: 0, last: '', active: [] };
+      s = { key, source: e.source, id: e.session, project: e.project, startedAt: e.at, lastAt: e.at, ended: false, prompts: 0, tools: 0, edits: 0, errors: 0, last: '', prompt: '', busy: false, active: [] };
       this.sessions.set(key, s);
     }
     s.lastAt = Math.max(s.lastAt, e.at);
@@ -102,6 +140,12 @@ export class Store extends EventEmitter {
       case 'prompt':
         s.prompts++;
         s.last = e.title;
+        s.prompt = e.detail ?? e.title;
+        s.busy = true;
+        s.active = [];
+        break;
+      case 'stop':
+        s.busy = false;
         break;
       case 'tool':
         s.tools++;
@@ -124,6 +168,7 @@ export class Store extends EventEmitter {
       }
       case 'session.end':
         s.ended = true;
+        s.busy = false;
         s.active = [];
         break;
     }

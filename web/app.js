@@ -61,13 +61,14 @@ function applySession(e) {
   const key = `${e.source}:${e.session}`;
   let s = state.sessions.get(key);
   if (!s) {
-    s = { key, source: e.source, id: e.session, project: e.project, startedAt: e.at, lastAt: e.at, ended: false, prompts: 0, tools: 0, edits: 0, errors: 0, last: '', active: [] };
+    s = { key, source: e.source, id: e.session, project: e.project, startedAt: e.at, lastAt: e.at, ended: false, prompts: 0, tools: 0, edits: 0, errors: 0, last: '', prompt: '', busy: false, active: [] };
     state.sessions.set(key, s);
   }
   s.lastAt = Math.max(s.lastAt, e.at);
   s.project ??= e.project;
   if (e.kind !== 'session.end') s.ended = false;
-  if (e.kind === 'prompt') (s.prompts++, (s.last = e.title));
+  if (e.kind === 'prompt') (s.prompts++, (s.last = e.title), (s.busy = true), (s.active = []));
+  if (e.kind === 'stop') s.busy = false;
   if (e.kind === 'tool') s.tools++;
   if (e.kind === 'file.edit') (s.tools++, s.edits++);
   if (e.kind === 'tool.error') (s.tools++, s.errors++);
@@ -76,7 +77,7 @@ function applySession(e) {
     const i = s.active.indexOf(e.role);
     if (i !== -1) s.active.splice(i, 1);
   }
-  if (e.kind === 'session.end') (s.ended = true), (s.active = []);
+  if (e.kind === 'session.end') (s.ended = true), (s.busy = false), (s.active = []);
 }
 
 // ---------- render: projects ----------
@@ -91,10 +92,19 @@ function renderProjects() {
 // ---------- render: team ----------
 function roleStatus(role) {
   const p = project();
+  const roles = rolesFor(state.current);
+  const isTeam = (name) => roles.some((r) => !r.main && (r.id === name || r.name === name));
   for (const s of [...state.sessions.values()].sort((a, b) => b.lastAt - a.lastAt)) {
     if (s.ended || Date.now() - s.lastAt > LIVE_MS) continue;
     if (p && s.project !== p.path) continue;
-    if (s.active.includes(role.name) || s.active.includes(role.id)) return { busy: true, text: `working in ${SRC_NAME[s.source] ?? s.source}` };
+    const where = SRC_NAME[s.source] ?? s.source;
+    if (role.main) {
+      // The main agent is "the intern" while a turn runs and no team role is working.
+      if (s.busy && !s.active.some(isTeam)) return { busy: true, text: `on it in ${where}: ${s.last || 'working'}` };
+    } else if (s.active.includes(role.name) || s.active.includes(role.id)) {
+      const card = (state.boards[p?.id]?.cards ?? []).find((c) => c.session === s.key && !['done', 'cancelled'].includes(c.status));
+      return { busy: true, text: `working in ${where}${card ? ` on ${card.id}` : ''}` };
+    }
   }
   const last = [...state.events].reverse().find((e) => (e.role === role.id || e.role === role.name) && (!p || e.project === p.path));
   return { busy: false, text: last ? `idle · last seen ${ago(last.at)}` : 'idle' };
@@ -131,15 +141,20 @@ function renderBoard() {
   $('#board-meta').textContent = data.error ? data.error : `${data.cards.length} cards · ${p.path.split(/[\\/]/).slice(-2).join('/')}`;
   $('#board-meta').title = p.path;
   board.innerHTML = state.columns
+    .filter((col) => col !== 'cancelled')
     .map((col) => {
-      const cards = data.cards.filter((c) => c.status === col);
+      const cards = data.cards
+        .filter((c) => c.status === col || (col === 'done' && c.status === 'cancelled'))
+        .sort((a, b) => (col === 'done' ? b.updatedAt.localeCompare(a.updatedAt) : 0));
       return `<div class="col" data-col="${col}">
         <div class="col__head">${col}<span>${cards.length}</span></div>
         ${cards
           .map((c) => {
             const color = c.assignee ? roleColor(c.assignee) : null;
-            return `<div class="card" data-card="${esc(c.id)}" tabindex="0">
-              <div class="card__id"><span>${esc(c.id)}</span></div>
+            const last = c.history?.at(-1);
+            const fresh = last && Date.now() - new Date(last.at).getTime() < 8000;
+            return `<div class="card ${c.status === 'cancelled' ? 'cancelled' : ''} ${fresh ? 'moved' : ''}" data-card="${esc(c.id)}" tabindex="0">
+              <div class="card__id"><span>${esc(c.id)}</span>${c.status === 'cancelled' ? '<span class="tag tag--cancel">cancelled</span>' : ''}${c.rejections ? `<span class="tag tag--reject" title="QA sent it back ${c.rejections}×">↩ ${c.rejections}</span>` : ''}</div>
               <div class="card__title">${esc(c.title)}</div>
               <div class="card__meta">
                 ${c.assignee ? `<span class="chip" style="--c:${esc(color)}">${esc(c.assignee)}</span>` : ''}
@@ -237,6 +252,7 @@ function renderDrawer() {
     <div class="row">
       ${assignee ? `<span class="chip" style="--c:${esc(assignee.color)}">${esc(assignee.title)}</span>` : '<span class="muted">unassigned</span>'}
       <span class="muted">updated ${ago(new Date(card.updatedAt).getTime())}</span>
+      ${card.rejections ? `<span class="tag tag--reject">QA sent it back ${card.rejections}×</span>` : ''}
     </div>
     ${card.description ? `<p class="prose">${esc(card.description)}</p>` : ''}
     ${
@@ -244,11 +260,22 @@ function renderDrawer() {
         ? `<div><h2 style="margin-bottom:8px">Acceptance criteria</h2><ul class="criteria">${card.acceptance.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></div>`
         : ''
     }
+    ${
+      card.history?.length
+        ? `<div><h2 style="margin-bottom:8px">History</h2><ol class="history">${[...card.history]
+            .reverse()
+            .map((h) => {
+              const r = roleOf(p.id, h.by);
+              return `<li><span class="st st--${esc(h.to)}">${esc(h.to)}</span><span>${h.from ? `from ${esc(h.from)} · ` : 'created · '}<b style="color:${esc(r?.color ?? 'var(--muted)')}">${esc(r?.title ?? (h.by === 'devcrew' ? 'auto' : h.by))}</b>${h.note ? ` · ${esc(h.note)}` : ''}</span><time>${esc(ago(new Date(h.at).getTime()))}</time></li>`;
+            })
+            .join('')}</ol></div>`
+        : ''
+    }
     <div>
       <h2 style="margin-bottom:8px">Comments</h2>
       <div class="comments">${commentsHtml(card, p.id)}</div>
     </div>
-    <p class="muted" style="font-size:12px">The board is written by the agents in your editors. devcrew only shows it.</p>`;
+    <p class="muted" style="font-size:12px">The board moves on its own as roles start and finish in your editors. devcrew only watches.</p>`;
   drawer.classList.add('open');
   drawer.setAttribute('aria-hidden', 'false');
 }

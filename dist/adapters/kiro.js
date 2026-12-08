@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { stringifyFrontmatter } from '../frontmatter.js';
 import { MARKER, mergeJson, writeOwned } from '../files.js';
-export const KIRO_TRIGGERS = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PostToolUse', 'PostFileSave', 'PostTaskExec', 'Stop'];
+export const KIRO_TRIGGERS = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PostToolUse', 'PostFileSave', 'PreTaskExec', 'PostTaskExec', 'Stop'];
 export function kiroAgent(role) {
     return stringifyFrontmatter({ name: role.name, description: role.description, tools: role.kiroTools }, `<!-- ${MARKER}: edit .devcrew/roles/${role.id}.md and run \`devcrew sync\` -->\n\n${role.prompt}\n`);
 }

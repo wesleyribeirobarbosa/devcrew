@@ -75,7 +75,7 @@ export function createMcpServer(project: string, role?: string): McpServer {
       },
     },
     safely((args: { title: string; description?: string; acceptance?: string[]; status?: (typeof COLUMNS)[number]; assignee?: string }) =>
-      createCard(project, args),
+      createCard(project, args, author),
     ),
   );
 
@@ -83,7 +83,7 @@ export function createMcpServer(project: string, role?: string): McpServer {
     'board_update',
     {
       title: 'Update a card',
-      description: 'Change a card: move it to another column, reassign it, or edit its title, description or acceptance criteria.',
+      description: 'Change a card: move it to another column (cancelled drops it), reassign it, or edit its title, description or acceptance criteria. The board also moves cards on its own as roles start and finish.',
       inputSchema: {
         id: z.string(),
         status: column.optional(),
@@ -94,7 +94,7 @@ export function createMcpServer(project: string, role?: string): McpServer {
       },
     },
     safely(({ id, ...patch }: { id: string; status?: (typeof COLUMNS)[number]; assignee?: string | null; title?: string; description?: string; acceptance?: string[] }) =>
-      summary(updateCard(project, id, patch)),
+      summary(updateCard(project, id, patch, author)),
     ),
   );
 

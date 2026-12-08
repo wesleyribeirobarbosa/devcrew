@@ -1,8 +1,11 @@
 # devcrew
 
+*[Leia em português](README.pt-BR.md)*
+
 **A fixed dev team of agents (Product Owner, Tech Lead, Developer, QA) for Claude Code, Cursor and Kiro, with a local dashboard that watches everything they do.**
 
 [![CI](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml/badge.svg)](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wesleyribeirobarbosa/devcrew?color=ff5fa2)](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-05f5ff)
 ![License](https://img.shields.io/badge/license-MIT-b6ff3b)
 
@@ -10,13 +13,13 @@
 
 You write the roles once. devcrew turns them into subagents in all three editors, teaches them when each role is worth calling, gives them one shared board, and runs a local dashboard that shows what every agent is doing, in every editor, as it happens.
 
-**devcrew never acts on its own.** It does not run agents, call models, edit files or change the board. Your editors do the work; devcrew sets them up and watches.
+**devcrew never does the work.** It does not run agents, call models or edit code. Your editors do the work; devcrew sets them up, watches, and keeps the board in step.
 
 - **One team, every editor.** `po`, `tech-lead`, `dev` and `qa` become subagents in Claude Code (`.claude/agents`), Cursor (`.cursor/agents`) and Kiro (`.kiro/agents`), generated from the same files in `.devcrew/roles`.
-- **A shared board.** Cards with acceptance criteria and comments live in `.devcrew/board.json`. Agents read and write it through an MCP server, so a card the PO writes in Cursor is the same card the Developer picks up in Claude Code.
-- **A live dashboard.** Editor hooks send each prompt, tool call, file edit and subagent start/stop to `http://127.0.0.1:4747`. You see which role is working, where, and on what.
+- **A board that runs itself.** Calling a role creates the card, each role moves it, QA's verdict finishes or rejects it, and "cancel" drops it, all from the editors' hooks. Agents add criteria and findings through an MCP server, so the same card follows the work from Cursor to Claude Code to Kiro.
+- **A live dashboard.** Editor hooks send each prompt, tool call, file edit and subagent start/stop to `http://127.0.0.1:4747`. You see which role is working, where, and on what. When the main agent works alone (a question, a quick look), it shows up as the **Intern**.
 - **The right roles, not all of them.** The team instructions tell the main agent to call only the roles a task needs: a typo needs nobody, a clear bug needs `dev` and `qa`, an unclear feature starts with the `po`.
-- **Monitor only.** The dashboard reads; it has no buttons that start agents or change files or cards.
+- **Monitor only.** The dashboard has no buttons that start agents or change files.
 - **Local only.** The server listens on 127.0.0.1, refuses other hosts and origins, and keeps its log in `~/.devcrew`.
 
 ## Quick start
@@ -24,7 +27,7 @@ You write the roles once. devcrew turns them into subagents in all three editors
 Requires Node.js 20+.
 
 ```bash
-npm install -g https://github.com/wesleyribeirobarbosa/devcrew/archive/refs/heads/main.tar.gz
+npm install -g https://github.com/wesleyribeirobarbosa/devcrew/releases/latest/download/devcrew.tgz
 ```
 
 ```bash
@@ -43,7 +46,7 @@ Restart Claude Code, Cursor and Kiro (or reopen the project) so they load the ne
 
 > Use the po agent to turn "a daily challenge mode" into cards.
 
-Install devcrew globally: the editors start its MCP server with the `devcrew` command, so it has to stay on your PATH. Use the tarball URL above. Recent npm versions install `github:` specs globally as a link to a temporary folder, which breaks once npm cleans it.
+Install devcrew globally: the editors start its MCP server with the `devcrew` command, so it has to stay on your PATH. The URL above always points to the [latest release](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest); run the same command to update, then `devcrew sync` in each project. (Avoid `npm install -g github:…`: recent npm versions install it as a link to a temporary folder that later disappears.)
 
 ## How it works
 
@@ -58,7 +61,7 @@ flowchart LR
   roles -- devcrew sync --> KI["Kiro<br/>.kiro/agents"]
   CC & CU & KI -- "MCP: board_*" --> board
   CC & CU & KI -- "hooks → .devcrew/hook.mjs" --> S["devcrew serve<br/>127.0.0.1:4747"]
-  board -. watched .-> S
+  S -- "moves cards (auto)" --> board
   S <--> UI["Dashboard"]
 ```
 
@@ -68,7 +71,7 @@ flowchart LR
 | `devcrew sync` | Writes the editor files from the roles. Run it after you edit a role. |
 | `.devcrew/hook.mjs` | A tiny hook every editor calls. It posts the event to the dashboard and gives up after about a second, so it never slows the editor. While the server is off, events wait in `~/.devcrew/spool.jsonl`. |
 | `devcrew mcp` | The board as MCP tools: `board_list`, `board_get`, `board_create`, `board_update`, `board_comment`, `team_roles`. |
-| `devcrew serve` | The dashboard and the event log. It only reads. |
+| `devcrew serve` | The dashboard, the event log and the automatic board. It never runs agents or touches code. |
 
 ## The team
 
@@ -78,6 +81,7 @@ flowchart LR
 | Tech Lead | `tech-lead` | How: plans, reviews, architecture, performance | no |
 | Developer | `dev` | Implementation, tests, fixes | yes |
 | QA Engineer | `qa` | Verification against acceptance criteria, regressions; ends with `VERDICT: pass` or `VERDICT: fail` | no |
+| Intern | (main agent) | Questions, explanations, small chores with no team role involved. Shown on the dashboard, not a subagent. | — |
 
 ### Who gets called
 
@@ -85,7 +89,7 @@ The team instructions (`.devcrew/TEAM.md`, loaded by every editor) tell the main
 
 | The task | Roles |
 | --- | --- |
-| A question, reading code | none |
+| A question, reading code | none (the Intern) |
 | A typo, copy or config change, one-line fix | none, or `dev` |
 | A clear bug | `dev` → `qa` |
 | A bug with an unknown cause | `tech-lead` → `dev` → `qa` |
@@ -96,14 +100,25 @@ The team instructions (`.devcrew/TEAM.md`, loaded by every editor) tell the main
 
 The `po` is called when *what* to build is open, the `tech-lead` when *how* is open or risky, the `qa` whenever behaviour people see changes. Edit the table in `TEAM.md` to change the rules for your project.
 
-### The board
+### The board runs itself
 
-The board has six columns: `backlog`, `todo`, `doing`, `review`, `qa` and `done`. Cards are for work that spans several steps, sessions or roles; small fixes skip them. When the whole team is needed:
+The board has columns `backlog`, `todo`, `doing`, `review`, `qa` and `done`, plus `cancelled` (shown struck through under done). The dashboard moves cards from the editors' hooks, so nobody has to remember to:
 
-1. The **po** turns a request into cards with acceptance criteria and moves the ready ones to `todo`.
-2. The **tech-lead** comments a plan on the cards that need one.
-3. The **dev** implements the card, runs the checks and moves it to `qa`.
-4. The **qa** verifies each criterion. The card moves to `done`, or back to `doing` with the findings.
+| What happens in the editor | On the board |
+| --- | --- |
+| A team role starts and the session has no open card | A card is created, titled with the user's request |
+| `po` starts / finishes | `backlog` / `todo` |
+| `tech-lead` starts | `todo` to plan, or `review` when development already happened |
+| `dev` starts / finishes | `doing` / `review` |
+| `qa` starts | `qa` |
+| `qa` ends with `VERDICT: pass` | `done` |
+| `qa` ends with `VERDICT: fail` | back to `doing`, rejection counted, findings added as a comment |
+| The turn ends with work handed over and no QA | `done` |
+| The user says "cancel", "cancela", "esquece"… | `cancelled` |
+| A prompt mentions a card id like `C-004` | that card is picked up instead of a new one |
+| A Kiro spec task starts / finishes | `doing` / `done` |
+
+Every move is kept in the card's history with who caused it. Questions and chores the Intern handles create no card. Agents still use the board tools to write acceptance criteria, plans and findings, and can move cards themselves.
 
 ### Make the team yours
 
@@ -129,7 +144,7 @@ Then run `devcrew sync`. `readonly: true` blocks file edits in Claude Code (`dis
 
 | File | Editor | Notes |
 | --- | --- | --- |
-| `.devcrew/roles/*.md`, `TEAM.md`, `config.json`, `board.json`, `hook.mjs` | all | Yours to edit and commit (`hook.mjs` is rewritten by sync). `config.json` can set the project's display `name`. |
+| `.devcrew/roles/*.md`, `TEAM.md`, `config.json`, `board.json`, `hook.mjs`, `templates.json` | all | Yours to edit and commit. `sync` updates the role files and `TEAM.md` you have not edited to the installed devcrew's version, keeps the ones you edited, and adds new roles. `config.json` can set the project's display `name`. |
 | `.claude/agents/<role>.md` | Claude Code | Generated. |
 | `.claude/settings.json` | Claude Code | Async hooks merged in; your settings and hooks stay. |
 | `.mcp.json` | Claude Code | Adds the `devcrew` server, keeps the others. |
@@ -145,7 +160,7 @@ Generated files carry a `generated by devcrew` marker. A file without it is your
 
 ```text
 devcrew init [dir]     Add the team to a project and set up every editor
-devcrew sync [dir]     Rewrite the editor files after editing .devcrew/roles or TEAM.md
+devcrew sync [dir]     Rewrite the editor files (after editing a role, or updating devcrew)
 devcrew serve          Start the dashboard (http://127.0.0.1:4747)
 devcrew projects       List the projects the dashboard knows
 devcrew mcp            Run the board MCP server (editors start this themselves)
@@ -162,6 +177,16 @@ The dashboard follows every project where you ran `devcrew init`. A project that
 
 Hook events (prompts, tool names, commands, file paths and short summaries) go only to the server on your machine and are stored in `~/.devcrew/events.jsonl`. The log rotates at 10 MB. devcrew makes no network calls of its own and never calls a model.
 
+## Releases
+
+Every change that ships gets a release: bump `version` in `package.json`, add the entry to [CHANGELOG.md](CHANGELOG.md), commit, then tag it:
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+The release workflow runs the tests, checks the tag matches `package.json`, and publishes the release with its changelog entry and `devcrew.tgz`.
+
 ## Development
 
 ```bash
@@ -174,7 +199,7 @@ npm test
 npm run build && node dist/cli.js serve
 ```
 
-Installs from GitHub use the compiled `dist/` in the repository, so commit it with your changes; CI fails when it is out of date. The dashboard is plain HTML, CSS and JS in `web/`, with no build step. The server, CLI and MCP server are TypeScript in `src/`. Templates for new projects are in `templates/`.
+The repository keeps the compiled `dist/`, so commit it with your changes; CI fails when it is out of date. The dashboard is plain HTML, CSS and JS in `web/`, with no build step. The server, CLI and MCP server are TypeScript in `src/`. Templates for new projects are in `templates/`.
 
 ## License
 

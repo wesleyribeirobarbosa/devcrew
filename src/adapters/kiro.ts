@@ -3,7 +3,7 @@ import { stringifyFrontmatter } from '../frontmatter.js';
 import { type Changes, MARKER, type McpLaunch, mergeJson, writeOwned } from '../files.js';
 import type { Role } from '../roles.js';
 
-export const KIRO_TRIGGERS = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PostToolUse', 'PostFileSave', 'PostTaskExec', 'Stop'] as const;
+export const KIRO_TRIGGERS = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PostToolUse', 'PostFileSave', 'PreTaskExec', 'PostTaskExec', 'Stop'] as const;
 
 export function kiroAgent(role: Role): string {
   return stringifyFrontmatter(

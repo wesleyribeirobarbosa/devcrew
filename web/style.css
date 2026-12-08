@@ -184,3 +184,24 @@ code, pre { font-family: var(--mono); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }
 }
+
+/* Board automation */
+.tag { font: 600 10px var(--mono); padding: 1px 6px; border-radius: 4px; border: 1px solid currentColor; }
+.tag--cancel { color: var(--dim); }
+.tag--reject { color: var(--red); }
+.card__id { align-items: center; }
+.card__id .tag:first-of-type { margin-left: auto; }
+.card.cancelled { opacity: .55; }
+.card.cancelled .card__title { text-decoration: line-through; color: var(--muted); }
+.card.moved { animation: moved 1.6s ease-out; }
+@keyframes moved { from { border-color: var(--cyan); box-shadow: 0 0 22px -6px var(--cyan); } }
+.history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.history li { display: grid; grid-template-columns: 70px 1fr auto; gap: 10px; align-items: baseline; }
+.history time { font: 11px var(--mono); color: var(--dim); }
+.st { font: 600 10.5px var(--mono); text-transform: uppercase; color: var(--muted); }
+.st--doing { color: var(--cyan); }
+.st--review, .st--todo { color: var(--violet); }
+.st--qa { color: var(--lime); }
+.st--done { color: var(--lime); }
+.st--cancelled { color: var(--dim); }
+.st--backlog { color: var(--amber); }

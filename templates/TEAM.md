@@ -15,7 +15,7 @@ Do not run the whole team by default. Pick the smallest set of roles that covers
 
 | The task | Call |
 | --- | --- |
-| A question, an explanation, reading code | nobody: answer it yourself |
+| A question, an explanation, reading code | nobody: answer it yourself (the dashboard shows you as the **Intern**) |
 | A typo, a copy change, a config value, a one-line fix | nobody, or `dev` alone |
 | A clear bug with a known cause | `dev`, then `qa` |
 | A bug whose cause is unknown, or that touches several systems | `tech-lead` to investigate, `dev`, then `qa` |
@@ -38,7 +38,15 @@ Rules of thumb:
 
 The team shares a board in `.devcrew/board.json`, read and written through the `devcrew` MCP tools (`board_list`, `board_get`, `board_create`, `board_update`, `board_comment`). Columns: `backlog`, `todo`, `doing`, `review`, `qa`, `done`.
 
-Use cards for work that spans several steps, sessions or roles. Small fixes do not need a card.
+**The board moves on its own.** devcrew watches the editors' hooks and keeps it current, so you do not have to:
+
+- Calling a team role creates a card for the request (titled with the user's prompt), or picks up the open card of this session.
+- `po` puts it in `backlog`, then `todo` when it finishes; `tech-lead` keeps it in `todo` to plan, or `review` after development; `dev` moves it to `doing`, then `review`; `qa` moves it to `qa`.
+- QA's last line decides: `VERDICT: pass` moves the card to `done`, `VERDICT: fail` sends it back to `doing` and counts a rejection. Work handed over without QA is `done` when your turn ends.
+- A request to drop the work ("cancel", "cancela", "esquece") moves the card to `cancelled`.
+- Mention a card id (for example `C-004`) to continue an existing card instead of opening a new one.
+
+Questions and trivial chores you handle yourself create no card. Use the board tools to add acceptance criteria, plans and findings to the card.
 
 ## Flow for work that needs the whole team
 

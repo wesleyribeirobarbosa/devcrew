@@ -53,10 +53,10 @@ export function createMcpServer(project, role) {
             status: column.optional(),
             assignee: z.string().optional().describe('Role id: po, tech-lead, dev or qa'),
         },
-    }, safely((args) => createCard(project, args)));
+    }, safely((args) => createCard(project, args, author)));
     server.registerTool('board_update', {
         title: 'Update a card',
-        description: 'Change a card: move it to another column, reassign it, or edit its title, description or acceptance criteria.',
+        description: 'Change a card: move it to another column (cancelled drops it), reassign it, or edit its title, description or acceptance criteria. The board also moves cards on its own as roles start and finish.',
         inputSchema: {
             id: z.string(),
             status: column.optional(),
@@ -65,7 +65,7 @@ export function createMcpServer(project, role) {
             description: z.string().optional(),
             acceptance: z.array(z.string()).optional(),
         },
-    }, safely(({ id, ...patch }) => summary(updateCard(project, id, patch))));
+    }, safely(({ id, ...patch }) => summary(updateCard(project, id, patch, author))));
     server.registerTool('board_comment', {
         title: 'Comment on a card',
         description: 'Add a comment to a card: a plan, a decision, what was changed and how it was verified, or QA findings.',

@@ -12,6 +12,8 @@ export interface Role {
   color: string;
   description: string;
   readonly: boolean;
+  /** Stands for the main agent working without subagents (the Intern). Not generated into the editors. */
+  main: boolean;
   kiroTools: string[];
   prompt: string;
 }
@@ -27,6 +29,7 @@ export function parseRole(text: string, fallbackId: string): Role {
     color: String(data.color ?? '#9a98a8'),
     description: String(data.description ?? ''),
     readonly: data.readonly === true,
+    main: data.main === true,
     kiroTools: Array.isArray(data.kiro_tools) ? data.kiro_tools : ['read', 'write', 'shell', 'web', '@devcrew'],
     prompt: body.trim(),
   };
@@ -40,7 +43,7 @@ function readRolesFrom(dir: string): Role[] {
     .map((f) => parseRole(readFileSync(join(dir, f), 'utf8'), f.replace(/\.md$/, '')));
 }
 
-export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'qa'];
+export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'qa', 'intern'];
 
 function ordered(roles: Role[]): Role[] {
   const rank = (r: Role) => {
@@ -61,4 +64,16 @@ export function loadRoles(project?: string): Role[] {
     if (own.length) return ordered(own);
   }
   return defaultRoles();
+}
+
+/** Roles that become subagents in the editors (everything but the main-agent role). */
+export function subagentRoles(roles: Role[]): Role[] {
+  return roles.filter((r) => !r.main);
+}
+
+/** Finds a role by id or by its agent name. */
+export function findRole(roles: Role[], idOrName: string | null | undefined): Role | undefined {
+  if (!idOrName) return undefined;
+  const key = idOrName.toLowerCase();
+  return roles.find((r) => r.id === key || r.name.toLowerCase() === key);
 }

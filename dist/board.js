@@ -2,7 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { projectDir } from './paths.js';
-export const COLUMNS = ['backlog', 'todo', 'doing', 'review', 'qa', 'done'];
+export const COLUMNS = ['backlog', 'todo', 'doing', 'review', 'qa', 'done', 'cancelled'];
+/** Columns where a card is still open work. */
+export const OPEN = ['backlog', 'todo', 'doing', 'review', 'qa'];
 export class BoardError extends Error {
 }
 export function isColumn(v) {
@@ -22,7 +24,8 @@ export function readBoard(project) {
         const parsed = JSON.parse(readFileSync(file, 'utf8'));
         if (!Array.isArray(parsed.cards))
             return emptyBoard();
-        return { version: 1, next: parsed.next || parsed.cards.length + 1, cards: parsed.cards };
+        const cards = parsed.cards.map((c) => ({ ...c, history: c.history ?? [], rejections: c.rejections ?? 0, session: c.session ?? null, comments: c.comments ?? [], acceptance: c.acceptance ?? [] }));
+        return { version: 1, next: parsed.next || cards.length + 1, cards };
     }
     catch {
         throw new BoardError(`Could not read ${file}: it is not valid JSON.`);
@@ -72,7 +75,7 @@ export function mutateBoard(project, fn) {
     });
 }
 const now = () => new Date().toISOString();
-export function createCard(project, input) {
+export function createCard(project, input, by = 'agent', note) {
     const title = input.title?.trim();
     if (!title)
         throw new BoardError('A card needs a title.');
@@ -87,15 +90,19 @@ export function createCard(project, input) {
             status: input.status ?? 'backlog',
             assignee: input.assignee ?? null,
             comments: [],
+            history: [],
+            rejections: 0,
+            session: input.session ?? null,
             createdAt: now(),
             updatedAt: now(),
         };
+        card.history.push({ at: now(), from: null, to: card.status, by, ...(note ? { note } : {}) });
         b.next += 1;
         b.cards.push(card);
         return card;
     });
 }
-export function updateCard(project, id, patch) {
+export function updateCard(project, id, patch, by = 'agent', note) {
     if (patch.status !== undefined && !isColumn(patch.status))
         throw new BoardError(`Unknown column: ${patch.status}`);
     return mutateBoard(project, (b) => {
@@ -109,10 +116,16 @@ export function updateCard(project, id, patch) {
             card.description = patch.description;
         if (patch.acceptance !== undefined)
             card.acceptance = patch.acceptance.map((s) => s.trim()).filter(Boolean);
-        if (patch.status !== undefined)
+        if (patch.status !== undefined && patch.status !== card.status) {
+            card.history.push({ at: now(), from: card.status, to: patch.status, by, ...(note ? { note } : {}) });
             card.status = patch.status;
+        }
+        if (patch.reject)
+            card.rejections += 1;
         if (patch.assignee !== undefined)
             card.assignee = patch.assignee || null;
+        if (patch.session !== undefined)
+            card.session = patch.session;
         card.updatedAt = now();
         return card;
     });
@@ -135,6 +148,14 @@ export function deleteCard(project, id) {
 }
 export function getCard(project, id) {
     return find(readBoard(project), id);
+}
+/** The open card an editor session is working on, if any. */
+export function cardForSession(project, session) {
+    const open = readBoard(project).cards.filter((c) => c.session === session && OPEN.includes(c.status));
+    return open.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
+}
+export function findCard(project, id) {
+    return readBoard(project).cards.find((c) => c.id.toLowerCase() === id.toLowerCase()) ?? null;
 }
 function find(b, id) {
     const card = b.cards.find((c) => c.id.toLowerCase() === String(id).trim().toLowerCase());

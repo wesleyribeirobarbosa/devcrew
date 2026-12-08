@@ -6,6 +6,7 @@ import { loadConfig } from '../config.js';
 import { WEB_ROOT, projectDir } from '../paths.js';
 import { listProjects, registerProject } from '../registry.js';
 import { loadRoles } from '../roles.js';
+import { AutoBoard } from './autoboard.js';
 import { Store } from './store.js';
 const MIME = {
     '.html': 'text/html; charset=utf-8',
@@ -60,8 +61,11 @@ export function startServer(opts) {
     };
     const watchAll = () => listProjects().forEach(watchBoard);
     watchAll();
+    const autoboard = new AutoBoard();
     store.on('event', (e) => {
         broadcast('crew', e);
+        if (e.session)
+            autoboard.handle(e, store.sessions.get(`${e.source}:${e.session}`));
         if (e.kind === 'session.start' && e.project && existsSync(projectDir(e.project)) && !listProjects().some((p) => p.path === e.project)) {
             watchBoard(registerProject(e.project));
             broadcast('projects', projects());

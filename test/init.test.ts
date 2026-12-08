@@ -1,4 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+const require = createRequire(import.meta.url);
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { init, sync } from '../src/init.js';
@@ -21,6 +23,8 @@ describe('init and sync', () => {
       expect(existsSync(join(p, '.devcrew/roles', `${role}.md`))).toBe(true);
       for (const dir of ['.claude/agents', '.cursor/agents', '.kiro/agents']) expect(existsSync(join(p, dir, `${role}.md`))).toBe(true);
     }
+    for (const dir of ['.claude/agents', '.cursor/agents', '.kiro/agents']) expect(existsSync(join(p, dir, 'intern.md'))).toBe(false);
+    expect(existsSync(join(p, '.devcrew/roles/intern.md'))).toBe(true);
     expect(read(join(p, '.claude/agents/qa.md'))).toMatch(/disallowedTools: "Write, Edit, NotebookEdit"/);
     expect(read(join(p, '.cursor/agents/qa.md'))).toMatch(/readonly: true/);
     expect(read(join(p, '.kiro/agents/dev.md'))).toMatch(/tools: \["read", "write", "shell", "web", "@devcrew"\]/);
@@ -85,6 +89,25 @@ describe('init and sync', () => {
     writeFileSync(file, read(file).replace('You are a **Developer**', 'You are a **Game Developer**'));
     sync(p, { mcp });
     expect(read(join(p, '.cursor/agents/dev.md'))).toContain('Game Developer');
+  });
+
+  it('updates untouched role files, keeps edited ones, and respects deleted ones', () => {
+    const p = tempDir();
+    init(p, { mcp });
+    const state = json(join(p, '.devcrew/templates.json'));
+    // Pretend po.md and qa.md came from an older devcrew, and the user edited qa.md afterwards.
+    writeFileSync(join(p, '.devcrew/roles/po.md'), 'old po');
+    writeFileSync(join(p, '.devcrew/roles/qa.md'), 'my qa');
+    const { createHash } = require('node:crypto');
+    state['roles/po.md'] = createHash('sha1').update('old po').digest('hex');
+    state['roles/qa.md'] = createHash('sha1').update('old qa').digest('hex');
+    writeFileSync(join(p, '.devcrew/templates.json'), JSON.stringify(state));
+    rmSync(join(p, '.devcrew/roles/intern.md'));
+    const changes = sync(p, { mcp });
+    expect(read(join(p, '.devcrew/roles/po.md'))).toContain('Product Owner');
+    expect(read(join(p, '.devcrew/roles/qa.md'))).toBe('my qa');
+    expect(existsSync(join(p, '.devcrew/roles/intern.md'))).toBe(false);
+    expect(changes.list.find((c) => c.file === '.devcrew/roles/qa.md')?.note).toBe('kept your edits');
   });
 
   it('refuses to sync a folder without .devcrew', () => {

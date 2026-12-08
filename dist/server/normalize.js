@@ -9,6 +9,12 @@ export function clip(value, max = 400) {
     const flat = s.replace(/\s+/g, ' ').trim();
     return flat.length > max ? flat.slice(0, max - 1) + '…' : flat;
 }
+/** Like clip, but keeps line breaks: for prompts, replies and findings people read in full. */
+export function clipText(value, max = 4000) {
+    const s = typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
+    const tidy = s.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+    return tidy.length > max ? tidy.slice(0, max - 1) + '…' : tidy;
+}
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'edit', 'write', 'fsWrite', 'fsAppend', 'strReplace', 'str_replace', 'create_file']);
 /** A short human line for a tool call: the command, the file, the pattern, the URL… */
 export function describeTool(name, input) {
@@ -61,7 +67,7 @@ function claude(env, d) {
         case 'UserPromptSubmit':
             e.kind = 'prompt';
             e.title = clip(d.prompt, 200);
-            e.detail = clip(d.prompt, 4000);
+            e.detail = clipText(d.prompt, 4000);
             break;
         case 'PostToolUse':
         case 'PostToolUseFailure': {
@@ -85,13 +91,13 @@ function claude(env, d) {
             e.role = d.agent_type || e.role;
             e.title = `${d.agent_type || 'subagent'} finished`;
             if (d.last_assistant_message)
-                e.detail = clip(d.last_assistant_message, 2000);
+                e.detail = clipText(d.last_assistant_message, 2000);
             break;
         case 'Stop':
             e.kind = 'stop';
             e.title = 'Turn finished';
             if (d.last_assistant_message)
-                e.detail = clip(d.last_assistant_message, 2000);
+                e.detail = clipText(d.last_assistant_message, 2000);
             break;
         default:
             e.title = String(d.hook_event_name ?? 'event');
@@ -114,7 +120,7 @@ function cursor(env, d) {
         case 'beforeSubmitPrompt':
             e.kind = 'prompt';
             e.title = clip(d.prompt, 200);
-            e.detail = clip(d.prompt, 4000);
+            e.detail = clipText(d.prompt, 4000);
             break;
         case 'postToolUse':
         case 'postToolUseFailure': {
@@ -139,19 +145,19 @@ function cursor(env, d) {
             e.role = d.subagent_type || e.role;
             e.title = `${d.subagent_type || 'subagent'} started`;
             if (d.task)
-                e.detail = clip(d.task, 2000);
+                e.detail = clipText(d.task, 2000);
             break;
         case 'subagentStop':
             e.kind = 'subagent.stop';
             e.role = d.subagent_type || e.role;
             e.title = `${d.subagent_type || 'subagent'} ${d.status || 'finished'}`;
             if (d.summary)
-                e.detail = clip(d.summary, 2000);
+                e.detail = clipText(d.summary, 2000);
             break;
         case 'afterAgentResponse':
             e.kind = 'response';
             e.title = clip(d.text, 200);
-            e.detail = clip(d.text, 4000);
+            e.detail = clipText(d.text, 4000);
             break;
         case 'stop':
             e.kind = 'stop';
@@ -178,7 +184,7 @@ function kiro(env, d) {
         case 'UserPromptSubmit':
             e.kind = 'prompt';
             e.title = clip(d.prompt, 200);
-            e.detail = clip(d.prompt, 4000);
+            e.detail = clipText(d.prompt, 4000);
             break;
         case 'PostToolUse': {
             const t = describeTool(d.tool_name, d.tool_input);
@@ -195,6 +201,12 @@ function kiro(env, d) {
             e.file = d.file_path;
             e.title = `${d.hook_event_name === 'PostFileCreate' ? 'Create' : 'Save'} ${clip(d.file_path, 160)}`;
             break;
+        case 'PreTaskExec':
+            e.kind = 'task.start';
+            e.title = `Task started: ${clip(d.task_name, 160)}`;
+            if (d.spec_name)
+                e.detail = `Spec: ${d.spec_name}`;
+            break;
         case 'PostTaskExec':
             e.kind = 'task';
             e.ok = d.task_success !== false;
@@ -210,6 +222,12 @@ function kiro(env, d) {
             e.title = String(d.hook_event_name ?? 'event');
     }
     return e;
+}
+/** Card ids like C-001 mentioned anywhere in a hook payload. */
+export function cardRefs(d) {
+    const parts = [d.prompt, d.task, d.summary, d.last_assistant_message, d.text, d.tool_input, d.tool_response, d.tool_output];
+    const text = parts.map((p) => (typeof p === 'string' ? p : p == null ? '' : JSON.stringify(p))).join(' ');
+    return [...new Set([...text.matchAll(/\bC-(\d{3,})\b/gi)].map((m) => `C-${m[1]}`))];
 }
 /** Shows paths inside the project relative to it, which is how people read them. */
 export function relativize(e) {
@@ -237,5 +255,8 @@ export function normalize(env) {
         e.title = String(d.hook_event_name ?? 'event');
         e.project = env.cwd ?? null;
     }
+    const refs = cardRefs(d);
+    if (refs.length)
+        e.refs = refs;
     return e;
 }

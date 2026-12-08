@@ -13,6 +13,7 @@ export function parseRole(text, fallbackId) {
         color: String(data.color ?? '#9a98a8'),
         description: String(data.description ?? ''),
         readonly: data.readonly === true,
+        main: data.main === true,
         kiroTools: Array.isArray(data.kiro_tools) ? data.kiro_tools : ['read', 'write', 'shell', 'web', '@devcrew'],
         prompt: body.trim(),
     };
@@ -25,7 +26,7 @@ function readRolesFrom(dir) {
         .sort()
         .map((f) => parseRole(readFileSync(join(dir, f), 'utf8'), f.replace(/\.md$/, '')));
 }
-export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'qa'];
+export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'qa', 'intern'];
 function ordered(roles) {
     const rank = (r) => {
         const i = ROLE_ORDER.indexOf(r.id);
@@ -44,4 +45,15 @@ export function loadRoles(project) {
             return ordered(own);
     }
     return defaultRoles();
+}
+/** Roles that become subagents in the editors (everything but the main-agent role). */
+export function subagentRoles(roles) {
+    return roles.filter((r) => !r.main);
+}
+/** Finds a role by id or by its agent name. */
+export function findRole(roles, idOrName) {
+    if (!idOrName)
+        return undefined;
+    const key = idOrName.toLowerCase();
+    return roles.find((r) => r.id === key || r.name.toLowerCase() === key);
 }

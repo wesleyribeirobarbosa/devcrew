@@ -1,7 +1,7 @@
 {
   "name": "devcrew",
   "version": "0.1.0",
-  "description": "A fixed dev team of agents (PO, Tech Lead, Dev, QA) for Claude Code, Cursor and Kiro, with a local dashboard that watches everything they do.",
+  "description": "A fixed dev team of agents (PO, Tech Lead, Dev, QA, Intern) for Claude Code, Cursor and Kiro, with a self-moving board and a local dashboard that watches everything they do.",
   "keywords": [
     "claude-code",
     "cursor",
@@ -33,6 +33,8 @@
     "templates",
     "web",
     "README.md",
+    "README.pt-BR.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
