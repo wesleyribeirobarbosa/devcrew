@@ -2,6 +2,11 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.3.1] - 2026-12-08
+
+- **Claude Code limits from the desktop app:** the 5-hour and weekly usage the Claude desktop app saves on this machine now show on the dashboard, no status line needed. When `devcrew statusline` also reports (Claude Code in a terminal), the freshest wins.
+- **Compact editor bar:** one small line per editor in use, glowing while it runs, with the current model and mini bars for its limits. A click opens the details (meters, reset dates, models and tokens).
+
 ## [0.3.0] - 2026-12-08
 
 - **All projects at once:** the dashboard opens on every project. The feed, the sessions and the board mix them, each project with its own colour and name tag on cards, sessions and events. Projects with a turn in progress glow at the top. Clicking a project filters everything to it; clicking it again shows all.

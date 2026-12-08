@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Store } from '../src/server/store.js';
-import { claudeSessionUsage, claudeStatusLine, kiroLimits, Limits } from '../src/server/usage.js';
+import { claudeDesktopLimits, claudeSessionUsage, claudeStatusLine, kiroLimits, Limits } from '../src/server/usage.js';
 import { statuslineOff, statuslineOn } from '../src/watch.js';
 import { isolateHome, tempDir } from './helpers.js';
 
@@ -60,6 +60,19 @@ describe('usage', () => {
     expect(k.model).toBe('claude-sonnet-5.5');
     expect(k.meters[0]).toMatchObject({ label: 'Credits', percent: 79.126, used: 7912.6, limit: 10000 });
     expect(readFileSync(join(dir, 'state.vscdb')).equals(before)).toBe(true);
+  });
+
+  it('reads the 5-hour and weekly usage the Claude desktop app saved', () => {
+    expect(claudeDesktopLimits()).toBeNull();
+    const dir = join(process.env.DEVCREW_EDITORS_DIR!, 'Claude');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'plan-usage-history.json'), JSON.stringify({ version: 2, samples: [{ t: 1, u: { fh: 100, sd: 20 } }, { t: 2, u: { fh: 3, sd: 84 } }] }));
+    const c = claudeDesktopLimits()!;
+    expect(c.updatedAt).toBe(2);
+    expect(c.meters.map((m) => [m.label, m.percent])).toEqual([
+      ['5-hour window', 3],
+      ['Week', 84],
+    ]);
   });
 
   it('says why when Kiro is not there', async () => {

@@ -22,6 +22,7 @@ const state = {
   limits: {},
   src: 'all',
   openCard: null,
+  openEditor: null,
 };
 
 // ---------- API ----------
@@ -319,40 +320,75 @@ function meterHtml(m) {
   </div>`;
 }
 
-function renderUsage() {
+/** Sessions, models and tokens one editor had in the last 24 hours (in the selected project). */
+function editorUsage(src) {
   const since = Date.now() - 24 * 3600 * 1000;
-  $('#usage').dataset.src = activeSources().join();
-  $('#usage').innerHTML = activeSources()
+  const models = {};
+  let sessions = 0;
+  let current = null;
+  let live = false;
+  for (const s of [...state.sessions.values()].sort((a, b) => b.lastAt - a.lastAt)) {
+    if (s.source !== src || s.lastAt < since || !inScope(s.project)) continue;
+    sessions++;
+    current ??= s.model;
+    if (!s.ended && (s.busy || s.active.length || Date.now() - s.lastAt < RUNNING_MS)) live = true;
+    for (const [m, t] of Object.entries(s.models ?? {})) {
+      const acc = (models[m] ??= { tokens: 0, sessions: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+      acc.tokens += tokTotal(t);
+      for (const k of ['input', 'output', 'cacheRead', 'cacheWrite']) acc[k] += t[k] ?? 0;
+      acc.sessions++;
+    }
+  }
+  return { sessions, live, current, models: Object.entries(models).sort((a, b) => b[1].tokens - a[1].tokens) };
+}
+
+const SHORT = { '5-hour window': '5h', Week: 'week', Credits: 'credits' };
+
+/** One line per editor in use: is it running, which model, how much of the plan is used. Details on click. */
+function renderUsage() {
+  const list = activeSources();
+  $('#usage').dataset.src = list.join();
+  $('#usage').innerHTML = list
     .map((src) => {
       const lim = state.limits?.[src] ?? { meters: [] };
-      const models = {};
-      let sessions = 0;
-      for (const s of state.sessions.values()) {
-        if (s.source !== src || s.lastAt < since || !inScope(s.project)) continue;
-        sessions++;
-        for (const [m, t] of Object.entries(s.models ?? {})) {
-          const acc = (models[m] ??= { tokens: 0, sessions: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
-          acc.tokens += tokTotal(t);
-          for (const k of ['input', 'output', 'cacheRead', 'cacheWrite']) acc[k] += t[k] ?? 0;
-          acc.sessions++;
-        }
-      }
-      const list = Object.entries(models).sort((a, b) => b[1].tokens - a[1].tokens);
-      const now = lim.model ? `<span class="muted">now:</span> ${modelChips([lim.model])}` : '';
-      return `<article class="usage" style="--c:${SRC_COLOR[src]}">
-        <header><b>${esc(SRC_NAME[src])}</b>${now ? `<span class="usage__now">${now}</span>` : ''}</header>
-        ${lim.meters?.length ? lim.meters.map(meterHtml).join('') : `<p class="usage__note">${esc(lim.note ?? 'No plan limits on this machine.')}</p>`}
-        <div class="usage__models">
-          <span class="muted">last 24 h${state.current ? ` · ${esc(project()?.name)}` : ''}${sessions ? ` · ${sessions} session${sessions > 1 ? 's' : ''}` : ''}</span>
-          ${
-            list.length
-              ? list.map(([m, a]) => `<div class="usage__row" title="${esc(m)}\ninput ${fmtTokens(a.input)} · output ${fmtTokens(a.output)}\ncache read ${fmtTokens(a.cacheRead)} · cache write ${fmtTokens(a.cacheWrite)}">${modelChips([m])}<span>${a.tokens ? `${fmtTokens(a.tokens)} tokens · ` : ''}${a.sessions} session${a.sessions > 1 ? 's' : ''}</span></div>`).join('')
-              : `<div class="usage__row muted">${sessions ? `${sessions} session${sessions > 1 ? 's' : ''}, model not reported yet` : 'no sessions'}</div>`
-          }
-        </div>
-      </article>`;
+      const u = editorUsage(src);
+      const model = u.current ?? lim.model;
+      const meters = (lim.meters ?? [])
+        .map((m) => {
+          const pct = Math.max(0, Math.min(100, m.percent));
+          return `<span class="mini ${pct >= 90 ? 'hot' : pct >= 70 ? 'warm' : ''}" title="${esc(m.label)}"><span>${esc(SHORT[m.label] ?? m.label)}</span><span class="mini__bar"><i style="width:${pct}%"></i></span><b>${Math.round(pct)}%</b></span>`;
+        })
+        .join('');
+      return `<button type="button" class="usage ${u.live ? 'live' : ''} ${state.openEditor === src ? 'on' : ''}" data-editor="${src}" style="--c:${SRC_COLOR[src]}" title="${u.live ? 'In use now · ' : ''}Click for details">
+        <span class="usage__name"><i></i>${esc(SRC_NAME[src])}</span>
+        ${model ? modelChips([model]) : ''}
+        <span class="usage__meters">${meters || '<span class="muted">no plan data</span>'}</span>
+      </button>`;
     })
     .join('');
+  if (state.openEditor) renderDrawer();
+}
+
+function editorDrawerHtml(src) {
+  const lim = state.limits?.[src] ?? { meters: [] };
+  const u = editorUsage(src);
+  const asOf = lim.updatedAt ? `updated ${ago(lim.updatedAt)}` : '';
+  return `
+    <div class="row" style="justify-content:space-between">
+      <span class="muted" style="font-family:var(--mono)">${u.live ? 'in use now' : 'idle'}${asOf ? ` · ${esc(asOf)}` : ''}</span>
+      <button class="btn btn--sm" data-close>Close ✕</button>
+    </div>
+    <h3 style="color:${SRC_COLOR[src]}">${esc(SRC_NAME[src])}</h3>
+    <div class="editor-meters">${lim.meters?.length ? lim.meters.map(meterHtml).join('') : ''}</div>
+    ${lim.note ? `<p class="usage__note">${esc(lim.note)}</p>` : ''}
+    <div class="usage__models">
+      <h2 style="margin-bottom:6px">Models · last 24 h${state.current ? ` · ${esc(project()?.name)}` : ''}</h2>
+      ${
+        u.models.length
+          ? u.models.map(([m, a]) => `<div class="usage__row" title="${esc(m)}">${modelChips([m])}<span>${a.tokens ? `${fmtTokens(a.tokens)} tokens · ` : ''}${a.sessions} session${a.sessions > 1 ? 's' : ''}</span></div>${a.tokens ? `<div class="usage__sub">input ${fmtTokens(a.input)} · output ${fmtTokens(a.output)} · cache read ${fmtTokens(a.cacheRead)} · cache write ${fmtTokens(a.cacheWrite)}</div>` : ''}`).join('')
+          : `<div class="usage__row muted">${u.sessions ? `${u.sessions} session${u.sessions > 1 ? 's' : ''}, model not reported yet` : 'no sessions'}</div>`
+      }
+    </div>`;
 }
 
 // ---------- drawer ----------
@@ -365,6 +401,12 @@ function cardById(key) {
 
 function renderDrawer() {
   const drawer = $('#drawer');
+  if (state.openEditor) {
+    $('#drawer-body').innerHTML = editorDrawerHtml(state.openEditor);
+    drawer.classList.add('open');
+    drawer.setAttribute('aria-hidden', 'false');
+    return;
+  }
   const card = state.openCard && cardById(state.openCard);
   if (!card) {
     drawer.classList.remove('open');
@@ -489,6 +531,13 @@ function connect() {
 // ---------- interactions (navigation only: the dashboard never changes anything) ----------
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button, .card');
+  if (t?.dataset.editor) {
+    state.openEditor = state.openEditor === t.dataset.editor ? null : t.dataset.editor;
+    state.openCard = null;
+    renderUsage();
+    renderDrawer();
+    return;
+  }
   if (!t) return;
   if ('pid' in t.dataset) {
     // A click on the selected project goes back to all of them.
@@ -502,16 +551,21 @@ document.addEventListener('click', (ev) => {
     renderFeed();
   } else if (t.dataset.card) {
     state.openCard = t.dataset.card;
+    state.openEditor = null;
     renderDrawer();
   } else if ('close' in t.dataset) {
     state.openCard = null;
+    state.openEditor = null;
+    renderUsage();
     renderDrawer();
   }
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state.openCard) {
+  if (e.key === 'Escape' && (state.openCard || state.openEditor)) {
     state.openCard = null;
+    state.openEditor = null;
+    renderUsage();
     renderDrawer();
   } else if (e.key === 'Enter' && e.target.classList?.contains('card')) {
     state.openCard = e.target.dataset.card;

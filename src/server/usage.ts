@@ -2,7 +2,7 @@
  * Which models each editor uses and how close each one is to its plan's limit. Everything is
  * read from files the editors already keep on this machine; devcrew never logs in anywhere.
  */
-import { copyFileSync, existsSync, openSync, readSync, closeSync, readdirSync, statSync, unlinkSync, mkdtempSync, rmdirSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, openSync, readSync, closeSync, readdirSync, statSync, unlinkSync, mkdtempSync, rmdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
@@ -125,10 +125,7 @@ export function mainModel(transcript: string): string | null {
 
 // ---------- Claude Code plan limits (from the status line) ----------
 
-let claudeLimits: EditorLimits = {
-  meters: [],
-  note: 'Claude Code tells devcrew its 5-hour and weekly limits through the status line. Run `devcrew statusline` once, then use Claude Code in a terminal.',
-};
+let claudeLimits: EditorLimits = { meters: [] };
 
 /** The JSON Claude Code hands to its status line command. */
 export function claudeStatusLine(d: any): boolean {
@@ -149,6 +146,53 @@ export function claudeStatusLine(d: any): boolean {
   const changed = JSON.stringify({ ...next, updatedAt: 0 }) !== JSON.stringify({ ...claudeLimits, updatedAt: 0 });
   claudeLimits = next;
   return changed;
+}
+
+// ---------- Claude desktop app (plan usage samples) ----------
+
+/** Where the Claude desktop app keeps plan-usage-history.json, on each system (and Windows seen from WSL). */
+function claudeDesktopFiles(): string[] {
+  const only = process.env.DEVCREW_EDITORS_DIR;
+  if (only) {
+    const f = join(only, 'Claude', 'plan-usage-history.json');
+    return existsSync(f) ? [f] : [];
+  }
+  const home = homedir();
+  const dirs = [join(home, 'Library', 'Application Support', 'Claude'), join(home, '.config', 'Claude')];
+  const local = [process.env.LOCALAPPDATA ?? ''];
+  const roaming = [process.env.APPDATA ?? ''];
+  try {
+    for (const user of readdirSync('/mnt/c/Users')) {
+      local.push(join('/mnt/c/Users', user, 'AppData', 'Local'));
+      roaming.push(join('/mnt/c/Users', user, 'AppData', 'Roaming'));
+    }
+  } catch {}
+  for (const l of local.filter(Boolean)) {
+    // The Microsoft Store app keeps its data in Claude-Data/<package>.
+    try {
+      for (const pkg of readdirSync(join(l, 'Claude-Data'))) dirs.push(join(l, 'Claude-Data', pkg));
+    } catch {}
+    dirs.push(join(l, 'Claude'));
+  }
+  for (const r of roaming.filter(Boolean)) dirs.push(join(r, 'Claude'));
+  return dirs.map((d) => join(d, 'plan-usage-history.json')).filter((f) => existsSync(f));
+}
+
+/** The latest 5-hour and weekly usage the Claude app saw (it is shared by Claude Code). */
+export function claudeDesktopLimits(): EditorLimits | null {
+  let best: { t: number; u: any } | null = null;
+  for (const f of claudeDesktopFiles()) {
+    try {
+      const d = JSON.parse(readFileSync(f, 'utf8'));
+      const last = Array.isArray(d.samples) ? d.samples.at(-1) : null;
+      if (last?.u && typeof last.t === 'number' && (!best || last.t > best.t)) best = last;
+    } catch {}
+  }
+  if (!best) return null;
+  const meters: Meter[] = [];
+  if (typeof best.u.fh === 'number') meters.push({ label: '5-hour window', percent: best.u.fh });
+  if (typeof best.u.sd === 'number') meters.push({ label: 'Week', percent: best.u.sd });
+  return meters.length ? { meters, updatedAt: best.t } : null;
 }
 
 // ---------- Kiro (credits) ----------
@@ -256,12 +300,29 @@ export class Limits {
     if (!force && Date.now() - this.kiroAt < 55_000) return false;
     this.kiroAt = Date.now();
     const next = await kiroLimits().catch(() => this.kiro);
-    const changed = JSON.stringify(next) !== JSON.stringify(this.kiro);
+    const desktop = (() => {
+      try {
+        return claudeDesktopLimits();
+      } catch {
+        return this.desktop;
+      }
+    })();
+    const changed = JSON.stringify([next, desktop]) !== JSON.stringify([this.kiro, this.desktop]);
     this.kiro = next;
+    this.desktop = desktop;
     return changed;
   }
 
+  private desktop: EditorLimits | null = null;
+
   get(): Record<'claude' | 'cursor' | 'kiro', EditorLimits> {
-    return { claude: claudeLimits, cursor: cursorLimits, kiro: this.kiro };
+    // The freshest of the two: the status line (terminal) or the Claude app's own samples.
+    const line = claudeLimits.meters.length ? claudeLimits : null;
+    const app = this.desktop;
+    let claude: EditorLimits =
+      line && (!app || (line.updatedAt ?? 0) >= (app.updatedAt ?? 0)) ? line : app ? { ...app, model: claudeLimits.model ?? null } : { ...claudeLimits };
+    if (!claude.meters.length)
+      claude = { ...claude, note: 'No plan usage yet. The Claude desktop app saves it as you use it; in a terminal, run `devcrew statusline` once.' };
+    return { claude, cursor: cursorLimits, kiro: this.kiro };
   }
 }
