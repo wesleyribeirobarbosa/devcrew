@@ -235,7 +235,8 @@ code, pre { font-family: var(--mono); }
 .session.busy i { animation: blink 1.2s ease-in-out infinite; }
 
 /* Usage per editor */
-.usage-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 12px 20px 0; }
+.usage-strip:empty { display: none; }
+.usage-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; padding: 12px 20px 0; }
 .usage {
   --c: var(--cyan);
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 12px 14px;
@@ -258,4 +259,4 @@ code, pre { font-family: var(--mono); }
 .meter.hot .meter__bar i { background: var(--red); }
 .meter.hot .meter__top b { color: var(--red); }
 .meter__sub { font: 11px var(--mono); color: var(--dim); }
-@media (max-width: 900px) { .usage-strip { grid-template-columns: 1fr; } }
+

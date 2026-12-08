@@ -6,6 +6,7 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 - **All projects at once:** the dashboard opens on every project. The feed, the sessions and the board mix them, each project with its own colour and name tag on cards, sessions and events. Projects with a turn in progress glow at the top. Clicking a project filters everything to it; clicking it again shows all.
 - **Plan usage per editor:** Kiro credits (used, limit, reset date) from Kiro's settings file; Claude Code's 5-hour and weekly limits through the new `devcrew statusline` (it keeps and still prints your previous status line). Cursor keeps plan usage on its servers, and the panel says so.
+- **Only the editors in use:** usage panels and live-feed filters appear only for editors used in the last 24 hours (in the selected project); with one editor in use there are no filters.
 - **Models per run:** each session, card and role event shows the models it used, with tokens: Claude Code from the session transcript (subagents included), Cursor from its hooks.
 - Tests never read the real editors' files.
 

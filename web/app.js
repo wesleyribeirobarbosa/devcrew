@@ -61,6 +61,23 @@ const modelName = (m) =>
 const modelChips = (models) => models.map((m) => `<span class="mchip" title="${esc(m)}">${esc(modelName(m))}</span>`).join('');
 const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 const tokTotal = (t) => (t ? t.input + t.output + t.cacheRead + t.cacheWrite : 0);
+/** Editors used in the last 24 hours (in the selected project): only those get a panel and a filter. */
+function activeSources() {
+  const since = Date.now() - 24 * 3600 * 1000;
+  const seen = new Set();
+  for (const s of state.sessions.values()) if (s.lastAt >= since && inScope(s.project) && SRC_NAME[s.source] && s.source !== 'devcrew') seen.add(s.source);
+  return ['claude', 'cursor', 'kiro'].filter((x) => seen.has(x));
+}
+
+function renderFilters() {
+  const list = activeSources();
+  if (state.src !== 'all' && !list.includes(state.src)) state.src = 'all';
+  // One editor in use: nothing to filter.
+  const html = list.length > 1 ? ['all', ...list].map((x) => `<button type="button" data-src="${x}" class="${state.src === x ? 'on' : ''}">${x === 'all' ? 'all' : esc(SRC_NAME[x])}</button>`).join('') : '';
+  const el = $('#filters');
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+
 /** A project with a turn in progress or activity in the last two minutes. */
 function running(path) {
   return [...state.sessions.values()].some((s) => s.project === path && !s.ended && (s.busy || s.active.length || Date.now() - s.lastAt < RUNNING_MS) && Date.now() - s.lastAt < LIVE_MS);
@@ -229,6 +246,7 @@ function visibleEvent(e) {
 }
 
 function renderSessions() {
+  renderFilters();
   const p = project();
   const list = [...state.sessions.values()]
     .filter((s) => inScope(s.project) && (state.src === 'all' || s.source === state.src) && Date.now() - s.lastAt < 6 * 3600 * 1000)
@@ -283,7 +301,8 @@ function pushEvent(e) {
   }
   renderSessions();
   renderTeam();
-  if (e.kind === 'usage' || e.model || e.tokens) renderUsage();
+  // A new editor in use gets its panel right away.
+  if (e.kind === 'usage' || e.model || e.tokens || activeSources().join() !== $('#usage').dataset.src) renderUsage();
   if (e.kind === 'prompt' || e.kind === 'stop' || e.kind === 'session.end' || e.kind.startsWith('subagent.')) renderProjects();
 }
 
@@ -302,7 +321,8 @@ function meterHtml(m) {
 
 function renderUsage() {
   const since = Date.now() - 24 * 3600 * 1000;
-  $('#usage').innerHTML = ['claude', 'cursor', 'kiro']
+  $('#usage').dataset.src = activeSources().join();
+  $('#usage').innerHTML = activeSources()
     .map((src) => {
       const lim = state.limits?.[src] ?? { meters: [] };
       const models = {};
@@ -477,7 +497,7 @@ document.addEventListener('click', (ev) => {
     renderAll();
   } else if (t.dataset.src) {
     state.src = t.dataset.src;
-    document.querySelectorAll('#filters button').forEach((b) => b.classList.toggle('on', b === t));
+    renderFilters();
     renderSessions();
     renderFeed();
   } else if (t.dataset.card) {
@@ -501,6 +521,7 @@ document.addEventListener('keydown', (e) => {
 
 setInterval(() => {
   renderProjects();
+  renderUsage();
   renderTeam();
   renderSessions();
 }, 15_000);
