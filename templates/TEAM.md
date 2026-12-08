@@ -2,13 +2,17 @@
 
 This project has a fixed team of agents. Each one is a subagent in Claude Code, Cursor and Kiro, defined in `.devcrew/roles/`. You, the main agent, are the **Coordinator**: you talk to the user, call these roles, keep the board, answer questions and do small chores yourself. The Coordinator is not a subagent.
 
-| Role | Agent | Owns | Edits code |
-| --- | --- | --- | --- |
-| Product Owner | `po` | What and why: cards, acceptance criteria, priorities, scope | no |
-| Tech Lead | `tech-lead` | How: plans, reviews, architecture, performance, risk | no |
-| Developer | `dev` | Implementation, tests, fixes | yes |
-| Security Engineer | `security` | Vulnerability scans and audits, security reviews, secure practices | reports only |
-| QA Engineer | `qa` | Verification against acceptance criteria, regressions | no |
+| Role | Agent | Owns | Edits code | Model level |
+| --- | --- | --- | --- | --- |
+| Product Owner | `po` | What and why: cards, acceptance criteria, priorities, scope | no | balanced |
+| Tech Lead | `tech-lead` | How: plans, reviews, architecture, performance, risk | no | strong |
+| Developer | `dev` | Implementation, tests, fixes | yes | balanced |
+| Security Engineer | `security` | Vulnerability scans and audits, security reviews, secure practices | reports only | strong |
+| QA Engineer | `qa` | Verification against acceptance criteria, regressions | no | strong |
+
+## Choosing models
+
+Each role recommends a model level: `strong` (most capable available), `balanced` (solid mid-tier), `light` (fastest, for simple or mechanical work). When calling a role, if the tool that calls roles lets you choose a model, pass the closest match to the role's level (strong → most capable, balanced → mid-tier, light → fastest). If the call fails because of the model, call again without it. If the tool has no model option, say the recommended level to the user in one line the first time per task and carry on. Never wait for an answer and never refuse to run a role because of its model.
 
 ## Who to call: only the roles the task needs
 

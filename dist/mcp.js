@@ -79,7 +79,7 @@ export function createMcpServer(project, role) {
         description: 'The roles on this project\'s team and what each one owns.',
         inputSchema: {},
         annotations: { readOnlyHint: true },
-    }, safely(() => loadRoles(project).map((r) => ({ id: r.id, title: r.title, description: r.description }))));
+    }, safely(() => loadRoles(project).map((r) => ({ id: r.id, title: r.title, description: r.description, modelLevel: r.modelLevel ?? null }))));
     return server;
 }
 export async function runMcp(project, role) {

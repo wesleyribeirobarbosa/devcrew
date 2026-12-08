@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { parseFrontmatter } from './frontmatter.js';
 import { TEMPLATES, projectDir } from './paths.js';
 
+export type ModelLevel = 'strong' | 'balanced' | 'light';
+export const MODEL_LEVELS: ModelLevel[] = ['strong', 'balanced', 'light'];
 export interface Role {
   id: string;
   /** Agent name used by the editors (subagent name). */
@@ -14,6 +16,8 @@ export interface Role {
   readonly: boolean;
   /** Stands for the main agent working without subagents (the Coordinator). Not generated into the editors. */
   main: boolean;
+  /** Recommended model level (text only; never changes what is generated). Undefined when not set or invalid. */
+  modelLevel?: ModelLevel;
   kiroTools: string[];
   prompt: string;
 }
@@ -30,6 +34,7 @@ export function parseRole(text: string, fallbackId: string): Role {
     description: String(data.description ?? ''),
     readonly: data.readonly === true,
     main: data.main === true,
+    modelLevel: MODEL_LEVELS.find((l) => l === data.model_level),
     kiroTools: Array.isArray(data.kiro_tools) ? data.kiro_tools : ['read', 'write', 'shell', 'web', '@devcrew'],
     prompt: body.trim(),
   };

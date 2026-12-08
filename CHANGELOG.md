@@ -2,6 +2,9 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.9.0] - 2026-12-08
+- **Roles recommend a model level:** `strong` (tech-lead, security, qa), `balanced` (po, dev) or `light` (mechanical work). It is text only: an optional `model_level` key in the role files, a "Choosing models" section in `TEAM.md` and a "Model level" paragraph in each role. devcrew never forces a model, writes no model names and generated agent files do not change. `team_roles` also returns the level. `devcrew sync` updates roles you did not edit. In Claude Code the Coordinator passes the level as the model of each call (the Agent tool takes a model per call); in Kiro, whose tool has no such option, it is advice only.
+
 ## [0.8.1] - 2026-12-08
 - **The dashboard follows the model you switch to:** after `/model` in Claude Code (Opus → Sonnet, say), the session shows the model of the transcript's last assistant message instead of keeping the first model it saw. The usage update is also sent when only the model changed. Cursor and Kiro already followed each event and Kiro's selected model.
 ## [0.8.0] - 2026-12-08

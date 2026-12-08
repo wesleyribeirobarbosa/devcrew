@@ -1,6 +1,6 @@
 {
   "name": "devcrew",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "A fixed dev team of agents (PO, Tech Lead, Dev, Security, QA, Coordinator) for Claude Code, Cursor and Kiro, with a self-moving board and a local dashboard that watches everything they do.",
   "keywords": [
     "claude-code",

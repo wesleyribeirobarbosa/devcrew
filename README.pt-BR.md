@@ -86,16 +86,20 @@ flowchart LR
 
 Cinco papéis são subagentes em todos os editores; o sexto, o Coordinator, é o próprio agente principal. Cada papel sabe do que cuida, o que nunca faz e para quem passa o trabalho.
 
-| Papel | Agente | Cuida de | Mexe no código | Entra em ação quando | Entrega |
-| --- | --- | --- | --- | --- | --- |
-| Product Owner | `po` | O quê e por quê: cards, critérios de aceite, prioridades, escopo | não | *O que* construir está em aberto: uma feature nova, uma ideia, um pedido vago, uma decisão de prioridade | Cards em `todo` com critérios de aceite |
-| Tech Lead | `tech-lead` | Como: planos, revisões, arquitetura, desempenho, risco | não | *Como* fazer está em aberto ou é arriscado: arquitetura, desempenho, dados, saves, segurança, muitos arquivos, um bug de causa desconhecida; ou um diff para revisar | Um plano no card, ou os achados da revisão |
-| Developer | `dev` | Implementação, testes, correções | sim | Qualquer mudança de código além de uma ou duas linhas: um card, um bug, achados do QA ou da revisão | A mudança, com os testes rodados, em `review` |
-| Security Engineer | `security` | Varreduras e auditorias de vulnerabilidades (código, dependências, segredos, servidores, CI), revisões de segurança, boas práticas | só relatórios | Qualquer coisa de segurança: uma auditoria ou varredura, uma mudança em autenticação, permissões, entrada de dados, segredos, dependências ou infraestrutura | Achados por severidade no card, um card por correção para o `dev`, e `VERDICT: pass` ou `VERDICT: fail` (volta para o `dev`) |
-| QA Engineer | `qa` | Verificação contra os critérios de aceite, regressões | não | Mudou algo que as pessoas veem: depois do `dev`, antes de uma release | `VERDICT: pass` (card concluído) ou `VERDICT: fail` (volta para o `dev` com os achados) |
-| Coordinator | (agente principal) | Conversar com você, chamar os papéis da equipe, cuidar do quadro, perguntas, explicações, tarefinhas de uma linha | coisas pequenas | Sempre: decide quais papéis um pedido precisa, e responde ou resolve sozinho as coisas pequenas | O pedido encaminhado aos papéis certos; nada no quadro para uma pergunta |
+| Papel | Agente | Nível de modelo | Cuida de | Mexe no código | Entra em ação quando | Entrega |
+| --- | --- | --- | --- | --- | --- | --- |
+| Product Owner | `po` | balanced | O quê e por quê: cards, critérios de aceite, prioridades, escopo | não | *O que* construir está em aberto: uma feature nova, uma ideia, um pedido vago, uma decisão de prioridade | Cards em `todo` com critérios de aceite |
+| Tech Lead | `tech-lead` | strong | Como: planos, revisões, arquitetura, desempenho, risco | não | *Como* fazer está em aberto ou é arriscado: arquitetura, desempenho, dados, saves, segurança, muitos arquivos, um bug de causa desconhecida; ou um diff para revisar | Um plano no card, ou os achados da revisão |
+| Developer | `dev` | balanced | Implementação, testes, correções | sim | Qualquer mudança de código além de uma ou duas linhas: um card, um bug, achados do QA ou da revisão | A mudança, com os testes rodados, em `review` |
+| Security Engineer | `security` | strong | Varreduras e auditorias de vulnerabilidades (código, dependências, segredos, servidores, CI), revisões de segurança, boas práticas | só relatórios | Qualquer coisa de segurança: uma auditoria ou varredura, uma mudança em autenticação, permissões, entrada de dados, segredos, dependências ou infraestrutura | Achados por severidade no card, um card por correção para o `dev`, e `VERDICT: pass` ou `VERDICT: fail` (volta para o `dev`) |
+| QA Engineer | `qa` | strong | Verificação contra os critérios de aceite, regressões | não | Mudou algo que as pessoas veem: depois do `dev`, antes de uma release | `VERDICT: pass` (card concluído) ou `VERDICT: fail` (volta para o `dev` com os achados) |
+| Coordinator | (agente principal) | (nenhum, você escolhe) | Conversar com você, chamar os papéis da equipe, cuidar do quadro, perguntas, explicações, tarefinhas de uma linha | coisas pequenas | Sempre: decide quais papéis um pedido precisa, e responde ou resolve sozinho as coisas pequenas | O pedido encaminhado aos papéis certos; nada no quadro para uma pergunta |
 
 O Coordinator não é um subagente: é como o painel mostra o agente principal, que orquestra os outros papéis e trabalha sozinho nas coisas pequenas, então até uma pergunta acende alguma coisa.
+
+### Modelos e créditos
+
+Cada papel recomenda um nível de modelo: `strong` (o mais capaz disponível; raciocínio profundo, validação rigorosa), `balanced` (intermediário sólido; a maior parte do trabalho de execução) ou `light` (rápido e barato; trabalho mecânico). O devcrew nunca força um modelo, e nada quebra se você não tiver o recomendado: o papel roda com o que você tem. A ferramenta do Claude Code para chamar papéis aceita um modelo por chamada, então lá o Coordinator passa o mais próximo. Onde a ferramenta não tem essa opção (Kiro), o nível é só uma sugestão. O "Models per stage" do painel mostra o que foi realmente usado.
 
 ### Quem é chamado
 

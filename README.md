@@ -86,16 +86,20 @@ flowchart LR
 
 Five roles are subagents in every editor; the sixth, the Coordinator, is the main agent itself. Each role knows what it owns, what it never does, and whom it hands over to.
 
-| Role | Agent | Owns | Changes code | Steps in when | Hands over |
-| --- | --- | --- | --- | --- | --- |
-| Product Owner | `po` | What and why: cards, acceptance criteria, priorities, scope | no | *What* to build is open: a new feature, an idea, a vague request, a priority call | Cards in `todo` with acceptance criteria |
-| Tech Lead | `tech-lead` | How: plans, reviews, architecture, performance, risk | no | *How* is open or risky: architecture, performance, data, saves, security, many files, a bug with an unknown cause; or a diff to review | A plan on the card, or review findings |
-| Developer | `dev` | Implementation, tests, fixes | yes | Any code change beyond a line or two: a card, a bug, QA or review findings | The change, with tests run, in `review` |
-| Security Engineer | `security` | Vulnerability scans and audits (code, dependencies, secrets, servers, CI), security reviews, secure practices | reports only | Anything about security: an audit or scan, a change to auth, permissions, input, secrets, dependencies or infrastructure | Findings by severity on the card, a card per fix for `dev`, and `VERDICT: pass` or `VERDICT: fail` (back to `dev`) |
-| QA Engineer | `qa` | Verification against the acceptance criteria, regressions | no | Behaviour people see changed: after `dev`, before a release | `VERDICT: pass` (card done) or `VERDICT: fail` (back to `dev` with findings) |
-| Coordinator | (main agent) | Talking to you, calling the team's roles, keeping the board, questions, explanations, one-line chores | small things | Always: it decides which roles a request needs, and answers or fixes small things alone | The request routed to the right roles; nothing on the board for a question |
+| Role | Agent | Model level | Owns | Changes code | Steps in when | Hands over |
+| --- | --- | --- | --- | --- | --- | --- |
+| Product Owner | `po` | balanced | What and why: cards, acceptance criteria, priorities, scope | no | *What* to build is open: a new feature, an idea, a vague request, a priority call | Cards in `todo` with acceptance criteria |
+| Tech Lead | `tech-lead` | strong | How: plans, reviews, architecture, performance, risk | no | *How* is open or risky: architecture, performance, data, saves, security, many files, a bug with an unknown cause; or a diff to review | A plan on the card, or review findings |
+| Developer | `dev` | balanced | Implementation, tests, fixes | yes | Any code change beyond a line or two: a card, a bug, QA or review findings | The change, with tests run, in `review` |
+| Security Engineer | `security` | strong | Vulnerability scans and audits (code, dependencies, secrets, servers, CI), security reviews, secure practices | reports only | Anything about security: an audit or scan, a change to auth, permissions, input, secrets, dependencies or infrastructure | Findings by severity on the card, a card per fix for `dev`, and `VERDICT: pass` or `VERDICT: fail` (back to `dev`) |
+| QA Engineer | `qa` | strong | Verification against the acceptance criteria, regressions | no | Behaviour people see changed: after `dev`, before a release | `VERDICT: pass` (card done) or `VERDICT: fail` (back to `dev` with findings) |
+| Coordinator | (main agent) | (none, you pick) | Talking to you, calling the team's roles, keeping the board, questions, explanations, one-line chores | small things | Always: it decides which roles a request needs, and answers or fixes small things alone | The request routed to the right roles; nothing on the board for a question |
 
 The Coordinator is not a subagent: it is how the dashboard shows the main agent, which orchestrates the other roles and works on its own for small things, so a question still lights something up.
+
+### Models and credits
+
+Each role recommends a model level: `strong` (most capable available; deep reasoning, strict validation), `balanced` (solid mid-tier; most execution work) or `light` (fast and cheap; mechanical work). devcrew never forces a model, and nothing breaks if you do not have the recommended one: the role runs on what you have. Claude Code's tool for calling roles takes a model per call, so the Coordinator passes the closest match there. Where the tool has no such option (Kiro), the level is only advice. The dashboard's "Models per stage" shows what was actually used.
 
 ### Who gets called
 

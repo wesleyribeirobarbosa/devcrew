@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseFrontmatter } from './frontmatter.js';
 import { TEMPLATES, projectDir } from './paths.js';
+export const MODEL_LEVELS = ['strong', 'balanced', 'light'];
 export function parseRole(text, fallbackId) {
     const { data, body } = parseFrontmatter(text);
     const id = String(data.id ?? fallbackId);
@@ -14,6 +15,7 @@ export function parseRole(text, fallbackId) {
         description: String(data.description ?? ''),
         readonly: data.readonly === true,
         main: data.main === true,
+        modelLevel: MODEL_LEVELS.find((l) => l === data.model_level),
         kiroTools: Array.isArray(data.kiro_tools) ? data.kiro_tools : ['read', 'write', 'shell', 'web', '@devcrew'],
         prompt: body.trim(),
     };

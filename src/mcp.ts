@@ -119,7 +119,7 @@ export function createMcpServer(project: string, role?: string): McpServer {
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
-    safely(() => loadRoles(project).map((r) => ({ id: r.id, title: r.title, description: r.description }))),
+    safely(() => loadRoles(project).map((r) => ({ id: r.id, title: r.title, description: r.description, modelLevel: r.modelLevel ?? null }))),
   );
 
   return server;
