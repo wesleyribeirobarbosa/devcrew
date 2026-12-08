@@ -11,6 +11,8 @@ export interface ProjectEntry {
   addedAt: string;
   /** Seen by `devcrew watch` but without a devcrew team: feed and sessions only. */
   watched?: boolean;
+  /** Hidden from the dashboard's main view; any new activity in the project brings it back. */
+  archived?: boolean;
 }
 
 export function projectId(path: string): string {
@@ -42,6 +44,20 @@ export function registerProject(path: string, name?: string): ProjectEntry {
   mkdirSync(homeDir(), { recursive: true });
   atomicWrite(registryFile(), JSON.stringify(list, null, 2) + '\n');
   return entry;
+}
+
+/** Archives a project (hides it from the main view, keeps its data) or brings it back. */
+export function setArchived(path: string, archived: boolean): ProjectEntry | null {
+  const abs = resolve(path);
+  let hit: ProjectEntry | null = null;
+  const list = listProjects().map((p) => {
+    if (p.path !== abs) return p;
+    const { archived: _a, ...rest } = p;
+    hit = archived ? { ...rest, archived: true } : rest;
+    return hit;
+  });
+  if (hit) atomicWrite(registryFile(), JSON.stringify(list, null, 2) + '\n');
+  return hit;
 }
 
 export function unregisterProject(path: string) {

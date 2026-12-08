@@ -26,8 +26,8 @@ const state = {
 };
 
 // ---------- API ----------
-async function api(method, path) {
-  const res = await fetch(path, { method });
+async function api(method, path, body) {
+  const res = await fetch(path, body === undefined ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
@@ -50,7 +50,9 @@ const projectColor = (pid) => {
 const projectName = (path) => projectOfPath(path)?.name ?? (path ? path.split(/[\\/]/).pop() : '');
 const pathColor = (path) => projectColor(projectOfPath(path)?.id);
 const projectTag = (path) => (path ? `<span class="ptag" style="--p:${esc(pathColor(path))}">${esc(projectName(path))}</span>` : '');
-const inScope = (path) => !project() || path === project().path;
+/** Archived projects stay out of the main view (unless you open one from the archived list). */
+const archivedPath = (path) => !!path && state.projects.some((p) => p.archived && p.path === path);
+const inScope = (path) => (project() ? path === project().path : !archivedPath(path));
 /** Model ids people read: "claude-opus-5-5" → "opus 5.5", "claude-sonnet-5.5" → "sonnet 5.5". */
 const modelName = (m) =>
   String(m)
@@ -143,13 +145,75 @@ function applySession(e) {
 // ---------- render: projects ----------
 function renderProjects() {
   const nav = $('#projects');
-  const anyRunning = state.projects.some((p) => running(p.path));
-  const all = `<button type="button" data-pid="" class="${state.current ? '' : 'on'} ${anyRunning ? 'running' : ''}" title="Every project">All</button>`;
-  const buttons = state.projects.map((p) => {
+  const shown = state.projects.filter((p) => !p.archived || p.id === state.current);
+  const archived = state.projects.filter((p) => p.archived);
+  const anyRunning = shown.some((p) => running(p.path));
+  const all = `<span class="pill ${state.current ? '' : 'on'} ${anyRunning ? 'running' : ''}"><button type="button" data-pid="" title="Every project">All</button></span>`;
+  const pills = shown.map((p) => {
     const run = running(p.path);
-    return `<button type="button" data-pid="${esc(p.id)}" style="--p:${projectColor(p.id)}" class="${p.id === state.current ? 'on' : ''} ${p.watched ? 'watched' : ''} ${run ? 'running' : ''}" title="${esc(p.path)}${p.watched ? ' (watched: no devcrew team here)' : ''}${run ? ' · running now' : ''}"><i></i>${esc(p.name)}</button>`;
+    return `<span class="pill ${p.id === state.current ? 'on' : ''} ${p.watched ? 'watched' : ''} ${p.archived ? 'archived' : ''} ${run ? 'running' : ''}" style="--p:${projectColor(p.id)}">
+      <button type="button" data-pid="${esc(p.id)}" title="${esc(p.path)}${p.watched ? ' (watched: no devcrew team here)' : ''}${p.archived ? ' (archived)' : ''}${run ? ' · running now' : ''}"><i></i>${esc(p.name)}</button>
+      <button type="button" class="pill__more" data-menu="${esc(p.id)}" title="Archive or remove ${esc(p.name)}" aria-label="Options for ${esc(p.name)}">⋯</button>
+    </span>`;
   });
-  nav.innerHTML = all + buttons.join('');
+  const arch = archived.length ? `<button type="button" class="archived-btn" data-menu="archived" title="Projects you archived">Archived · ${archived.length}</button>` : '';
+  nav.innerHTML = all + pills.join('') + arch;
+}
+
+// ---------- project menu: archive, restore, remove (the dashboard's own view only) ----------
+function openMenu(anchor, id) {
+  const menu = $('#menu');
+  let html;
+  if (id === 'archived') {
+    const list = state.projects.filter((p) => p.archived);
+    html = `<p class="menu__title">Archived projects</p>
+      <p class="menu__hint">Hidden from the main view. They come back on their own when something runs in them.</p>
+      ${list
+        .map(
+          (p) => `<div class="menu__row"><span class="ptag" style="--p:${projectColor(p.id)}">${esc(p.name)}</span>
+            <button type="button" data-act="view" data-target="${esc(p.id)}">View</button>
+            <button type="button" data-act="restore" data-target="${esc(p.id)}">Restore</button>
+            <button type="button" class="danger" data-act="remove" data-target="${esc(p.id)}">Remove</button></div>`,
+        )
+        .join('')}`;
+  } else {
+    const p = state.projects.find((x) => x.id === id);
+    if (!p) return;
+    html = `<p class="menu__title">${esc(p.name)}</p>
+      ${
+        p.archived
+          ? `<button type="button" class="menu__item" data-act="restore" data-target="${esc(p.id)}"><b>Restore</b><span>Show it in the main view again.</span></button>`
+          : `<button type="button" class="menu__item" data-act="archive" data-target="${esc(p.id)}"><b>Archive</b><span>Hide it from the main view and keep its history. It comes back when something runs in it.</span></button>`
+      }
+      <button type="button" class="menu__item danger" data-act="remove" data-target="${esc(p.id)}"><b>Remove from the dashboard</b><span>Delete its events and sessions here. Its code and board stay untouched. It shows up again the next time something runs in it.</span></button>`;
+  }
+  menu.innerHTML = html;
+  const r = anchor.getBoundingClientRect();
+  menu.style.top = `${r.bottom + 6}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 340))}px`;
+  menu.hidden = false;
+}
+const closeMenu = () => ($('#menu').hidden = true);
+
+async function projectAction(act, pid) {
+  const p = state.projects.find((x) => x.id === pid);
+  if (!p) return;
+  closeMenu();
+  if (act === 'view') {
+    state.current = pid;
+    state.openCard = null;
+    return renderAll();
+  }
+  if (act === 'remove' && !confirm(`Remove "${p.name}" from the dashboard?\n\nIts events and sessions are deleted from the dashboard. Its code and its board stay as they are. It shows up again the next time something runs in it.`)) return;
+  try {
+    if (act === 'remove') await api('POST', `/api/projects/${pid}/remove`, {});
+    else await api('POST', `/api/projects/${pid}/archive`, { archived: act === 'archive' });
+    if (state.current === pid && act !== 'restore') state.current = null;
+    toast(act === 'remove' ? `${p.name} removed from the dashboard` : act === 'archive' ? `${p.name} archived` : `${p.name} is back`);
+    await load();
+  } catch (e) {
+    toast(`Could not ${act} ${p.name}: ${e.message}`, true);
+  }
 }
 
 // ---------- render: team ----------
@@ -159,7 +223,7 @@ function roleStatus(role) {
   const isTeam = (name) => roles.some((r) => !r.main && (r.id === name || r.name === name));
   for (const s of [...state.sessions.values()].sort((a, b) => b.lastAt - a.lastAt)) {
     if (s.ended || Date.now() - s.lastAt > LIVE_MS) continue;
-    if (p && s.project !== p.path) continue;
+    if (!inScope(s.project)) continue;
     const where = `${SRC_NAME[s.source] ?? s.source}${p ? '' : ` · ${projectName(s.project)}`}`;
     if (role.main) {
       // The main agent is "the intern" while a turn runs and no team role is working.
@@ -170,7 +234,7 @@ function roleStatus(role) {
       return { busy: true, text: `working in ${where}${card ? ` on ${card.id}` : ''}` };
     }
   }
-  const last = [...state.events].reverse().find((e) => (e.role === role.id || e.role === role.name) && (!p || e.project === p.path));
+  const last = [...state.events].reverse().find((e) => (e.role === role.id || e.role === role.name) && inScope(e.project));
   return { busy: false, text: last ? `idle · last seen ${ago(last.at)}` : 'idle' };
 }
 
@@ -202,7 +266,7 @@ function renderBoard() {
     board.innerHTML = `<div class="empty"><h2>Watching only</h2><p>This folder has no devcrew team, so there is no board. The live feed on the right shows what happens here.</p><p>To get the team and the board:</p><pre><code>cd ${esc(p.path)}\ndevcrew init</code></pre></div>`;
     return;
   }
-  const shown = p ? [p] : state.projects.filter((x) => !x.watched);
+  const shown = p ? [p] : state.projects.filter((x) => !x.watched && !x.archived);
   const cards = shown.flatMap((x) => (state.boards[x.id]?.cards ?? []).map((c) => ({ ...c, pid: x.id, key: `${x.id}/${c.id}` })));
   const errors = shown.map((x) => state.boards[x.id]?.error).filter(Boolean);
   const data = { cards };
@@ -530,7 +594,15 @@ function connect() {
 
 // ---------- interactions (navigation only: the dashboard never changes anything) ----------
 document.addEventListener('click', (ev) => {
+  if (!ev.target.closest('#menu, [data-menu]')) closeMenu();
   const t = ev.target.closest('button, .card');
+  if (t?.dataset.menu) {
+    const menu = $('#menu');
+    if (!menu.hidden && menu.dataset.for === t.dataset.menu) return closeMenu();
+    menu.dataset.for = t.dataset.menu;
+    return openMenu(t, t.dataset.menu);
+  }
+  if (t?.dataset.act) return void projectAction(t.dataset.act, t.dataset.target);
   if (t?.dataset.editor) {
     state.openEditor = state.openEditor === t.dataset.editor ? null : t.dataset.editor;
     state.openCard = null;
@@ -562,6 +634,7 @@ document.addEventListener('click', (ev) => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeMenu();
   if (e.key === 'Escape' && (state.openCard || state.openEditor)) {
     state.openCard = null;
     state.openEditor = null;

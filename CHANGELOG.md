@@ -2,6 +2,11 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.4.0] - 2026-12-08
+
+- **Archive a project:** the **⋯** on a project hides it from the main view and keeps its history. Archived projects are listed under **Archived** (view, restore, remove), and come back on their own when something runs in them.
+- **Remove a project from the dashboard:** deletes its events and sessions from `~/.devcrew`, without touching its code, board or editor files. It shows up again the next time something runs in it.
+
 ## [0.3.2] - 2026-12-08
 
 - **Demo in the README:** an animated tour with made-up projects: three projects and editors at once, cards created and moved by the roles, a QA rejection, a cancelled card, the editor bar and a card's details.

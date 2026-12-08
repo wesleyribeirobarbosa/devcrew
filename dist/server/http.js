@@ -4,7 +4,7 @@ import { extname, join, normalize as normPath } from 'node:path';
 import { COLUMNS, readBoard } from '../board.js';
 import { loadConfig } from '../config.js';
 import { WEB_ROOT, projectDir } from '../paths.js';
-import { listProjects, registerProject } from '../registry.js';
+import { listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
 import { loadRoles } from '../roles.js';
 import { AutoBoard } from './autoboard.js';
 import { Store } from './store.js';
@@ -80,6 +80,11 @@ export function startServer(opts) {
         // team and board, other folders (seen through `devcrew watch`) with feed and sessions.
         if (e.project && existsSync(e.project) && !listProjects().some((p) => p.path === e.project)) {
             watchBoard(registerProject(e.project));
+            broadcast('projects', projects());
+        }
+        else if (e.project && e.kind !== 'usage' && listProjects().some((p) => p.path === e.project && p.archived)) {
+            // Something ran in an archived project: it comes back to the main view.
+            setArchived(e.project, false);
             broadcast('projects', projects());
         }
     });
@@ -171,6 +176,25 @@ export function startServer(opts) {
                     columns: COLUMNS,
                     limits: limits.get(),
                 });
+            }
+            // The only changes the dashboard makes are to its own view: archive or remove a project.
+            // Nothing in the project (code, board, editor files) is touched.
+            if (method === 'POST' && parts[0] === 'api' && parts[1] === 'projects' && parts[2] && parts[3] === 'archive') {
+                const p = byId(parts[2]);
+                const { archived } = await body(req);
+                setArchived(p.path, archived !== false);
+                broadcast('projects', projects());
+                return json(res, 200, { ok: true });
+            }
+            if (method === 'POST' && parts[0] === 'api' && parts[1] === 'projects' && parts[2] && parts[3] === 'remove') {
+                const p = byId(parts[2]);
+                await body(req);
+                unregisterProject(p.path);
+                store.forget(p.path);
+                watchers.get(p.path)?.close();
+                watchers.delete(p.path);
+                broadcast('projects', projects());
+                return json(res, 200, { ok: true });
             }
             if (method === 'GET' && parts[0] === 'api' && parts[1] === 'projects' && parts[2] && parts[3] === 'board') {
                 return json(res, 200, safeBoard(byId(parts[2]).path));

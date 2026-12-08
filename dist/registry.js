@@ -32,6 +32,21 @@ export function registerProject(path, name) {
     atomicWrite(registryFile(), JSON.stringify(list, null, 2) + '\n');
     return entry;
 }
+/** Archives a project (hides it from the main view, keeps its data) or brings it back. */
+export function setArchived(path, archived) {
+    const abs = resolve(path);
+    let hit = null;
+    const list = listProjects().map((p) => {
+        if (p.path !== abs)
+            return p;
+        const { archived: _a, ...rest } = p;
+        hit = archived ? { ...rest, archived: true } : rest;
+        return hit;
+    });
+    if (hit)
+        atomicWrite(registryFile(), JSON.stringify(list, null, 2) + '\n');
+    return hit;
+}
 export function unregisterProject(path) {
     const abs = resolve(path);
     atomicWrite(registryFile(), JSON.stringify(listProjects().filter((p) => p.path !== abs), null, 2) + '\n');

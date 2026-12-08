@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { homeDir, projectDir } from '../paths.js';
 import { loadRoles } from '../roles.js';
@@ -231,6 +231,41 @@ export class Store extends EventEmitter {
             const oldest = [...this.sessions.values()].sort((a, b) => a.lastAt - b.lastAt)[0];
             this.sessions.delete(oldest.key);
         }
+    }
+    /**
+     * Drops everything the dashboard knows about a project: its events and sessions, in memory
+     * and in the log. The project's own files (its board) are not touched.
+     */
+    forget(project) {
+        const abs = resolve(project);
+        const inside = (p) => !!p && (p === abs || p.startsWith(abs + '/') || p.startsWith(abs + '\\'));
+        this.events = this.events.filter((e) => !inside(e.project));
+        for (const [key, s] of this.sessions)
+            if (inside(s.project))
+                this.sessions.delete(key);
+        for (const [key, p] of this.sessionProject)
+            if (inside(p))
+                this.sessionProject.delete(key);
+        try {
+            if (existsSync(this.file)) {
+                const keep = readFileSync(this.file, 'utf8')
+                    .split('\n')
+                    .filter((line) => {
+                    if (!line.trim())
+                        return false;
+                    try {
+                        return !inside(JSON.parse(line).project);
+                    }
+                    catch {
+                        return false;
+                    }
+                });
+                writeFileSync(this.file + '.tmp', keep.length ? keep.join('\n') + '\n' : '');
+                renameSync(this.file + '.tmp', this.file);
+            }
+            rmSync(this.file + '.1', { force: true });
+        }
+        catch { }
     }
     recentSessions(limit = 60) {
         return [...this.sessions.values()].sort((a, b) => b.lastAt - a.lastAt).slice(0, limit);
