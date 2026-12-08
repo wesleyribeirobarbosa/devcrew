@@ -1,3 +1,5 @@
+import type { Tokens } from './usage.js';
+
 /** Turns raw hook payloads from Claude Code, Cursor and Kiro into one event shape for the dashboard. */
 
 export type Source = 'claude' | 'cursor' | 'kiro' | 'devcrew';
@@ -16,6 +18,7 @@ export type Kind =
   | 'task'
   | 'stop'
   | 'board'
+  | 'usage'
   | 'other';
 
 export interface CrewEvent {
@@ -33,6 +36,12 @@ export interface CrewEvent {
   detail?: string;
   file?: string;
   ok?: boolean;
+  /** The model that produced the event, when the editor says. */
+  model?: string;
+  /** Tokens this event used (Cursor reports them with each response). */
+  tokens?: Partial<Tokens>;
+  /** kind "usage": the session's tokens per model so far (Claude Code, read from the transcript). */
+  models?: Record<string, Tokens>;
   /** Board card ids (C-001…) mentioned by the event. */
   refs?: string[];
 }
@@ -100,6 +109,8 @@ function claude(env: HookEnvelope, d: any): CrewEvent {
   e.project = env.projectDir || d.cwd || env.cwd || null;
   e.session = d.session_id ?? null;
   if (d.agent_type && d.agent_id) e.role = d.agent_type;
+  const model = typeof d.model === 'string' ? d.model : d.model?.id;
+  if (model) e.model = model;
   switch (d.hook_event_name) {
     case 'SessionStart':
       e.kind = 'session.start';
@@ -151,6 +162,8 @@ function cursor(env: HookEnvelope, d: any): CrewEvent {
   const e = base(env, 'cursor', d);
   e.project = (Array.isArray(d.workspace_roots) && d.workspace_roots[0]) || d.cwd || env.cwd || null;
   e.session = d.conversation_id ?? d.session_id ?? null;
+  const model = d.model_id || d.model;
+  if (typeof model === 'string' && model) e.model = model;
   switch (d.hook_event_name) {
     case 'sessionStart':
       e.kind = 'session.start';
@@ -187,6 +200,7 @@ function cursor(env: HookEnvelope, d: any): CrewEvent {
       e.role = d.subagent_type || e.role;
       e.title = `${d.subagent_type || 'subagent'} started`;
       if (d.task) e.detail = clipText(d.task, 2000);
+      if (typeof d.subagent_model === 'string' && d.subagent_model) e.model = d.subagent_model;
       break;
     case 'subagentStop':
       e.kind = 'subagent.stop';
@@ -198,6 +212,8 @@ function cursor(env: HookEnvelope, d: any): CrewEvent {
       e.kind = 'response';
       e.title = clip(d.text, 200);
       e.detail = clipText(d.text, 4000);
+      if ([d.input_tokens, d.output_tokens].some((n) => typeof n === 'number'))
+        e.tokens = { input: d.input_tokens ?? 0, output: d.output_tokens ?? 0, cacheRead: d.cache_read_tokens ?? 0, cacheWrite: d.cache_write_tokens ?? 0, turns: 1 };
       break;
     case 'stop':
       e.kind = 'stop';
@@ -213,6 +229,8 @@ function kiro(env: HookEnvelope, d: any): CrewEvent {
   const e = base(env, 'kiro', d);
   e.project = d.cwd || env.cwd || null;
   e.session = d.session_id ?? null;
+  const model = d.model_id || d.modelId || d.model;
+  if (typeof model === 'string' && model) e.model = model;
   switch (d.hook_event_name) {
     case 'SessionStart':
       e.kind = 'session.start';

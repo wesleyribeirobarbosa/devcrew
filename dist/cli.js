@@ -14,6 +14,7 @@ Usage
   devcrew sync [dir]     Rewrite the editor files (after editing a role, or updating devcrew)
   devcrew serve          Start the dashboard (http://127.0.0.1:4747)
   devcrew watch [--off]  Also show Claude Code and Cursor activity in every other project
+  devcrew statusline [--off]  Show Claude Code's plan limits (5-hour window, week) on the dashboard
   devcrew projects       List the projects the dashboard knows
   devcrew mcp            Run the board MCP server (editors start this themselves)
 
@@ -127,6 +128,24 @@ async function main() {
   the ones with a devcrew team. Restart the editors to load the hooks.
   Kiro has no user-level hooks: run \`devcrew init\` in a project to watch Kiro there.
   Turn it off with \`devcrew watch --off\`.`);
+            }
+            return;
+        }
+        case 'statusline': {
+            const { statuslineOff, statuslineOn } = await import('./watch.js');
+            if (flags.off) {
+                console.log('devcrew statusline --off\n');
+                report(statuslineOff());
+                console.log('\n  Claude Code has its previous status line back.');
+            }
+            else {
+                console.log('devcrew statusline\n');
+                report(statuslineOn());
+                console.log(`
+  Claude Code shares its plan limits only with its status line, so devcrew now runs it:
+  the dashboard gets the 5-hour and weekly usage, and the status line still shows yours
+  (or a short one: model, 5h %, week %). It updates while you use Claude Code in a terminal.
+  Undo with \`devcrew statusline --off\`.`);
             }
             return;
         }

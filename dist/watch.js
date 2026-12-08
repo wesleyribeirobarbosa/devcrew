@@ -43,3 +43,42 @@ export function watchOff() {
         mergeJson(changes, settings, removeClaudeHooks);
     return changes;
 }
+const statuslineState = () => join(homeDir(), 'statusline.json');
+/**
+ * Claude Code shares its plan limits (5-hour window, week) only with its status line. This
+ * points the status line at devcrew's hook, which passes them to the dashboard and then
+ * prints your previous status line (kept in ~/.devcrew/statusline.json) or a short one.
+ */
+export function statuslineOn() {
+    const changes = new Changes(homedir());
+    const hook = installUserHook(changes);
+    const command = `node "${hook}" statusline`;
+    mergeJson(changes, join(claudeHome(), 'settings.json'), (d) => {
+        const current = d.statusLine;
+        if (current?.command && !String(current.command).includes('statusline') && !existsSync(statuslineState()))
+            writeFileSync(statuslineState(), JSON.stringify({ previous: current }, null, 2) + '\n');
+        d.statusLine = { type: 'command', command, padding: current?.padding ?? 0 };
+    });
+    return changes;
+}
+/** Gives Claude Code its previous status line back (or none). */
+export function statuslineOff() {
+    const changes = new Changes(homedir());
+    const settings = join(claudeHome(), 'settings.json');
+    let previous = null;
+    try {
+        previous = JSON.parse(readFileSync(statuslineState(), 'utf8')).previous ?? null;
+    }
+    catch { }
+    if (existsSync(settings))
+        mergeJson(changes, settings, (d) => {
+            if (!String(d.statusLine?.command ?? '').includes('hook.mjs" statusline'))
+                return;
+            if (previous)
+                d.statusLine = previous;
+            else
+                delete d.statusLine;
+        });
+    rmSync(statuslineState(), { force: true });
+    return changes;
+}

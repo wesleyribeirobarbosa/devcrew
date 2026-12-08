@@ -1,4 +1,3 @@
-/** Turns raw hook payloads from Claude Code, Cursor and Kiro into one event shape for the dashboard. */
 let seq = 0;
 export function eventId() {
     seq = (seq + 1) % 1e6;
@@ -55,6 +54,9 @@ function claude(env, d) {
     e.session = d.session_id ?? null;
     if (d.agent_type && d.agent_id)
         e.role = d.agent_type;
+    const model = typeof d.model === 'string' ? d.model : d.model?.id;
+    if (model)
+        e.model = model;
     switch (d.hook_event_name) {
         case 'SessionStart':
             e.kind = 'session.start';
@@ -108,6 +110,9 @@ function cursor(env, d) {
     const e = base(env, 'cursor', d);
     e.project = (Array.isArray(d.workspace_roots) && d.workspace_roots[0]) || d.cwd || env.cwd || null;
     e.session = d.conversation_id ?? d.session_id ?? null;
+    const model = d.model_id || d.model;
+    if (typeof model === 'string' && model)
+        e.model = model;
     switch (d.hook_event_name) {
         case 'sessionStart':
             e.kind = 'session.start';
@@ -146,6 +151,8 @@ function cursor(env, d) {
             e.title = `${d.subagent_type || 'subagent'} started`;
             if (d.task)
                 e.detail = clipText(d.task, 2000);
+            if (typeof d.subagent_model === 'string' && d.subagent_model)
+                e.model = d.subagent_model;
             break;
         case 'subagentStop':
             e.kind = 'subagent.stop';
@@ -158,6 +165,8 @@ function cursor(env, d) {
             e.kind = 'response';
             e.title = clip(d.text, 200);
             e.detail = clipText(d.text, 4000);
+            if ([d.input_tokens, d.output_tokens].some((n) => typeof n === 'number'))
+                e.tokens = { input: d.input_tokens ?? 0, output: d.output_tokens ?? 0, cacheRead: d.cache_read_tokens ?? 0, cacheWrite: d.cache_write_tokens ?? 0, turns: 1 };
             break;
         case 'stop':
             e.kind = 'stop';
@@ -172,6 +181,9 @@ function kiro(env, d) {
     const e = base(env, 'kiro', d);
     e.project = d.cwd || env.cwd || null;
     e.session = d.session_id ?? null;
+    const model = d.model_id || d.modelId || d.model;
+    if (typeof model === 'string' && model)
+        e.model = model;
     switch (d.hook_event_name) {
         case 'SessionStart':
             e.kind = 'session.start';

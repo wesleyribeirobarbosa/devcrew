@@ -2,6 +2,13 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.3.0] - 2026-12-08
+
+- **All projects at once:** the dashboard opens on every project. The feed, the sessions and the board mix them, each project with its own colour and name tag on cards, sessions and events. Projects with a turn in progress glow at the top. Clicking a project filters everything to it; clicking it again shows all.
+- **Plan usage per editor:** Kiro credits (used, limit, reset date) from Kiro's settings file; Claude Code's 5-hour and weekly limits through the new `devcrew statusline` (it keeps and still prints your previous status line). Cursor keeps plan usage on its servers, and the panel says so.
+- **Models per run:** each session, card and role event shows the models it used, with tokens: Claude Code from the session transcript (subagents included), Cursor from its hooks.
+- Tests never read the real editors' files.
+
 ## [0.2.0] - 2026-12-08
 
 - **Cursor works again:** recent Cursor versions only run project hooks in trusted folders, so devcrew now installs one user-level hook in `~/.cursor/hooks.json`. `sync` removes the old project-level entries. Events from Claude Code hooks that Cursor also runs are no longer counted twice.

@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path';
 import { homeDir, projectDir } from '../paths.js';
 import { loadRoles } from '../roles.js';
 import { findProject, projectsBelow } from '../registry.js';
-import { normalize, relativize } from './normalize.js';
+import { eventId, normalize, relativize } from './normalize.js';
+import { addTokens, claudeSessionUsage, mainModel, noTokens } from './usage.js';
 const MAX_EVENTS = 3000;
 const ROTATE_AT = 10 * 1024 * 1024;
 const IDLE_MS = 30 * 60 * 1000;
@@ -52,8 +53,29 @@ export class Store extends EventEmitter {
         const e = normalize(env);
         e.project = this.resolveProject(env, e);
         this.attribute(e);
-        return this.add(relativize(e));
+        const d = env.data && typeof env.data === 'object' ? env.data : {};
+        // A Claude Code subagent's model is in its own transcript.
+        if (e.source === 'claude' && e.kind === 'subagent.stop' && typeof d.agent_transcript_path === 'string') {
+            const m = safe(() => mainModel(d.agent_transcript_path));
+            if (m)
+                e.model = m;
+        }
+        const added = this.add(relativize(e));
+        // Claude Code writes tokens and models to the session transcript: count them when a turn ends.
+        // At the end of a turn, and every 20 seconds while one runs.
+        const key = `claude:${e.session}`;
+        const due = ['stop', 'subagent.stop', 'session.end', 'session.start'].includes(e.kind) || Date.now() - (this.usageAt.get(key) ?? 0) > 20_000;
+        if (e.source === 'claude' && e.session && typeof d.transcript_path === 'string' && due) {
+            this.usageAt.set(key, Date.now());
+            const models = safe(() => claudeSessionUsage(d.transcript_path));
+            const s = this.sessions.get(`claude:${e.session}`);
+            if (models && Object.keys(models).length && JSON.stringify(models) !== JSON.stringify(s?.models)) {
+                this.add({ id: eventId(), at: Date.now(), source: 'claude', kind: 'usage', project: e.project, session: e.session, role: null, title: 'Usage', models });
+            }
+        }
+        return added;
     }
+    usageAt = new Map();
     /** Which devcrew project a session works in, learned from the paths its events touch. */
     sessionProject = new Map();
     /**
@@ -144,9 +166,23 @@ export class Store extends EventEmitter {
         const key = `${e.source}:${e.session}`;
         let s = this.sessions.get(key);
         if (!s) {
-            s = { key, source: e.source, id: e.session, project: e.project, startedAt: e.at, lastAt: e.at, ended: false, prompts: 0, tools: 0, edits: 0, errors: 0, last: '', prompt: '', busy: false, active: [] };
+            s = { key, source: e.source, id: e.session, project: e.project, startedAt: e.at, lastAt: e.at, ended: false, prompts: 0, tools: 0, edits: 0, errors: 0, last: '', prompt: '', busy: false, active: [], models: {}, model: null };
             this.sessions.set(key, s);
         }
+        if (e.kind === 'usage' && e.models) {
+            s.models = structuredClone(e.models);
+            const top = Object.entries(e.models).sort((a, b) => b[1].turns - a[1].turns)[0];
+            if (top && !s.model)
+                s.model = top[0];
+            return;
+        }
+        if (e.model) {
+            s.models[e.model] ??= noTokens();
+            if (e.kind !== 'subagent.start' && e.kind !== 'subagent.stop')
+                s.model = e.model;
+        }
+        if (e.tokens)
+            addTokens((s.models[e.model ?? s.model ?? 'unknown'] ??= noTokens()), e.tokens);
         s.lastAt = Math.max(s.lastAt, e.at);
         // A session opened on a parent folder moves to the devcrew project it turns out to work in.
         if (e.project && (!s.project || (e.project !== s.project && existsSync(join(projectDir(e.project), 'roles')))))
@@ -202,5 +238,13 @@ export class Store extends EventEmitter {
     recentEvents(limit = 400, project) {
         const list = project ? this.events.filter((e) => e.project === project) : this.events;
         return list.slice(-limit);
+    }
+}
+function safe(fn) {
+    try {
+        return fn();
+    }
+    catch {
+        return null;
     }
 }

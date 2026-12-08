@@ -5,6 +5,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const SRC_COLOR = { claude: 'var(--claude)', cursor: 'var(--cursor)', kiro: 'var(--kiro)', devcrew: 'var(--devcrew)' };
 const SRC_NAME = { claude: 'Claude Code', cursor: 'Cursor', kiro: 'Kiro', devcrew: 'dashboard' };
 const LIVE_MS = 30 * 60 * 1000;
+const RUNNING_MS = 2 * 60 * 1000;
+const PROJECT_COLORS = ['#05f5ff', '#ffb22e', '#b6ff3b', '#ff5fa2', '#4da3ff', '#ff7a45', '#2ee6a6', '#c58bff', '#ffe14d', '#7cf0ff'];
 const MAX_FEED = 400;
 
 const state = {
@@ -15,7 +17,9 @@ const state = {
   sessions: new Map(),
   events: [],
   columns: ['backlog', 'todo', 'doing', 'review', 'qa', 'done'],
-  current: localStorage.getItem('devcrew.project') || null,
+  // null = every project. The dashboard opens on all of them; a click on a project filters.
+  current: null,
+  limits: {},
   src: 'all',
   openCard: null,
 };
@@ -38,6 +42,29 @@ function toast(msg, bad = false) {
 
 // ---------- helpers ----------
 const project = () => state.projects.find((p) => p.id === state.current) ?? null;
+const projectColor = (pid) => {
+  const i = state.projects.findIndex((p) => p.id === pid);
+  return i === -1 ? 'var(--muted)' : PROJECT_COLORS[i % PROJECT_COLORS.length];
+};
+const projectName = (path) => projectOfPath(path)?.name ?? (path ? path.split(/[\\/]/).pop() : '');
+const pathColor = (path) => projectColor(projectOfPath(path)?.id);
+const projectTag = (path) => (path ? `<span class="ptag" style="--p:${esc(pathColor(path))}">${esc(projectName(path))}</span>` : '');
+const inScope = (path) => !project() || path === project().path;
+/** Model ids people read: "claude-opus-5-5" → "opus 5.5", "claude-sonnet-5.5" → "sonnet 5.5". */
+const modelName = (m) =>
+  String(m)
+    .replace(/^(qdev::|us\.anthropic\.|anthropic\.)/, '')
+    .replace(/^claude-/, '')
+    .replace(/-(\d+)-(\d+)(?=$|-\d{8})/, ' $1.$2')
+    .replace(/-(\d+)(\.\d+)?$/, ' $1$2')
+    .replace(/-\d{8}$/, '');
+const modelChips = (models) => models.map((m) => `<span class="mchip" title="${esc(m)}">${esc(modelName(m))}</span>`).join('');
+const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+const tokTotal = (t) => (t ? t.input + t.output + t.cacheRead + t.cacheWrite : 0);
+/** A project with a turn in progress or activity in the last two minutes. */
+function running(path) {
+  return [...state.sessions.values()].some((s) => s.project === path && !s.ended && (s.busy || s.active.length || Date.now() - s.lastAt < RUNNING_MS) && Date.now() - s.lastAt < LIVE_MS);
+}
 const rolesFor = (pid) => state.roles[pid] ?? state.defaultRoles;
 const roleOf = (pid, idOrName) => rolesFor(pid).find((r) => r.id === idOrName || r.name === idOrName);
 const projectOfPath = (path) => state.projects.find((p) => p.path === path);
@@ -61,8 +88,23 @@ function applySession(e) {
   const key = `${e.source}:${e.session}`;
   let s = state.sessions.get(key);
   if (!s) {
-    s = { key, source: e.source, id: e.session, project: e.project, startedAt: e.at, lastAt: e.at, ended: false, prompts: 0, tools: 0, edits: 0, errors: 0, last: '', prompt: '', busy: false, active: [] };
+    s = { key, source: e.source, id: e.session, project: e.project, startedAt: e.at, lastAt: e.at, ended: false, prompts: 0, tools: 0, edits: 0, errors: 0, last: '', prompt: '', busy: false, active: [], models: {}, model: null };
     state.sessions.set(key, s);
+  }
+  s.models ??= {};
+  if (e.kind === 'usage' && e.models) {
+    s.models = e.models;
+    s.model ??= Object.entries(e.models).sort((a, b) => b[1].turns - a[1].turns)[0]?.[0] ?? null;
+    return;
+  }
+  const blank = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 });
+  if (e.model) {
+    s.models[e.model] ??= blank();
+    if (!e.kind.startsWith('subagent.')) s.model = e.model;
+  }
+  if (e.tokens) {
+    const t = (s.models[e.model ?? s.model ?? 'unknown'] ??= blank());
+    for (const k of ['input', 'output', 'cacheRead', 'cacheWrite', 'turns']) t[k] += e.tokens[k] ?? 0;
   }
   s.lastAt = Math.max(s.lastAt, e.at);
   s.project ??= e.project;
@@ -83,11 +125,13 @@ function applySession(e) {
 // ---------- render: projects ----------
 function renderProjects() {
   const nav = $('#projects');
-  const buttons = state.projects.map(
-    (p) =>
-      `<button type="button" data-pid="${esc(p.id)}" class="${p.id === state.current ? 'on' : ''} ${p.watched ? 'watched' : ''}" title="${esc(p.path)}${p.watched ? ' (watched: no devcrew team here)' : ''}">${esc(p.name)}</button>`,
-  );
-  nav.innerHTML = buttons.join('');
+  const anyRunning = state.projects.some((p) => running(p.path));
+  const all = `<button type="button" data-pid="" class="${state.current ? '' : 'on'} ${anyRunning ? 'running' : ''}" title="Every project">All</button>`;
+  const buttons = state.projects.map((p) => {
+    const run = running(p.path);
+    return `<button type="button" data-pid="${esc(p.id)}" style="--p:${projectColor(p.id)}" class="${p.id === state.current ? 'on' : ''} ${p.watched ? 'watched' : ''} ${run ? 'running' : ''}" title="${esc(p.path)}${p.watched ? ' (watched: no devcrew team here)' : ''}${run ? ' · running now' : ''}"><i></i>${esc(p.name)}</button>`;
+  });
+  nav.innerHTML = all + buttons.join('');
 }
 
 // ---------- render: team ----------
@@ -98,12 +142,13 @@ function roleStatus(role) {
   for (const s of [...state.sessions.values()].sort((a, b) => b.lastAt - a.lastAt)) {
     if (s.ended || Date.now() - s.lastAt > LIVE_MS) continue;
     if (p && s.project !== p.path) continue;
-    const where = SRC_NAME[s.source] ?? s.source;
+    const where = `${SRC_NAME[s.source] ?? s.source}${p ? '' : ` · ${projectName(s.project)}`}`;
     if (role.main) {
       // The main agent is "the intern" while a turn runs and no team role is working.
       if (s.busy && !s.active.some(isTeam)) return { busy: true, text: `on it in ${where}: ${s.last || 'working'}` };
     } else if (s.active.includes(role.name) || s.active.includes(role.id)) {
-      const card = (state.boards[p?.id]?.cards ?? []).find((c) => c.session === s.key && !['done', 'cancelled'].includes(c.status));
+      const pid = projectOfPath(s.project)?.id;
+      const card = (state.boards[pid]?.cards ?? []).find((c) => c.session === s.key && !['done', 'cancelled'].includes(c.status));
       return { busy: true, text: `working in ${where}${card ? ` on ${card.id}` : ''}` };
     }
   }
@@ -134,24 +179,23 @@ function renderBoard() {
     $('#board-meta').textContent = '';
     return;
   }
-  if (!p) {
-    board.innerHTML = '<div class="empty"><h2>Pick a project</h2></div>';
-    return;
-  }
-  if (p.watched) {
+  if (p?.watched) {
     $('#board-meta').textContent = p.path;
     board.innerHTML = `<div class="empty"><h2>Watching only</h2><p>This folder has no devcrew team, so there is no board. The live feed on the right shows what happens here.</p><p>To get the team and the board:</p><pre><code>cd ${esc(p.path)}\ndevcrew init</code></pre></div>`;
     return;
   }
-  const data = state.boards[p.id] ?? { cards: [] };
-  $('#board-meta').textContent = data.error ? data.error : `${data.cards.length} cards · ${p.path.split(/[\\/]/).slice(-2).join('/')}`;
-  $('#board-meta').title = p.path;
+  const shown = p ? [p] : state.projects.filter((x) => !x.watched);
+  const cards = shown.flatMap((x) => (state.boards[x.id]?.cards ?? []).map((c) => ({ ...c, pid: x.id, key: `${x.id}/${c.id}` })));
+  const errors = shown.map((x) => state.boards[x.id]?.error).filter(Boolean);
+  const data = { cards };
+  $('#board-meta').textContent = errors.length ? errors.join(' · ') : p ? `${cards.length} cards · ${p.path.split(/[\\/]/).slice(-2).join('/')}` : `${cards.length} cards · ${shown.length} projects`;
+  $('#board-meta').title = p ? p.path : shown.map((x) => x.path).join('\n');
   board.innerHTML = state.columns
     .filter((col) => col !== 'cancelled')
     .map((col) => {
       const cards = data.cards
         .filter((c) => c.status === col || (col === 'done' && c.status === 'cancelled'))
-        .sort((a, b) => (col === 'done' ? b.updatedAt.localeCompare(a.updatedAt) : 0));
+        .sort((a, b) => (col === 'done' ? b.updatedAt.localeCompare(a.updatedAt) : a.createdAt?.localeCompare?.(b.createdAt) ?? 0));
       return `<div class="col" data-col="${col}">
         <div class="col__head">${col}<span>${cards.length}</span></div>
         ${cards
@@ -159,13 +203,15 @@ function renderBoard() {
             const color = c.assignee ? roleColor(c.assignee) : null;
             const last = c.history?.at(-1);
             const fresh = last && Date.now() - new Date(last.at).getTime() < 8000;
-            return `<div class="card ${c.status === 'cancelled' ? 'cancelled' : ''} ${fresh ? 'moved' : ''}" data-card="${esc(c.id)}" tabindex="0">
-              <div class="card__id"><span>${esc(c.id)}</span>${c.status === 'cancelled' ? '<span class="tag tag--cancel">cancelled</span>' : ''}${c.rejections ? `<span class="tag tag--reject" title="QA sent it back ${c.rejections}×">↩ ${c.rejections}</span>` : ''}</div>
+            const pr = state.projects.find((x) => x.id === c.pid);
+            return `<div class="card ${c.status === 'cancelled' ? 'cancelled' : ''} ${fresh ? 'moved' : ''}" data-card="${esc(c.key)}" tabindex="0" style="--p:${projectColor(c.pid)}">
+              <div class="card__id"><span>${p ? '' : `<span class="ptag" style="--p:${projectColor(c.pid)}">${esc(pr?.name ?? c.pid)}</span> `}${esc(c.id)}</span>${c.status === 'cancelled' ? '<span class="tag tag--cancel">cancelled</span>' : ''}${c.rejections ? `<span class="tag tag--reject" title="QA sent it back ${c.rejections}×">↩ ${c.rejections}</span>` : ''}</div>
               <div class="card__title">${esc(c.title)}</div>
               <div class="card__meta">
                 ${c.assignee ? `<span class="chip" style="--c:${esc(color)}">${esc(c.assignee)}</span>` : ''}
                 ${c.acceptance?.length ? `<span>☑ ${c.acceptance.length}</span>` : ''}
                 ${c.comments?.length ? `<span>${c.comments.length} comment${c.comments.length > 1 ? 's' : ''}</span>` : ''}
+                ${modelChips(Object.keys(state.sessions.get(c.session)?.models ?? {}))}
               </div>
             </div>`;
           })
@@ -177,25 +223,30 @@ function renderBoard() {
 
 // ---------- render: sessions + feed ----------
 function visibleEvent(e) {
-  const p = project();
-  if (p && e.project !== p.path) return false;
+  if (e.kind === 'usage') return false;
+  if (!inScope(e.project)) return false;
   return state.src === 'all' || e.source === state.src;
 }
 
 function renderSessions() {
   const p = project();
   const list = [...state.sessions.values()]
-    .filter((s) => (!p || s.project === p.path) && (state.src === 'all' || s.source === state.src) && Date.now() - s.lastAt < 6 * 3600 * 1000)
+    .filter((s) => inScope(s.project) && (state.src === 'all' || s.source === state.src) && Date.now() - s.lastAt < 6 * 3600 * 1000)
     .sort((a, b) => b.lastAt - a.lastAt)
     .slice(0, 8);
   $('#sessions').innerHTML = list
     .map((s) => {
       const live = !s.ended && Date.now() - s.lastAt < LIVE_MS;
       const agents = s.active.length ? ` · ${s.active.join(', ')}` : '';
-      return `<div class="session ${live ? 'live' : ''}" style="--c:${SRC_COLOR[s.source]}" title="${esc(s.id)}">
+      const models = Object.entries(s.models ?? {}).sort((a, b) => (b[0] === s.model) - (a[0] === s.model) || tokTotal(b[1]) - tokTotal(a[1]));
+      const used = models.reduce((n, [, t]) => n + tokTotal(t), 0);
+      const busy = s.busy || s.active.length;
+      return `<div class="session ${live ? 'live' : ''} ${busy && live ? 'busy' : ''}" style="--c:${SRC_COLOR[s.source]}" title="${esc(s.id)}${models.length ? `\n${models.map(([m, t]) => `${m}: ${fmtTokens(tokTotal(t))} tokens`).join('\n')}` : ''}">
         <i></i><span class="src">${esc(SRC_NAME[s.source] ?? s.source)}</span>
+        ${p ? '' : projectTag(s.project)}
         <span class="what">${esc(s.last || '(no prompt yet)')}${esc(agents)}</span>
-        <span class="n">${s.tools} tools · ${ago(s.lastAt)}</span>
+        <span class="n">${s.tools} tools${used ? ` · ${fmtTokens(used)} tok` : ''} · ${ago(s.lastAt)}</span>
+        ${models.length ? `<span class="models">${modelChips(models.map(([m]) => m))}</span>` : ''}
       </div>`;
     })
     .join('');
@@ -206,10 +257,11 @@ function eventHtml(e, fresh) {
   const okClass = e.kind === 'run.end' ? (e.ok ? ' good' : ' bad') : '';
   const role = e.role ? `<span class="chip" style="--c:${esc(roleColor(e.role))}">${esc(e.role)}</span>` : '';
   const showDetail = e.detail && ['prompt', 'response', 'subagent.stop', 'stop', 'run.end', 'tool.error'].includes(e.kind);
-  const proj = !state.current && e.project ? `<span class="ev__kind">${esc(projectOfPath(e.project)?.name ?? e.project.split('/').pop())}</span>` : '';
+  const proj = !state.current && e.project ? projectTag(e.project) : '';
+  const model = e.model && ['session.start', 'subagent.start', 'subagent.stop', 'response', 'prompt'].includes(e.kind) ? modelChips([e.model]) : '';
   return `<li class="ev k-${kind}${okClass}${fresh ? ' fresh' : ''}">
     <time datetime="${new Date(e.at).toISOString()}">${clock(e.at)}</time>
-    <div class="ev__line"><span class="ev__src" style="--c:${SRC_COLOR[e.source]}">${esc(e.source === 'devcrew' ? 'run' : e.source)}</span>${role}<span class="ev__kind">${esc(e.kind)}</span>${proj}<span class="ev__title">${esc(e.title)}</span></div>
+    <div class="ev__line"><span class="ev__src" style="--c:${SRC_COLOR[e.source]}">${esc(e.source === 'devcrew' ? 'run' : e.source)}</span>${role}<span class="ev__kind">${esc(e.kind)}</span>${proj}${model}<span class="ev__title">${esc(e.title)}</span></div>
     ${showDetail && e.detail !== e.title ? `<div class="ev__detail">${esc(e.detail)}</div>` : ''}
   </li>`;
 }
@@ -231,12 +283,64 @@ function pushEvent(e) {
   }
   renderSessions();
   renderTeam();
+  if (e.kind === 'usage' || e.model || e.tokens) renderUsage();
+  if (e.kind === 'prompt' || e.kind === 'stop' || e.kind === 'session.end' || e.kind.startsWith('subagent.')) renderProjects();
+}
+
+// ---------- usage: plan limits per editor, models and tokens ----------
+function meterHtml(m) {
+  const pct = Math.max(0, Math.min(100, m.percent));
+  const level = pct >= 90 ? 'hot' : pct >= 70 ? 'warm' : '';
+  const amount = m.limit ? `${Math.round(m.used).toLocaleString()} / ${Math.round(m.limit).toLocaleString()} ${esc(m.unit ?? '')}` : '';
+  const reset = m.resetsAt ? `resets ${new Date(m.resetsAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '';
+  return `<div class="meter ${level}">
+    <div class="meter__top"><span>${esc(m.label)}</span><b>${pct.toFixed(pct < 10 ? 1 : 0)}%</b></div>
+    <div class="meter__bar"><i style="width:${pct}%"></i></div>
+    <div class="meter__sub">${[amount, reset].filter(Boolean).join(' · ')}</div>
+  </div>`;
+}
+
+function renderUsage() {
+  const since = Date.now() - 24 * 3600 * 1000;
+  $('#usage').innerHTML = ['claude', 'cursor', 'kiro']
+    .map((src) => {
+      const lim = state.limits?.[src] ?? { meters: [] };
+      const models = {};
+      let sessions = 0;
+      for (const s of state.sessions.values()) {
+        if (s.source !== src || s.lastAt < since || !inScope(s.project)) continue;
+        sessions++;
+        for (const [m, t] of Object.entries(s.models ?? {})) {
+          const acc = (models[m] ??= { tokens: 0, sessions: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+          acc.tokens += tokTotal(t);
+          for (const k of ['input', 'output', 'cacheRead', 'cacheWrite']) acc[k] += t[k] ?? 0;
+          acc.sessions++;
+        }
+      }
+      const list = Object.entries(models).sort((a, b) => b[1].tokens - a[1].tokens);
+      const now = lim.model ? `<span class="muted">now:</span> ${modelChips([lim.model])}` : '';
+      return `<article class="usage" style="--c:${SRC_COLOR[src]}">
+        <header><b>${esc(SRC_NAME[src])}</b>${now ? `<span class="usage__now">${now}</span>` : ''}</header>
+        ${lim.meters?.length ? lim.meters.map(meterHtml).join('') : `<p class="usage__note">${esc(lim.note ?? 'No plan limits on this machine.')}</p>`}
+        <div class="usage__models">
+          <span class="muted">last 24 h${state.current ? ` · ${esc(project()?.name)}` : ''}${sessions ? ` · ${sessions} session${sessions > 1 ? 's' : ''}` : ''}</span>
+          ${
+            list.length
+              ? list.map(([m, a]) => `<div class="usage__row" title="${esc(m)}\ninput ${fmtTokens(a.input)} · output ${fmtTokens(a.output)}\ncache read ${fmtTokens(a.cacheRead)} · cache write ${fmtTokens(a.cacheWrite)}">${modelChips([m])}<span>${a.tokens ? `${fmtTokens(a.tokens)} tokens · ` : ''}${a.sessions} session${a.sessions > 1 ? 's' : ''}</span></div>`).join('')
+              : `<div class="usage__row muted">${sessions ? `${sessions} session${sessions > 1 ? 's' : ''}, model not reported yet` : 'no sessions'}</div>`
+          }
+        </div>
+      </article>`;
+    })
+    .join('');
 }
 
 // ---------- drawer ----------
-function cardById(id) {
-  const p = project();
-  return p ? (state.boards[p.id]?.cards ?? []).find((c) => c.id === id) : null;
+/** Cards are keyed "<project id>/<card id>": two projects can both have a C-001. */
+function cardById(key) {
+  const [pid, id] = String(key).split('/');
+  const card = (state.boards[pid]?.cards ?? []).find((c) => c.id === id);
+  return card ? { ...card, pid } : null;
 }
 
 function renderDrawer() {
@@ -247,11 +351,13 @@ function renderDrawer() {
     drawer.setAttribute('aria-hidden', 'true');
     return;
   }
-  const p = project();
+  const p = state.projects.find((x) => x.id === card.pid);
+  const session = state.sessions.get(card.session);
+  const models = Object.entries(session?.models ?? {});
   const assignee = card.assignee ? roleOf(p.id, card.assignee) : null;
   $('#drawer-body').innerHTML = `
     <div class="row" style="justify-content:space-between">
-      <span class="muted" style="font-family:var(--mono)">${esc(card.id)} · ${esc(p.name)} · ${esc(card.status)}</span>
+      <span class="muted" style="font-family:var(--mono)"><span class="ptag" style="--p:${projectColor(card.pid)}">${esc(p?.name)}</span> ${esc(card.id)} · ${esc(card.status)}</span>
       <button class="btn btn--sm" data-close>Close ✕</button>
     </div>
     <h3>${esc(card.title)}</h3>
@@ -260,6 +366,11 @@ function renderDrawer() {
       <span class="muted">updated ${ago(new Date(card.updatedAt).getTime())}</span>
       ${card.rejections ? `<span class="tag tag--reject">QA sent it back ${card.rejections}×</span>` : ''}
     </div>
+    ${
+      models.length
+        ? `<div class="row"><span class="muted">${esc(SRC_NAME[session.source] ?? session.source)} models:</span>${models.map(([m, t]) => `${modelChips([m])}<span class="muted">${tokTotal(t) ? fmtTokens(tokTotal(t)) + ' tok' : ''}</span>`).join('')}</div>`
+        : ''
+    }
     ${card.description ? `<p class="prose">${esc(card.description)}</p>` : ''}
     ${
       card.acceptance?.length
@@ -301,6 +412,7 @@ function commentsHtml(card, pid) {
 function renderAll() {
   renderProjects();
   renderTeam();
+  renderUsage();
   renderBoard();
   renderSessions();
   renderFeed();
@@ -316,7 +428,8 @@ async function load() {
   state.columns = s.columns;
   state.events = s.events;
   state.sessions = new Map(s.sessions.map((x) => [x.key, x]));
-  if (!state.projects.some((p) => p.id === state.current)) state.current = state.projects[0]?.id ?? null;
+  state.limits = s.limits ?? {};
+  if (!state.projects.some((p) => p.id === state.current)) state.current = null;
   renderAll();
 }
 
@@ -335,10 +448,14 @@ function connect() {
   es.addEventListener('board', (m) => {
     const { project: pid, board } = JSON.parse(m.data);
     state.boards[pid] = board;
-    if (pid === state.current) {
+    if (!state.current || pid === state.current) {
       renderBoard();
       renderDrawer();
     }
+  });
+  es.addEventListener('limits', (m) => {
+    state.limits = JSON.parse(m.data);
+    renderUsage();
   });
   es.addEventListener('projects', () => load().catch(() => {}));
   // A reconnect after the server restarts: take a fresh snapshot.
@@ -353,9 +470,9 @@ function connect() {
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button, .card');
   if (!t) return;
-  if (t.dataset.pid) {
-    state.current = t.dataset.pid;
-    localStorage.setItem('devcrew.project', state.current);
+  if ('pid' in t.dataset) {
+    // A click on the selected project goes back to all of them.
+    state.current = t.dataset.pid && t.dataset.pid !== state.current ? t.dataset.pid : null;
     state.openCard = null;
     renderAll();
   } else if (t.dataset.src) {
@@ -383,9 +500,10 @@ document.addEventListener('keydown', (e) => {
 });
 
 setInterval(() => {
+  renderProjects();
   renderTeam();
   renderSessions();
-}, 30_000);
+}, 15_000);
 
 load()
   .then(connect)

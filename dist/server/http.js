@@ -8,6 +8,7 @@ import { listProjects, registerProject } from '../registry.js';
 import { loadRoles } from '../roles.js';
 import { AutoBoard } from './autoboard.js';
 import { Store } from './store.js';
+import { Limits, claudeStatusLine } from './usage.js';
 const MIME = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
@@ -61,6 +62,15 @@ export function startServer(opts) {
     };
     const watchAll = () => listProjects().forEach(watchBoard);
     watchAll();
+    // Plan limits: Kiro is read from its settings file once a minute, Claude Code arrives with its status line.
+    const limits = new Limits();
+    const refreshLimits = (force = false) => limits
+        .refresh(force)
+        .then((changed) => changed && broadcast('limits', limits.get()))
+        .catch(() => { });
+    void refreshLimits(true);
+    const limitTimer = setInterval(() => void refreshLimits(), 60_000);
+    limitTimer.unref();
     const autoboard = new AutoBoard();
     store.on('event', (e) => {
         broadcast('crew', e);
@@ -129,7 +139,13 @@ export function startServer(opts) {
             if (method === 'GET' && !path.startsWith('/api/'))
                 return serveStatic(res, path);
             if (method === 'POST' && path === '/api/hook') {
-                const e = store.ingest(await body(req));
+                const env = await body(req);
+                if (env?.tool === 'statusline') {
+                    if (claudeStatusLine(env.data))
+                        broadcast('limits', limits.get());
+                    return json(res, 200, { ok: true });
+                }
+                const e = store.ingest(env);
                 return json(res, 200, { ok: true, id: e?.id ?? null });
             }
             if (method === 'GET' && path === '/api/stream') {
@@ -153,6 +169,7 @@ export function startServer(opts) {
                     sessions: store.recentSessions(),
                     events: store.recentEvents(500),
                     columns: COLUMNS,
+                    limits: limits.get(),
                 });
             }
             if (method === 'GET' && parts[0] === 'api' && parts[1] === 'projects' && parts[2] && parts[3] === 'board') {
@@ -180,6 +197,7 @@ export function startServer(opts) {
                         c.end();
                     for (const w of watchers.values())
                         w.close();
+                    clearInterval(limitTimer);
                     server.close(() => done());
                 }),
             });
