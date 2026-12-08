@@ -126,7 +126,8 @@ function applySession(e) {
   s.models ??= {};
   if (e.kind === 'usage' && e.models) {
     s.models = e.models;
-    s.model ??= Object.entries(e.models).sort((a, b) => b[1].turns - a[1].turns)[0]?.[0] ?? null;
+    if (e.current) s.model = e.current;
+    else s.model ??= Object.entries(e.models).sort((a, b) => b[1].turns - a[1].turns)[0]?.[0] ?? null;
     return;
   }
   const blank = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 });

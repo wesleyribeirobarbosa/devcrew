@@ -55,6 +55,8 @@ interface FileState {
   rest: string;
   /** Usage per API message id: one message is written over several lines, the last one wins. */
   byId: Map<string, { model: string; t: Tokens }>;
+  /** The model of the last assistant message read. */
+  last: string | null;
 }
 
 const files = new Map<string, FileState>();
@@ -68,7 +70,7 @@ function readNew(path: string): FileState | null {
   }
   let f = files.get(path);
   if (!f || st.size < f.size) {
-    f = { size: 0, offset: 0, rest: '', byId: new Map() };
+    f = { size: 0, offset: 0, rest: '', byId: new Map(), last: null };
     files.set(path, f);
   }
   if (st.size === f.offset) return f;
@@ -87,6 +89,7 @@ function readNew(path: string): FileState | null {
         const m = d.message;
         if (!m?.usage || !m.model || m.model === '<synthetic>') continue;
         const u = m.usage;
+        f.last = m.model;
         f.byId.set(m.id ?? d.uuid, {
           model: m.model,
           t: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, turns: 1 },
@@ -118,6 +121,10 @@ export function claudeSessionUsage(transcript: string): Record<string, Tokens> {
   return totals(states);
 }
 
+/** The model of the main transcript's last assistant message (the one in use now, after any `/model`). */
+export function lastModel(transcript: string): string | null {
+  return readNew(transcript)?.last ?? null;
+}
 /** The model a single transcript (a subagent's) used most. */
 export function mainModel(transcript: string): string | null {
   const t = totals([readNew(transcript)]);

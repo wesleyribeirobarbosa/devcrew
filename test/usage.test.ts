@@ -103,6 +103,28 @@ describe('usage', () => {
     store.ingest({ tool: 'claude', data: { session_id: 's1', hook_event_name: 'Stop', transcript_path: t, cwd: dir } });
     expect(store.events.filter((e) => e.kind === 'usage')).toHaveLength(1);
   });
+  it('follows the latest Claude Code model after a /model switch', () => {
+    const store = new Store(tempDir('store-'));
+    const dir = tempDir('proj-');
+    const t = join(dir, 's2.jsonl');
+    const stop = () => store.ingest({ tool: 'claude', data: { session_id: 's2', hook_event_name: 'Stop', transcript_path: t, cwd: dir } });
+    const usage = () => store.events.filter((e) => e.kind === 'usage').length;
+    writeFileSync(t, line('m1', 'claude-opus-5-5', 5, 5) + line('m2', 'claude-opus-5-5', 5, 5));
+    stop();
+    expect(store.sessions.get('claude:s2')!.model).toBe('claude-opus-5-5');
+    // Sonnet has fewer turns but is the one in use now.
+    appendFileSync(t, line('m3', 'claude-sonnet-5-5', 1, 1));
+    stop();
+    expect(store.sessions.get('claude:s2')!.model).toBe('claude-sonnet-5-5');
+    expect(store.sessions.get('claude:s2')!.models['claude-opus-5-5'].turns).toBe(2);
+    expect(usage()).toBe(2);
+    // A hook event says another model; the transcript's tokens are the same, but its model wins back.
+    store.ingest({ tool: 'claude', data: { session_id: 's2', hook_event_name: 'SessionStart', model: 'claude-opus-5-5', cwd: dir } });
+    expect(store.sessions.get('claude:s2')!.model).toBe('claude-opus-5-5');
+    stop();
+    expect(usage()).toBe(3);
+    expect(store.sessions.get('claude:s2')!.model).toBe('claude-sonnet-5-5');
+  });
 
   it('runs the status line through devcrew and gives the previous one back', () => {
     const claude = process.env.DEVCREW_CLAUDE_HOME!;

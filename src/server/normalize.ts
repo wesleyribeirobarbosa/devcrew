@@ -43,6 +43,8 @@ export interface CrewEvent {
   tokens?: Partial<Tokens>;
   /** kind "usage": the session's tokens per model so far (Claude Code, read from the transcript). */
   models?: Record<string, Tokens>;
+  /** kind "usage": the model of the session's last assistant message (Claude Code). */
+  current?: string;
   /** Board card ids (C-001…) mentioned by the event. */
   refs?: string[];
   /** kind "subagent.stop": the role's last `VERDICT: pass|fail`, read from its full reply (the detail may be clipped). */

@@ -25,7 +25,7 @@ function readNew(path) {
     }
     let f = files.get(path);
     if (!f || st.size < f.size) {
-        f = { size: 0, offset: 0, rest: '', byId: new Map() };
+        f = { size: 0, offset: 0, rest: '', byId: new Map(), last: null };
         files.set(path, f);
     }
     if (st.size === f.offset)
@@ -47,6 +47,7 @@ function readNew(path) {
                 if (!m?.usage || !m.model || m.model === '<synthetic>')
                     continue;
                 const u = m.usage;
+                f.last = m.model;
                 f.byId.set(m.id ?? d.uuid, {
                     model: m.model,
                     t: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, turns: 1 },
@@ -81,6 +82,10 @@ export function claudeSessionUsage(transcript) {
     }
     catch { }
     return totals(states);
+}
+/** The model of the main transcript's last assistant message (the one in use now, after any `/model`). */
+export function lastModel(transcript) {
+    return readNew(transcript)?.last ?? null;
 }
 /** The model a single transcript (a subagent's) used most. */
 export function mainModel(transcript) {

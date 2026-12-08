@@ -5,7 +5,7 @@ import { homeDir, projectDir } from '../paths.js';
 import { canonicalRole, loadRoles } from '../roles.js';
 import { findProject, projectsBelow } from '../registry.js';
 import { type CrewEvent, type HookEnvelope, eventId, normalize, relativize } from './normalize.js';
-import { type Tokens, addTokens, claudeSessionUsage, mainModel, noTokens } from './usage.js';
+import { type Tokens, addTokens, claudeSessionUsage, lastModel, mainModel, noTokens } from './usage.js';
 
 export interface Session {
   key: string;
@@ -107,9 +107,11 @@ export class Store extends EventEmitter {
     if (e.source === 'claude' && e.session && typeof d.transcript_path === 'string' && due) {
       this.usageAt.set(key, Date.now());
       const models = safe(() => claudeSessionUsage(d.transcript_path));
+      const current = safe(() => lastModel(d.transcript_path)) ?? undefined;
       const s = this.sessions.get(`claude:${e.session}`);
-      if (models && Object.keys(models).length && JSON.stringify(models) !== JSON.stringify(s?.models)) {
-        this.add({ id: eventId(), at: Date.now(), source: 'claude', kind: 'usage', project: e.project, session: e.session, role: null, title: 'Usage', models });
+      // Sent when the tokens change, or when only the model changed (a `/model` switch).
+      if (models && Object.keys(models).length && (JSON.stringify(models) !== JSON.stringify(s?.models) || (current && current !== s?.model))) {
+        this.add({ id: eventId(), at: Date.now(), source: 'claude', kind: 'usage', project: e.project, session: e.session, role: null, title: 'Usage', models, current });
       }
     }
   }
@@ -211,7 +213,8 @@ export class Store extends EventEmitter {
     if (e.kind === 'usage' && e.models) {
       s.models = structuredClone(e.models);
       const top = Object.entries(e.models).sort((a, b) => b[1].turns - a[1].turns)[0];
-      if (top && !s.model) s.model = top[0];
+      if (e.current) s.model = e.current;
+      else if (top && !s.model) s.model = top[0];
       return;
     }
     if (e.model) {

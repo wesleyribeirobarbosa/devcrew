@@ -2,6 +2,8 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.8.1] - 2026-12-08
+- **The dashboard follows the model you switch to:** after `/model` in Claude Code (Opus → Sonnet, say), the session shows the model of the transcript's last assistant message instead of keeping the first model it saw. The usage update is also sent when only the model changed. Cursor and Kiro already followed each event and Kiro's selected model.
 ## [0.8.0] - 2026-12-08
 - Intern renamed to Coordinator; `devcrew sync` migrates existing projects.
 - **`devcrew update`:** installs the latest release from GitHub (`--check` only compares versions), then syncs every project with the new version and restarts the dashboard. **`devcrew sync --all`** syncs every project the dashboard knows.
