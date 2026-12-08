@@ -272,3 +272,7 @@ code, pre { font-family: var(--mono); }
 .meter.hot .meter__top b { color: var(--red); }
 .meter__sub { font: 11px var(--mono); color: var(--dim); }
 
+
+.card__ref { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.card__ref > span:last-child { white-space: nowrap; }
+.card__ref .ptag { min-width: 0; flex: 0 1 auto; }

@@ -223,7 +223,7 @@ function renderBoard() {
             const fresh = last && Date.now() - new Date(last.at).getTime() < 8000;
             const pr = state.projects.find((x) => x.id === c.pid);
             return `<div class="card ${c.status === 'cancelled' ? 'cancelled' : ''} ${fresh ? 'moved' : ''}" data-card="${esc(c.key)}" tabindex="0" style="--p:${projectColor(c.pid)}">
-              <div class="card__id"><span>${p ? '' : `<span class="ptag" style="--p:${projectColor(c.pid)}">${esc(pr?.name ?? c.pid)}</span> `}${esc(c.id)}</span>${c.status === 'cancelled' ? '<span class="tag tag--cancel">cancelled</span>' : ''}${c.rejections ? `<span class="tag tag--reject" title="QA sent it back ${c.rejections}×">↩ ${c.rejections}</span>` : ''}</div>
+              <div class="card__id"><span class="card__ref">${p ? '' : `<span class="ptag" style="--p:${projectColor(c.pid)}">${esc(pr?.name ?? c.pid)}</span>`}<span>${esc(c.id)}</span></span>${c.status === 'cancelled' ? '<span class="tag tag--cancel">cancelled</span>' : ''}${c.rejections ? `<span class="tag tag--reject" title="QA sent it back ${c.rejections}×">↩ ${c.rejections}</span>` : ''}</div>
               <div class="card__title">${esc(c.title)}</div>
               <div class="card__meta">
                 ${c.assignee ? `<span class="chip" style="--c:${esc(color)}">${esc(c.assignee)}</span>` : ''}

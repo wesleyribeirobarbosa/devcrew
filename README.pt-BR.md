@@ -9,7 +9,9 @@
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-05f5ff)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-b6ff3b)
 
-![O painel do devcrew: a equipe, o quadro e o feed ao vivo do Claude Code, Cursor e Kiro](docs/dashboard.png)
+![Demo do devcrew: três projetos ao mesmo tempo, Claude Code, Cursor e Kiro trabalhando, cards andando pelo quadro, o QA reprovando e depois aprovando um card](docs/demo.gif)
+
+<sub>Uma demo com projetos e eventos inventados: três projetos, três editores, cards criados e movidos pelos papéis, uma reprovação do QA, um card cancelado, a barra de uso do plano e os detalhes de um card.</sub>
 
 Você escreve os papéis uma vez. O devcrew transforma esses papéis em subagentes nos três editores, ensina quando vale chamar cada um, dá a eles um quadro compartilhado e roda um painel local que mostra o que cada agente está fazendo, em cada editor, na hora.
 
@@ -17,7 +19,7 @@ Você escreve os papéis uma vez. O devcrew transforma esses papéis em subagent
 
 - **Uma equipe, todos os editores.** `po`, `tech-lead`, `dev` e `qa` viram subagentes no Claude Code (`.claude/agents`), no Cursor (`.cursor/agents`) e no Kiro (`.kiro/agents`), gerados dos mesmos arquivos em `.devcrew/roles`.
 - **Um quadro que anda sozinho.** Chamar um papel cria o card, cada papel move o card, o veredito do QA conclui ou reprova, e "cancela" descarta. Tudo a partir dos hooks dos editores. Os agentes escrevem critérios e achados por um servidor MCP, então o mesmo card segue o trabalho do Cursor para o Claude Code e para o Kiro.
-- **Um painel ao vivo.** Os hooks dos editores mandam cada prompt, uso de ferramenta, edição de arquivo e início/fim de subagente para `http://127.0.0.1:4747`. Você vê qual papel está trabalhando, onde e em quê. Quando o agente principal trabalha sozinho (uma pergunta, uma olhada rápida), ele aparece como **Intern** (estagiário).
+- **Um painel ao vivo.** Os hooks dos editores mandam cada prompt, uso de ferramenta, edição de arquivo e início/fim de subagente para `http://127.0.0.1:4747`. Você vê todos os projetos de uma vez, qual papel está trabalhando, onde, em quê e com qual modelo, e o quanto cada editor está perto do limite do plano. Quando o agente principal trabalha sozinho (uma pergunta, uma olhada rápida), ele aparece como **Intern** (estagiário).
 - **Os papéis certos, não todos.** As instruções da equipe dizem ao agente principal para chamar só os papéis que a tarefa precisa: um erro de digitação não precisa de ninguém, um bug claro precisa de `dev` e `qa`, uma feature vaga começa pelo `po`.
 - **Só monitora.** O painel não tem botões que iniciam agentes ou mudam arquivos.
 - **Só local.** O servidor escuta em 127.0.0.1, recusa outros hosts e origens e guarda o log em `~/.devcrew`.
@@ -82,13 +84,17 @@ flowchart LR
 
 ## A equipe
 
-| Papel | Agente | Cuida de | Mexe no código |
-| --- | --- | --- | --- |
-| Product Owner | `po` | O quê e por quê: cards, critérios de aceite, prioridades | não |
-| Tech Lead | `tech-lead` | Como: planos, revisões, arquitetura, desempenho | não |
-| Developer | `dev` | Implementação, testes, correções | sim |
-| QA Engineer | `qa` | Verificação contra os critérios de aceite, regressões; termina com `VERDICT: pass` ou `VERDICT: fail` | não |
-| Intern | (agente principal) | Perguntas, explicações, tarefinhas sem nenhum papel da equipe. Aparece no painel, não é um subagente. | — |
+Quatro papéis são subagentes em todos os editores; o quinto, o Intern, é o próprio agente principal. Cada papel sabe do que cuida, o que nunca faz e para quem passa o trabalho.
+
+| Papel | Agente | Cuida de | Mexe no código | Entra em ação quando | Entrega |
+| --- | --- | --- | --- | --- | --- |
+| Product Owner | `po` | O quê e por quê: cards, critérios de aceite, prioridades, escopo | não | *O que* construir está em aberto: uma feature nova, uma ideia, um pedido vago, uma decisão de prioridade | Cards em `todo` com critérios de aceite |
+| Tech Lead | `tech-lead` | Como: planos, revisões, arquitetura, desempenho, risco | não | *Como* fazer está em aberto ou é arriscado: arquitetura, desempenho, dados, saves, segurança, muitos arquivos, um bug de causa desconhecida; ou um diff para revisar | Um plano no card, ou os achados da revisão |
+| Developer | `dev` | Implementação, testes, correções | sim | Qualquer mudança de código além de uma ou duas linhas: um card, um bug, achados do QA ou da revisão | A mudança, com os testes rodados, em `review` |
+| QA Engineer | `qa` | Verificação contra os critérios de aceite, regressões | não | Mudou algo que as pessoas veem: depois do `dev`, antes de uma release | `VERDICT: pass` (card concluído) ou `VERDICT: fail` (volta para o `dev` com os achados) |
+| Intern | (agente principal) | Perguntas, explicações, ler código, tarefinhas de uma linha | coisas pequenas | Nada precisa de um papel da equipe: o agente principal responde ou resolve sozinho | Nada no quadro |
+
+O Intern não é um subagente: é como o painel mostra o agente principal trabalhando sozinho, então até uma pergunta acende alguma coisa.
 
 ### Quem é chamado
 
@@ -166,16 +172,37 @@ Arquivos gerados levam a marca `generated by devcrew`. Um arquivo sem ela é seu
 
 ## O painel
 
-- **Todos os projetos de uma vez.** Ele abre em **All**: o feed ao vivo, as sessões e o quadro mostram todos os projetos, cada um com sua cor e etiqueta de nome. Um projeto com um turno em andamento brilha lá em cima. Clique num projeto para ver só ele; clique de novo para voltar a todos.
-- **Uso do plano e modelos por editor, num relance.** Uma linha compacta por editor: ela brilha enquanto está em uso, com o modelo atual e barrinhas dos limites do plano. Clique nela para ver os detalhes: cada limite com a data de renovação e os modelos que rodaram nas últimas 24 horas, com os tokens. Só aparecem os editores usados nas últimas 24 horas, e o feed ao vivo só oferece filtro por editor quando há mais de um em uso. Cada sessão e cada card mostram seus modelos também.
+O `devcrew serve` abre o painel em `http://127.0.0.1:4747`. Ele só observa: não tem botão que inicia agente ou muda arquivo. De cima para baixo:
 
-| Editor | Limite | Modelos e tokens |
+![O painel com três projetos: a barra de projetos, a equipe, a barra de editores, o quadro e o feed ao vivo](docs/dashboard.png)
+
+**Barra de projetos.** Todos os projetos que o painel conhece, cada um com sua cor. Ele abre em **All**: a equipe, o quadro e o feed misturam todos os projetos. Um projeto com um turno em andamento brilha, então você vê num relance onde há trabalho acontecendo. Clique num projeto para filtrar tudo por ele; clique de novo (ou em **All**) para voltar. Pastas vistas pelo `devcrew watch` têm contorno tracejado: só feed e sessões, sem equipe nem quadro.
+
+**Equipe.** Um bloco por papel. O bloco acende enquanto o papel trabalha e diz onde: o editor, o projeto e o card (*working in Cursor · shop-api on C-003*). O Intern acende enquanto o agente principal trabalha sozinho. Papéis parados mostram quando foram vistos pela última vez.
+
+**Barra de editores.** Uma linha compacta por editor usado nas últimas 24 horas (os que você não usa ficam escondidos). Ela brilha enquanto aquele editor está rodando, mostra o modelo em uso e barrinhas dos limites do plano, que ficam amarelas a partir de 70% e vermelhas a partir de 90%. Clique nela para ver os detalhes: cada limite com a data de renovação e os modelos que rodaram nas últimas 24 horas, com os tokens (entrada, saída, cache).
+
+| Editor | Limite do plano | Modelos e tokens |
 | --- | --- | --- |
 | Claude Code | Janela de 5 horas e semana: salvas pelo app desktop do Claude enquanto você usa, ou enviadas pelo `devcrew statusline` quando você usa o Claude Code no terminal (logins Pro e Max). Vale o mais recente | Lidos do transcript da sessão, subagentes incluídos |
 | Cursor | Não fica na sua máquina: o Cursor guarda o uso do plano nos servidores dele (cursor.com/dashboard) | Pelos hooks, com tokens de cada resposta |
 | Kiro | Créditos usados, limite e data de renovação, lidos do arquivo de configurações do próprio Kiro | O modelo escolhido no Kiro |
 
 O devcrew lê tudo isso de arquivos que os editores já guardam. Ele nunca faz login em lugar nenhum e nunca manda esses dados para fora.
+
+**Quadro.** As colunas `backlog → todo → doing → review → qa → done`, preenchidas e movidas pelos papéis (veja [O quadro anda sozinho](#o-quadro-anda-sozinho)). Cada card mostra:
+
+- a etiqueta do projeto (em **All**) e a cor dele na borda esquerda;
+- o id (`C-004`), e `↩ 1` quando o QA devolveu;
+- o papel que está com ele, quantos critérios de aceite e comentários tem;
+- os modelos que trabalharam nele;
+- um destaque por alguns segundos depois que ele se move. Cards cancelados ficam riscados embaixo de `done`.
+
+Clique num card para ver os detalhes: descrição, critérios de aceite, os modelos com os tokens, o histórico completo (cada movimento, quem causou e por quê) e os comentários, como os achados do QA.
+
+![Os detalhes de um card: o QA devolveu uma vez e depois aprovou](docs/card.png)
+
+**Live.** Em cima, as sessões recentes: editor, projeto, o último pedido, os papéis trabalhando nela, uso de ferramentas, tokens e os modelos usados. Um ponto piscando quer dizer que há um turno rodando. Embaixo, o feed: cada prompt, uso de ferramenta, edição de arquivo, início e fim de papel e resposta, do mais novo para o mais antigo, com o papel, o projeto e o modelo. Quando há mais de um editor em uso, filtros deixam ver um de cada vez.
 
 ## Comandos
 

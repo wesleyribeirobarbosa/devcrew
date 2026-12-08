@@ -2,6 +2,12 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.3.2] - 2026-12-08
+
+- **Demo in the README:** an animated tour with made-up projects: three projects and editors at once, cards created and moved by the roles, a QA rejection, a cancelled card, the editor bar and a card's details.
+- **Docs:** every area of the dashboard explained (project bar, team, editor bar, board and cards, card details, live feed), and when each role steps in and what it hands over, in English and Portuguese.
+- Card ids no longer wrap under the project tag on narrow columns.
+
 ## [0.3.1] - 2026-12-08
 
 - **Claude Code limits from the desktop app:** the 5-hour and weekly usage the Claude desktop app saves on this machine now show on the dashboard, no status line needed. When `devcrew statusline` also reports (Claude Code in a terminal), the freshest wins.
