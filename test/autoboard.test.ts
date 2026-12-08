@@ -122,7 +122,7 @@ describe('automatic board', () => {
     expect(verdict('nothing')).toBeNull();
   });
 
-  it('counts the tokens a card spends from the Developer on', () => {
+  it('counts the tokens every role spends on a card while it is open', () => {
     const t = (input: number, output = 0) => ({ input, output, cacheRead: 0, cacheWrite: 0, turns: 1 });
     const usage = (input: number, output = 0) =>
       store.add({ id: `u${input}`, at: Date.now(), source: 'claude', kind: 'usage', project, session: 's1', role: null, title: 'Usage', models: { 'claude-opus-5-5': t(input, output) } });
@@ -131,7 +131,7 @@ describe('automatic board', () => {
     start('tech-lead');
     usage(300);
     expect(getCard(project, 'C-001').status).toBe('todo');
-    expect(getCard(project, 'C-001').tokens).toEqual({});
+    expect(getCard(project, 'C-001').tokens['claude-opus-5-5']).toMatchObject({ input: 200 });
     stop('tech-lead');
     start('dev');
     usage(1000, 50);
@@ -143,6 +143,6 @@ describe('automatic board', () => {
     usage(5000, 500);
     const card = getCard(project, 'C-001');
     expect(card.status).toBe('done');
-    expect(card.tokens['claude-opus-5-5']).toMatchObject({ input: 900, output: 80 });
+    expect(card.tokens['claude-opus-5-5']).toMatchObject({ input: 1100, output: 80 });
   });
 });

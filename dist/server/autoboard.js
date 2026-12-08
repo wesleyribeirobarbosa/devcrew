@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { COUNTED, OPEN, addCardTokens, cardForSession, commentCard, createCard, findCard, readBoard, updateCard } from '../board.js';
+import { OPEN, addCardTokens, cardForSession, commentCard, createCard, findCard, readBoard, updateCard } from '../board.js';
 import { projectDir } from '../paths.js';
 import { findRole, loadRoles } from '../roles.js';
 import { clip } from './normalize.js';
@@ -69,11 +69,11 @@ export class AutoBoard {
         if (!project || !existsSync(join(projectDir(project), 'board.json')))
             return;
         try {
-            // Tokens go to the card the session works on, while it is with the Developer or past it,
+            // Tokens go to the open card the session works on, whichever role has it,
             // before this event moves anything.
             if (spent && session) {
                 const card = cardForSession(project, session.key);
-                if (card && COUNTED.includes(card.status))
+                if (card)
                     addCardTokens(project, card.id, spent);
             }
             if (!e.project)

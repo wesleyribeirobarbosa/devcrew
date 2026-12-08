@@ -33,9 +33,6 @@ export interface CardTokens {
   turns: number;
 }
 
-/** Columns where the work on a card is counted: from the Developer onwards. */
-export const COUNTED: readonly Column[] = ['doing', 'review', 'qa'];
-
 export interface Card {
   id: string;
   title: string;
@@ -50,7 +47,7 @@ export interface Card {
   rejections: number;
   /** Editor session (source:id) working on the card, set by the automatic board. */
   session: string | null;
-  /** Tokens spent per model while the card was in doing, review or qa. */
+  /** Tokens spent per model while the card was open (every role: PO, Tech Lead, Dev, QA). */
   tokens: Record<string, CardTokens>;
   createdAt: string;
   updatedAt: string;

@@ -2,6 +2,10 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.5.1] - 2026-12-08
+
+- **Tokens per card count every role:** the Product Owner's and the Tech Lead's work (`backlog`, `todo`) now adds to the card too, not only from the Developer on. Any card a role has worked on shows what it spent.
+
 ## [0.5.0] - 2026-12-08
 
 - **Tokens per card:** from the moment the Developer picks a card up, the tokens its session spends are added to the card while it is in `doing`, `review` and `qa` (QA rejections included). The card shows the total (`⚡ 120k`) and its details split it into input, output and cache, per model. Saved in `board.json`, so it survives restarts. Claude Code usage is now also read when a subagent starts, and before the event that moves the card, so each role's tokens land in the right column.

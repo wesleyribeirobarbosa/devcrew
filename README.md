@@ -200,7 +200,7 @@ devcrew reads these from files the editors already keep. It never signs in anywh
 - the project tag (in **All**) and its colour on the left edge;
 - the id (`C-004`), and `↩ 1` when QA sent it back;
 - the role that has it, the number of acceptance criteria and comments;
-- the models that worked on it, and `⚡ 120k`: the tokens spent on it from the Developer on (while in `doing`, `review` and `qa`);
+- the models that worked on it, and `⚡ 120k`: the tokens spent on it so far, by every role, from the moment a role picks it up until it is done;
 - a highlight for a few seconds after it moves. Cancelled cards sit struck through under `done`.
 
 Click a card for its details: description, acceptance criteria, the tokens spent on the card (input, output, cache, per model), the models with their tokens, the full history (every move, who caused it and why) and the comments, such as QA's findings.

@@ -200,7 +200,7 @@ O devcrew lê tudo isso de arquivos que os editores já guardam. Ele nunca faz l
 - a etiqueta do projeto (em **All**) e a cor dele na borda esquerda;
 - o id (`C-004`), e `↩ 1` quando o QA devolveu;
 - o papel que está com ele, quantos critérios de aceite e comentários tem;
-- os modelos que trabalharam nele, e `⚡ 120k`: os tokens gastos nele do Developer em diante (enquanto está em `doing`, `review` e `qa`);
+- os modelos que trabalharam nele, e `⚡ 120k`: os tokens gastos nele até agora, por todos os papéis, desde que um papel pega o card até ele ficar pronto;
 - um destaque por alguns segundos depois que ele se move. Cards cancelados ficam riscados embaixo de `done`.
 
 Clique num card para ver os detalhes: descrição, critérios de aceite, os tokens gastos no card (entrada, saída, cache, por modelo), os modelos com os tokens, o histórico completo (cada movimento, quem causou e por quê) e os comentários, como os achados do QA.

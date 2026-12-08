@@ -5,8 +5,6 @@ import { projectDir } from './paths.js';
 export const COLUMNS = ['backlog', 'todo', 'doing', 'review', 'qa', 'done', 'cancelled'];
 /** Columns where a card is still open work. */
 export const OPEN = ['backlog', 'todo', 'doing', 'review', 'qa'];
-/** Columns where the work on a card is counted: from the Developer onwards. */
-export const COUNTED = ['doing', 'review', 'qa'];
 export class BoardError extends Error {
 }
 export function isColumn(v) {

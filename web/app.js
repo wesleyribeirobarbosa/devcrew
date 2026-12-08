@@ -64,7 +64,7 @@ const modelName = (m) =>
 const modelChips = (models) => models.map((m) => `<span class="mchip" title="${esc(m)}">${esc(modelName(m))}</span>`).join('');
 const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 const tokTotal = (t) => (t ? t.input + t.output + t.cacheRead + t.cacheWrite : 0);
-/** Tokens a card spent from the Developer on, all models together. */
+/** Tokens spent on a card while it was open, all models together. */
 const cardTokens = (c) => Object.values(c.tokens ?? {}).reduce((n, t) => n + tokTotal(t), 0);
 /** Editors used in the last 24 hours (in the selected project): only those get a panel and a filter. */
 function activeSources() {
@@ -295,7 +295,7 @@ function renderBoard() {
                 ${c.assignee ? `<span class="chip" style="--c:${esc(color)}">${esc(c.assignee)}</span>` : ''}
                 ${c.acceptance?.length ? `<span>☑ ${c.acceptance.length}</span>` : ''}
                 ${c.comments?.length ? `<span>${c.comments.length} comment${c.comments.length > 1 ? 's' : ''}</span>` : ''}
-                ${cardTokens(c) ? `<span class="card__tok" title="Tokens spent on this card from the Developer on">⚡ ${fmtTokens(cardTokens(c))}</span>` : ''}
+                ${cardTokens(c) ? `<span class="card__tok" title="Tokens spent on this card so far (every role)">⚡ ${fmtTokens(cardTokens(c))}</span>` : ''}
                 ${modelChips(Object.keys(state.sessions.get(c.session)?.models ?? {}))}
               </div>
             </div>`;
@@ -474,7 +474,7 @@ function editorDrawerHtml(src) {
     </div>`;
 }
 
-/** Tokens a card spent from the Developer on: the total, then each model. */
+/** Tokens spent on a card while it was open: the total, then each model. */
 function cardTokensHtml(card) {
   const total = cardTokens(card);
   if (!total) return '';
@@ -487,7 +487,7 @@ function cardTokensHtml(card) {
     <h2 style="margin-bottom:6px">Tokens on this card · ${fmtTokens(total)}</h2>
     <div class="usage__sub">input ${fmtTokens(all.input)} · output ${fmtTokens(all.output)} · cache read ${fmtTokens(all.cacheRead)} · cache write ${fmtTokens(all.cacheWrite)}</div>
     ${models.length > 1 ? models.map(([m, t]) => `<div class="usage__row" title="${esc(m)}">${modelChips([m])}<span>${fmtTokens(tokTotal(t))} tokens</span></div>`).join('') : models.length ? `<div class="usage__row">${modelChips([models[0][0]])}</div>` : ''}
-    <div class="usage__sub">Counted from the Developer on (doing, review, qa).</div>
+    <div class="usage__sub">Counted while the card is open, for every role: PO, Tech Lead, Developer and QA.</div>
   </div>`;
 }
 
