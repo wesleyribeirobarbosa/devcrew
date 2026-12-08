@@ -88,7 +88,7 @@ describe('hook script', () => {
       encoding: 'utf8',
     });
     expect(r.status).toBe(0);
-    const spool = join(home, '.devcrew', 'spool.jsonl');
+    const spool = join(home, 'spool.jsonl'); // DEVCREW_HOME is set by isolateHome()
     expect(existsSync(spool)).toBe(true);
     expect(JSON.parse(readFileSync(spool, 'utf8').trim().split('\n').pop()!)).toMatchObject({ tool: 'kiro', data: { session_id: 'k' } });
   });
