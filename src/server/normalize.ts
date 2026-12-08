@@ -14,9 +14,6 @@ export type Kind =
   | 'response'
   | 'task'
   | 'stop'
-  | 'run.start'
-  | 'run.end'
-  | 'approval'
   | 'board'
   | 'other';
 
@@ -30,8 +27,6 @@ export interface CrewEvent {
   session: string | null;
   /** Role (agent) that produced the event, when known. */
   role: string | null;
-  /** Orchestrator run id, for events from runs started in the dashboard. */
-  run: string | null;
   tool?: string;
   title: string;
   detail?: string;
@@ -45,7 +40,6 @@ export interface HookEnvelope {
   cwd?: string;
   projectDir?: string;
   role?: string;
-  run?: string;
   data?: any;
 }
 
@@ -87,7 +81,6 @@ function base(env: HookEnvelope, source: Source, data: any): CrewEvent {
     project: null,
     session: null,
     role: env.role || null,
-    run: env.run || null,
     title: '',
   };
 }

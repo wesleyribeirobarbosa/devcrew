@@ -1,6 +1,6 @@
 # devcrew
 
-**A fixed dev team of agents (Product Owner, Tech Lead, Developer, QA) for Claude Code, Cursor and Kiro, with a local dashboard that shows everything they do.**
+**A fixed dev team of agents (Product Owner, Tech Lead, Developer, QA) for Claude Code, Cursor and Kiro, with a local dashboard that watches everything they do.**
 
 [![CI](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml/badge.svg)](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-05f5ff)
@@ -8,12 +8,15 @@
 
 ![The devcrew dashboard: the team, the board and the live feed from Claude Code, Cursor and Kiro](docs/dashboard.png)
 
-You write the roles once. devcrew turns them into subagents in all three editors, gives them one shared board, and runs a local server that shows what every agent is doing, in every editor, as it happens. From the dashboard you can also run a role, or the whole flow, on a card.
+You write the roles once. devcrew turns them into subagents in all three editors, teaches them when each role is worth calling, gives them one shared board, and runs a local dashboard that shows what every agent is doing, in every editor, as it happens.
+
+**devcrew never acts on its own.** It does not run agents, call models, edit files or change the board. Your editors do the work; devcrew sets them up and watches.
 
 - **One team, every editor.** `po`, `tech-lead`, `dev` and `qa` become subagents in Claude Code (`.claude/agents`), Cursor (`.cursor/agents`) and Kiro (`.kiro/agents`), generated from the same files in `.devcrew/roles`.
 - **A shared board.** Cards with acceptance criteria and comments live in `.devcrew/board.json`. Agents read and write it through an MCP server, so a card the PO writes in Cursor is the same card the Developer picks up in Claude Code.
 - **A live dashboard.** Editor hooks send each prompt, tool call, file edit and subagent start/stop to `http://127.0.0.1:4747`. You see which role is working, where, and on what.
-- **Runs from the dashboard.** Start a role, or the whole flow (PO → Tech Lead → Dev → QA, with a fix loop while QA fails), on a card. Runs use the Claude Agent SDK, and anything outside a safe list waits for you to allow it.
+- **The right roles, not all of them.** The team instructions tell the main agent to call only the roles a task needs: a typo needs nobody, a clear bug needs `dev` and `qa`, an unclear feature starts with the `po`.
+- **Monitor only.** The dashboard reads; it has no buttons that start agents or change files or cards.
 - **Local only.** The server listens on 127.0.0.1, refuses other hosts and origins, and keeps its log in `~/.devcrew`.
 
 ## Quick start
@@ -33,9 +36,12 @@ devcrew init
 devcrew serve --open
 ```
 
-Restart Claude Code, Cursor and Kiro (or reopen the project) so they load the new hooks, agents and MCP server. Then ask for the team in any of them:
+Restart Claude Code, Cursor and Kiro (or reopen the project) so they load the new hooks, agents and MCP server. Then work as usual. The main agent brings in the roles a task needs, or you name one:
 
-> Use the po agent to turn "players say the jump feels floaty on mobile" into cards, then have the tech-lead plan C-001.
+> The jump feels floaty on mobile, fix it.
+> *(a clear bug: the agent calls `dev`, then `qa`)*
+
+> Use the po agent to turn "a daily challenge mode" into cards.
 
 Install devcrew globally: the editors start its MCP server with the `devcrew` command, so it has to stay on your PATH. Use the tarball URL above. Recent npm versions install `github:` specs globally as a link to a temporary folder, which breaks once npm cleans it.
 
@@ -52,7 +58,7 @@ flowchart LR
   roles -- devcrew sync --> KI["Kiro<br/>.kiro/agents"]
   CC & CU & KI -- "MCP: board_*" --> board
   CC & CU & KI -- "hooks → .devcrew/hook.mjs" --> S["devcrew serve<br/>127.0.0.1:4747"]
-  S -- "Agent SDK runs" --> board
+  board -. watched .-> S
   S <--> UI["Dashboard"]
 ```
 
@@ -62,7 +68,7 @@ flowchart LR
 | `devcrew sync` | Writes the editor files from the roles. Run it after you edit a role. |
 | `.devcrew/hook.mjs` | A tiny hook every editor calls. It posts the event to the dashboard and gives up after about a second, so it never slows the editor. While the server is off, events wait in `~/.devcrew/spool.jsonl`. |
 | `devcrew mcp` | The board as MCP tools: `board_list`, `board_get`, `board_create`, `board_update`, `board_comment`, `team_roles`. |
-| `devcrew serve` | The dashboard, the event log and the runner. |
+| `devcrew serve` | The dashboard and the event log. It only reads. |
 
 ## The team
 
@@ -73,7 +79,26 @@ flowchart LR
 | Developer | `dev` | Implementation, tests, fixes | yes |
 | QA Engineer | `qa` | Verification against acceptance criteria, regressions; ends with `VERDICT: pass` or `VERDICT: fail` | no |
 
-The board has six columns: `backlog`, `todo`, `doing`, `review`, `qa` and `done`. The default flow:
+### Who gets called
+
+The team instructions (`.devcrew/TEAM.md`, loaded by every editor) tell the main agent to pick the smallest set of roles that covers the risk:
+
+| The task | Roles |
+| --- | --- |
+| A question, reading code | none |
+| A typo, copy or config change, one-line fix | none, or `dev` |
+| A clear bug | `dev` → `qa` |
+| A bug with an unknown cause | `tech-lead` → `dev` → `qa` |
+| A small, well-defined feature | `dev` → `qa` |
+| A feature whose scope is unclear | `po` first, then what it needs |
+| Architecture, performance, data, saves, security | `tech-lead` plan → `dev` → `tech-lead` review → `qa` |
+| A big feature or an idea | `po` splits it into cards, each card on its own |
+
+The `po` is called when *what* to build is open, the `tech-lead` when *how* is open or risky, the `qa` whenever behaviour people see changes. Edit the table in `TEAM.md` to change the rules for your project.
+
+### The board
+
+The board has six columns: `backlog`, `todo`, `doing`, `review`, `qa` and `done`. Cards are for work that spans several steps, sessions or roles; small fixes skip them. When the whole team is needed:
 
 1. The **po** turns a request into cards with acceptance criteria and moves the ready ones to `todo`.
 2. The **tech-lead** comments a plan on the cards that need one.
@@ -98,54 +123,13 @@ kiro_tools: ["read", "web", "@devcrew"]
 You are the Game Designer of this team. ...
 ```
 
-Then run `devcrew sync`. `readonly: true` blocks file edits in Claude Code (`disallowedTools`), in Cursor (`readonly`) and in dashboard runs.
-
-## Running roles from the dashboard
-
-Open a card and press a role, or **Whole flow**. The run uses the [Claude Agent SDK](https://docs.claude.com/en/docs/agent-sdk/overview) inside your project with:
-
-- the Claude Code system prompt, plus the role's prompt;
-- your project's `CLAUDE.md`, settings and MCP servers;
-- the card, its acceptance criteria and its latest comments as the task.
-
-The final answer becomes a comment on the card, and devcrew moves the card between columns.
-
-Authentication is the same as Claude Code's: log in once with `claude`, or set `ANTHROPIC_API_KEY`.
-
-**Permissions.** These run without asking:
-
-- reading and searching;
-- the board tools;
-- file edits inside the project, by roles that are not read-only;
-- shell commands that match `allowCommands`.
-
-Anything else (another command, a file outside the project, an unknown tool) shows an **Allow / Deny** banner in the dashboard. A request nobody answers is denied after 10 minutes.
-
-`.devcrew/config.json` sets how runs behave:
-
-```json
-{
-  "model": "claude-opus-5-5",
-  "pipeline": ["po", "tech-lead", "dev", "qa"],
-  "maxFixLoops": 2,
-  "allowCommands": ["git status*", "git diff*", "npm test*", "npm run *", "npx vitest*"]
-}
-```
-
-| Key | Meaning |
-| --- | --- |
-| `model` | Model for dashboard runs; `"inherit"` uses your Claude Code default. |
-| `pipeline` | The roles a **Whole flow** run goes through, in order. |
-| `maxFixLoops` | How many times QA can send a card back to the dev in one run. |
-| `allowCommands` | Shell commands that run without asking. `*` is a wildcard, and chained commands must all match. |
-
-Agent SDK runs bill like Claude Code usage. To skip that feature (it brings the SDK's native binary), install with `npm install -g --omit=optional https://github.com/wesleyribeirobarbosa/devcrew/archive/refs/heads/main.tar.gz`. The team, the board and the dashboard still work.
+Then run `devcrew sync`. `readonly: true` blocks file edits in Claude Code (`disallowedTools`) and in Cursor (`readonly`); in Kiro, leave `write` out of `kiro_tools`.
 
 ## What `devcrew init` writes
 
 | File | Editor | Notes |
 | --- | --- | --- |
-| `.devcrew/roles/*.md`, `TEAM.md`, `config.json`, `board.json`, `hook.mjs` | all | Yours to edit and commit (`hook.mjs` is rewritten by sync). |
+| `.devcrew/roles/*.md`, `TEAM.md`, `config.json`, `board.json`, `hook.mjs` | all | Yours to edit and commit (`hook.mjs` is rewritten by sync). `config.json` can set the project's display `name`. |
 | `.claude/agents/<role>.md` | Claude Code | Generated. |
 | `.claude/settings.json` | Claude Code | Async hooks merged in; your settings and hooks stay. |
 | `.mcp.json` | Claude Code | Adds the `devcrew` server, keeps the others. |
@@ -176,7 +160,7 @@ The dashboard follows every project where you ran `devcrew init`. A project that
 
 ## Privacy
 
-Hook events (prompts, tool names, commands, file paths and short summaries) go only to the server on your machine and are stored in `~/.devcrew/events.jsonl`. The log rotates at 10 MB. devcrew sends nothing anywhere else. Only dashboard runs talk to the Claude API, the same way Claude Code does.
+Hook events (prompts, tool names, commands, file paths and short summaries) go only to the server on your machine and are stored in `~/.devcrew/events.jsonl`. The log rotates at 10 MB. devcrew makes no network calls of its own and never calls a model.
 
 ## Development
 

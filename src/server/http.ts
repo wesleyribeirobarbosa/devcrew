@@ -1,12 +1,11 @@
 import { existsSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http';
 import { extname, join, normalize as normPath, resolve } from 'node:path';
-import { BoardError, COLUMNS, commentCard, createCard, deleteCard, readBoard, updateCard } from '../board.js';
+import { COLUMNS, readBoard } from '../board.js';
 import { loadConfig } from '../config.js';
 import { WEB_ROOT, projectDir } from '../paths.js';
 import { type ProjectEntry, listProjects, registerProject } from '../registry.js';
 import { loadRoles } from '../roles.js';
-import { Orchestrator } from './orchestrator.js';
 import { Store } from './store.js';
 
 const MIME: Record<string, string> = {
@@ -38,7 +37,6 @@ export function startServer(opts: ServerOptions) {
   const host = opts.host ?? '127.0.0.1';
   const store = opts.store ?? new Store();
   store.load();
-  const orchestrator = new Orchestrator(store);
   const clients = new Set<ServerResponse>();
   const watchers = new Map<string, FSWatcher>();
 
@@ -47,10 +45,10 @@ export function startServer(opts: ServerOptions) {
     for (const c of clients) c.write(msg);
   };
 
-  const projects = (): (ProjectEntry & { config: { model: string; pipeline: string[] } })[] =>
+  const projects = (): ProjectEntry[] =>
     listProjects().map((p) => {
       const c = loadConfig(p.path);
-      return { ...p, name: c.name || p.name, config: { model: c.model, pipeline: c.pipeline } };
+      return { ...p, name: c.name || p.name };
     });
 
   const watchBoard = (p: ProjectEntry) => {
@@ -79,8 +77,6 @@ export function startServer(opts: ServerOptions) {
       broadcast('projects', projects());
     }
   });
-  orchestrator.on('runs', () => broadcast('runs', orchestrator.listRuns()));
-  orchestrator.on('approvals', () => broadcast('approvals', orchestrator.listApprovals()));
 
   const byId = (pid: string): ProjectEntry => {
     const p = listProjects().find((x) => x.id === pid);
@@ -162,75 +158,28 @@ export function startServer(opts: ServerOptions) {
           defaultRoles: loadRoles().map(({ prompt: _p, ...r }) => r),
           sessions: store.recentSessions(),
           events: store.recentEvents(500),
-          runs: orchestrator.listRuns(),
-          approvals: orchestrator.listApprovals(),
           columns: COLUMNS,
         });
       }
 
-      if (parts[0] === 'api' && parts[1] === 'projects' && parts[2]) {
-        const p = byId(parts[2]);
-        const sub = parts.slice(3);
-        if (method === 'GET' && sub[0] === 'board') return json(res, 200, safeBoard(p.path));
-        if (method === 'POST' && sub[0] === 'cards' && sub.length === 1) return json(res, 201, createCard(p.path, await body(req)));
-        if (sub[0] === 'cards' && sub[1]) {
-          const cid = decodeURIComponent(sub[1]);
-          if (method === 'PATCH' && sub.length === 2) return json(res, 200, updateCard(p.path, cid, await body(req)));
-          if (method === 'DELETE' && sub.length === 2) {
-            deleteCard(p.path, cid);
-            return json(res, 200, { ok: true });
-          }
-          if (method === 'POST' && sub[2] === 'comments') {
-            const b = await body(req);
-            return json(res, 201, commentCard(p.path, cid, b.author || 'human', String(b.text ?? '')));
-          }
-          if (method === 'POST' && sub[2] === 'run') {
-            const b = await body(req);
-            if (orchestrator.busy(p.path, cid)) throw new HttpError(409, 'A run is already working on this card.');
-            if (b.pipeline) orchestrator.pipeline(p.path, cid).catch(() => {});
-            else orchestrator.runRole(p.path, String(b.role), { card: cid, note: b.note }).catch(() => {});
-            return json(res, 202, { ok: true });
-          }
-        }
-        if (method === 'POST' && sub[0] === 'ask') {
-          const b = await body(req);
-          if (!String(b.prompt ?? '').trim()) throw new HttpError(400, 'Write a request.');
-          orchestrator.runRole(p.path, String(b.role || 'po'), { request: b.prompt }).catch(() => {});
-          return json(res, 202, { ok: true });
-        }
-      }
-
-      if (method === 'POST' && parts[1] === 'runs' && parts[3] === 'stop') return json(res, 200, { ok: orchestrator.stop(parts[2]) });
-      if (method === 'POST' && parts[1] === 'approvals' && parts[2]) {
-        const b = await body(req);
-        return json(res, 200, { ok: orchestrator.decide(parts[2], !!b.allow, b.note) });
-      }
-      if (method === 'POST' && path === '/api/projects') {
-        const b = await body(req);
-        const abs = resolve(String(b.path ?? ''));
-        if (!existsSync(join(projectDir(abs), 'roles'))) throw new HttpError(400, 'That folder has no .devcrew. Run `devcrew init` in it first.');
-        const entry = registerProject(abs, b.name);
-        watchBoard(entry);
-        broadcast('projects', projects());
-        return json(res, 201, entry);
+      if (method === 'GET' && parts[0] === 'api' && parts[1] === 'projects' && parts[2] && parts[3] === 'board') {
+        return json(res, 200, safeBoard(byId(parts[2]).path));
       }
       throw new HttpError(404, 'Not found.');
     } catch (e) {
       if (res.headersSent) return res.end();
       if (e instanceof HttpError) return json(res, e.status, { error: e.message });
-      if (e instanceof BoardError) return json(res, 400, { error: e.message });
       return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
     }
   });
 
-  return new Promise<{ url: string; close: () => Promise<void>; store: Store; orchestrator: Orchestrator }>((ok, fail) => {
+  return new Promise<{ url: string; close: () => Promise<void>; store: Store }>((ok, fail) => {
     server.once('error', fail);
     server.listen(opts.port, host, () => {
       const port = (server.address() as any).port;
       ok({
         url: `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`,
         store,
-        orchestrator,
         close: () =>
           new Promise((done) => {
             for (const c of clients) c.end();

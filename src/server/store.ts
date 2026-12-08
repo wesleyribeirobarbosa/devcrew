@@ -63,8 +63,6 @@ export class Store extends EventEmitter {
 
   /** A raw hook payload from an editor. Returns null when the event is dropped. */
   ingest(env: HookEnvelope): CrewEvent | null {
-    // Runs started from the dashboard report their own tool calls; the project's hooks fire too, so drop the copy.
-    if (env.run) return null;
     const e = normalize(env);
     if (e.project) e.project = findProject(e.project) ?? resolve(e.project);
     return this.add(relativize(e));

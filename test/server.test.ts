@@ -58,20 +58,11 @@ describe('server', () => {
     expect(state.events.find((e: any) => e.kind === 'prompt').project).toBe(project);
   });
 
-  it('drops hook copies of dashboard runs', async () => {
-    const res = await post('/api/hook', { tool: 'claude', run: 'r1', data: { hook_event_name: 'Stop' } });
-    expect(await res.json()).toEqual({ ok: true, id: null });
-  });
-
-  it('edits the board over the API', async () => {
+  it('is read-only: no endpoint changes the board', async () => {
     const pid = (await (await call('/api/state')).json()).projects[0].id;
-    const created = await (await post(`/api/projects/${pid}/cards`, { title: 'From the dashboard' })).json();
-    expect(created.id).toBe('C-001');
-    const moved = await (await call(`/api/projects/${pid}/cards/C-001`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"status":"qa"}' })).json();
-    expect(moved.status).toBe('qa');
-    expect((await post(`/api/projects/${pid}/cards/C-001/comments`, { text: 'Looks good' })).status).toBe(201);
-    expect((await post(`/api/projects/${pid}/cards`, { title: '' })).status).toBe(400);
-    expect((await post(`/api/projects/nope/cards`, { title: 'x' })).status).toBe(404);
+    expect((await call(`/api/projects/${pid}/board`)).status).toBe(200);
+    expect((await post(`/api/projects/${pid}/cards`, { title: 'x' })).status).toBe(404);
+    expect((await call(`/api/projects/${pid}/cards/C-001`, { method: 'DELETE' })).status).toBe(404);
   });
 
   it('refuses other hosts, other origins and non-JSON posts', async () => {

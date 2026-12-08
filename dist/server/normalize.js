@@ -40,7 +40,6 @@ function base(env, source, data) {
         project: null,
         session: null,
         role: env.role || null,
-        run: env.run || null,
         title: '',
     };
 }

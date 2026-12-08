@@ -14,22 +14,15 @@ const state = {
   defaultRoles: [],
   sessions: new Map(),
   events: [],
-  runs: [],
-  approvals: [],
   columns: ['backlog', 'todo', 'doing', 'review', 'qa', 'done'],
   current: localStorage.getItem('devcrew.project') || null,
   src: 'all',
   openCard: null,
-  adding: null,
 };
 
 // ---------- API ----------
-async function api(method, path, body) {
-  const res = await fetch(path, {
-    method,
-    headers: body ? { 'content-type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
+async function api(method, path) {
+  const res = await fetch(path, { method });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
@@ -42,14 +35,6 @@ function toast(msg, bad = false) {
   document.body.append(el);
   setTimeout(() => el.remove(), 3200);
 }
-
-const guard = (fn) => async (...a) => {
-  try {
-    await fn(...a);
-  } catch (e) {
-    toast(e.message, true);
-  }
-};
 
 // ---------- helpers ----------
 const project = () => state.projects.find((p) => p.id === state.current) ?? null;
@@ -106,8 +91,6 @@ function renderProjects() {
 // ---------- render: team ----------
 function roleStatus(role) {
   const p = project();
-  const run = state.runs.find((r) => r.status === 'running' && r.role === role.id && (!p || r.project === p.path));
-  if (run) return { busy: true, text: run.card ? `running ${run.card} from the dashboard` : 'running a request from the dashboard' };
   for (const s of [...state.sessions.values()].sort((a, b) => b.lastAt - a.lastAt)) {
     if (s.ended || Date.now() - s.lastAt > LIVE_MS) continue;
     if (p && s.project !== p.path) continue;
@@ -131,21 +114,6 @@ function renderTeam() {
     .join('');
 }
 
-// ---------- render: approvals ----------
-function renderApprovals() {
-  $('#approvals').innerHTML = state.approvals
-    .map((a) => {
-      const p = projectOfPath(a.project);
-      const input = a.tool === 'Bash' ? a.input?.command : JSON.stringify(a.input, null, 1);
-      return `<div class="approval">
-        <div class="who">${esc(roleOf(p?.id, a.role)?.title ?? a.role)}<br><span class="muted">${esc(p?.name ?? '')}</span></div>
-        <div><div class="muted">wants to run <b>${esc(a.tool)}</b></div><code>${esc(String(input ?? '').slice(0, 2000))}</code></div>
-        <div class="row"><button class="btn btn--sm" data-deny="${esc(a.id)}">Deny</button><button class="btn btn--sm btn--primary" data-allow="${esc(a.id)}">Allow</button></div>
-      </div>`;
-    })
-    .join('');
-}
-
 // ---------- render: board ----------
 function renderBoard() {
   const board = $('#board');
@@ -162,18 +130,16 @@ function renderBoard() {
   const data = state.boards[p.id] ?? { cards: [] };
   $('#board-meta').textContent = data.error ? data.error : `${data.cards.length} cards · ${p.path.split(/[\\/]/).slice(-2).join('/')}`;
   $('#board-meta').title = p.path;
-  const running = new Set(state.runs.filter((r) => r.status === 'running' && r.project === p.path).map((r) => r.card));
   board.innerHTML = state.columns
     .map((col) => {
       const cards = data.cards.filter((c) => c.status === col);
-      const adding = state.adding === col;
       return `<div class="col" data-col="${col}">
         <div class="col__head">${col}<span>${cards.length}</span></div>
         ${cards
           .map((c) => {
             const color = c.assignee ? roleColor(c.assignee) : null;
-            return `<div class="card ${running.has(c.id) ? 'running' : ''}" draggable="true" data-card="${esc(c.id)}">
-              <div class="card__id"><span>${esc(c.id)}</span>${running.has(c.id) ? '<span style="color:var(--cyan)">● running</span>' : ''}</div>
+            return `<div class="card" data-card="${esc(c.id)}" tabindex="0">
+              <div class="card__id"><span>${esc(c.id)}</span></div>
               <div class="card__title">${esc(c.title)}</div>
               <div class="card__meta">
                 ${c.assignee ? `<span class="chip" style="--c:${esc(color)}">${esc(c.assignee)}</span>` : ''}
@@ -183,15 +149,9 @@ function renderBoard() {
             </div>`;
           })
           .join('')}
-        ${
-          adding
-            ? `<form class="new-card" data-new="${col}"><input name="title" placeholder="Card title" autocomplete="off" required /><div class="row"><button class="btn btn--sm btn--primary">Add</button><button class="btn btn--sm" type="button" data-cancel-add>Cancel</button></div></form>`
-            : `<button class="col__add" type="button" data-add="${col}">+ card</button>`
-        }
       </div>`;
     })
     .join('');
-  if (state.adding) $(`[data-new="${state.adding}"] input`)?.focus();
 }
 
 // ---------- render: sessions + feed ----------
@@ -267,61 +227,30 @@ function renderDrawer() {
     return;
   }
   const p = project();
-  const roles = rolesFor(p.id);
-  const runs = state.runs.filter((r) => r.project === p.path && r.card === card.id);
-  const running = runs.find((r) => r.status === 'running');
-  const active = document.activeElement && drawer.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-  if (active && drawer.dataset.card === card.id) {
-    // Someone is typing: only refresh the parts that are not form fields.
-    $('#drawer-runs').innerHTML = runsHtml(runs);
-    $('#drawer-comments').innerHTML = commentsHtml(card, p.id);
-    return;
-  }
-  drawer.dataset.card = card.id;
+  const assignee = card.assignee ? roleOf(p.id, card.assignee) : null;
   $('#drawer-body').innerHTML = `
     <div class="row" style="justify-content:space-between">
-      <span class="muted" style="font-family:var(--mono)">${esc(card.id)} · ${esc(p.name)}</span>
+      <span class="muted" style="font-family:var(--mono)">${esc(card.id)} · ${esc(p.name)} · ${esc(card.status)}</span>
       <button class="btn btn--sm" data-close>Close ✕</button>
     </div>
-    <form id="card-form" class="comments">
-      <label>Title <input name="title" value="${esc(card.title)}" required /></label>
-      <label>Description <textarea name="description" rows="5">${esc(card.description)}</textarea></label>
-      <label>Acceptance criteria (one per line) <textarea name="acceptance" rows="4">${esc((card.acceptance ?? []).join('\n'))}</textarea></label>
-      <div class="row">
-        <label style="flex:1">Column <select name="status">${state.columns.map((c) => `<option ${c === card.status ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-        <label style="flex:1">Assignee <select name="assignee"><option value="">nobody</option>${roles.map((r) => `<option value="${esc(r.id)}" ${r.id === card.assignee ? 'selected' : ''}>${esc(r.title)}</option>`).join('')}</select></label>
-      </div>
-      <div class="row row--end"><button class="btn btn--sm btn--danger" type="button" data-delete>Delete</button><button class="btn btn--sm btn--primary">Save</button></div>
-    </form>
-    <div>
-      <h2 style="margin-bottom:8px">Run with the Agent SDK</h2>
-      <div class="runbar">
-        ${roles.map((r) => `<button class="btn btn--sm" style="--c:${esc(r.color)}" data-run="${esc(r.id)}" ${running ? 'disabled' : ''}>${esc(r.short)} · ${esc(r.title)}</button>`).join('')}
-        <button class="btn btn--sm btn--primary" data-pipeline ${running ? 'disabled' : ''}>Whole flow ▶</button>
-      </div>
-      <div id="drawer-runs" class="comments" style="margin-top:10px">${runsHtml(runs)}</div>
+    <h3>${esc(card.title)}</h3>
+    <div class="row">
+      ${assignee ? `<span class="chip" style="--c:${esc(assignee.color)}">${esc(assignee.title)}</span>` : '<span class="muted">unassigned</span>'}
+      <span class="muted">updated ${ago(new Date(card.updatedAt).getTime())}</span>
     </div>
+    ${card.description ? `<p class="prose">${esc(card.description)}</p>` : ''}
+    ${
+      card.acceptance?.length
+        ? `<div><h2 style="margin-bottom:8px">Acceptance criteria</h2><ul class="criteria">${card.acceptance.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></div>`
+        : ''
+    }
     <div>
       <h2 style="margin-bottom:8px">Comments</h2>
-      <div id="drawer-comments" class="comments">${commentsHtml(card, p.id)}</div>
-      <form id="comment-form" class="comments" style="margin-top:10px">
-        <textarea name="text" rows="3" placeholder="Add a comment for the team" required></textarea>
-        <div class="row row--end"><button class="btn btn--sm">Comment</button></div>
-      </form>
-    </div>`;
+      <div class="comments">${commentsHtml(card, p.id)}</div>
+    </div>
+    <p class="muted" style="font-size:12px">The board is written by the agents in your editors. devcrew only shows it.</p>`;
   drawer.classList.add('open');
   drawer.setAttribute('aria-hidden', 'false');
-}
-
-function runsHtml(runs) {
-  return runs
-    .slice(0, 6)
-    .map(
-      (r) => `<div class="runinfo"><span><b style="color:${esc(roleColor(r.role))}">${esc(r.role)}</b> · ${esc(r.status)}${r.cost ? ` · $${r.cost.toFixed(2)}` : ''}${r.turns ? ` · ${r.turns} turns` : ''} · ${ago(r.startedAt)}${r.error ? ` · ${esc(r.error.slice(0, 160))}` : ''}</span>${
-        r.status === 'running' ? `<button class="btn btn--sm btn--danger" data-stop="${esc(r.id)}">Stop</button>` : ''
-      }</div>`,
-    )
-    .join('');
 }
 
 function commentsHtml(card, pid) {
@@ -339,7 +268,6 @@ function commentsHtml(card, pid) {
 function renderAll() {
   renderProjects();
   renderTeam();
-  renderApprovals();
   renderBoard();
   renderSessions();
   renderFeed();
@@ -352,8 +280,6 @@ async function load() {
   state.boards = s.boards;
   state.roles = s.roles;
   state.defaultRoles = s.defaultRoles;
-  state.runs = s.runs;
-  state.approvals = s.approvals;
   state.columns = s.columns;
   state.events = s.events;
   state.sessions = new Map(s.sessions.map((x) => [x.key, x]));
@@ -377,21 +303,9 @@ function connect() {
     const { project: pid, board } = JSON.parse(m.data);
     state.boards[pid] = board;
     if (pid === state.current) {
-      if (!state.adding) renderBoard();
+      renderBoard();
       renderDrawer();
     }
-  });
-  es.addEventListener('runs', (m) => {
-    state.runs = JSON.parse(m.data);
-    renderTeam();
-    renderBoard();
-    renderDrawer();
-  });
-  es.addEventListener('approvals', (m) => {
-    state.approvals = JSON.parse(m.data);
-    renderApprovals();
-    if (state.approvals.length) document.title = `(${state.approvals.length}) devcrew`;
-    else document.title = 'devcrew';
   });
   es.addEventListener('projects', () => load().catch(() => {}));
   // A reconnect after the server restarts: take a fresh snapshot.
@@ -402,11 +316,10 @@ function connect() {
   });
 }
 
-// ---------- interactions ----------
-document.addEventListener('click', guard(async (ev) => {
+// ---------- interactions (navigation only: the dashboard never changes anything) ----------
+document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button, .card');
   if (!t) return;
-  const p = project();
   if (t.dataset.pid) {
     state.current = t.dataset.pid;
     localStorage.setItem('devcrew.project', state.current);
@@ -417,117 +330,23 @@ document.addEventListener('click', guard(async (ev) => {
     document.querySelectorAll('#filters button').forEach((b) => b.classList.toggle('on', b === t));
     renderSessions();
     renderFeed();
-  } else if (t.dataset.add) {
-    state.adding = t.dataset.add;
-    renderBoard();
-  } else if ('cancelAdd' in t.dataset) {
-    state.adding = null;
-    renderBoard();
   } else if (t.dataset.card) {
     state.openCard = t.dataset.card;
     renderDrawer();
   } else if ('close' in t.dataset) {
     state.openCard = null;
     renderDrawer();
-  } else if (t.dataset.allow || t.dataset.deny) {
-    await api('POST', `/api/approvals/${t.dataset.allow || t.dataset.deny}`, { allow: !!t.dataset.allow });
-  } else if (t.dataset.stop) {
-    await api('POST', `/api/runs/${t.dataset.stop}/stop`, {});
-  } else if (t.dataset.run && p) {
-    await api('POST', `/api/projects/${p.id}/cards/${encodeURIComponent(state.openCard)}/run`, { role: t.dataset.run });
-    toast(`${t.dataset.run} started on ${state.openCard}`);
-  } else if ('pipeline' in t.dataset && p) {
-    await api('POST', `/api/projects/${p.id}/cards/${encodeURIComponent(state.openCard)}/run`, { pipeline: true });
-    toast(`Whole flow started on ${state.openCard}`);
-  } else if ('delete' in t.dataset && p) {
-    if (!confirm(`Delete ${state.openCard}?`)) return;
-    await api('DELETE', `/api/projects/${p.id}/cards/${encodeURIComponent(state.openCard)}`);
-    state.openCard = null;
-    renderDrawer();
   }
-}));
-
-document.addEventListener('submit', guard(async (ev) => {
-  const form = ev.target;
-  const p = project();
-  if (form.dataset.new && p) {
-    ev.preventDefault();
-    const title = form.title.value.trim();
-    if (!title) return;
-    await api('POST', `/api/projects/${p.id}/cards`, { title, status: form.dataset.new });
-    state.adding = null;
-  } else if (form.id === 'card-form' && p) {
-    ev.preventDefault();
-    const f = new FormData(form);
-    await api('PATCH', `/api/projects/${p.id}/cards/${encodeURIComponent(state.openCard)}`, {
-      title: f.get('title'),
-      description: f.get('description'),
-      acceptance: String(f.get('acceptance')).split('\n'),
-      status: f.get('status'),
-      assignee: f.get('assignee') || null,
-    });
-    document.activeElement?.blur();
-    toast('Saved');
-  } else if (form.id === 'comment-form' && p) {
-    ev.preventDefault();
-    await api('POST', `/api/projects/${p.id}/cards/${encodeURIComponent(state.openCard)}/comments`, { text: form.text.value, author: 'human' });
-    form.reset();
-  } else if (form.id === 'ask-form') {
-    if (ev.submitter?.value !== 'send') return;
-    if (!p) return toast('Pick a project first', true);
-    const f = new FormData(form);
-    await api('POST', `/api/projects/${p.id}/ask`, { role: f.get('role'), prompt: f.get('prompt') });
-    form.reset();
-    toast('Request sent to the team');
-  }
-}));
-
-// Drag cards between columns.
-let dragId = null;
-document.addEventListener('dragstart', (e) => {
-  const card = e.target.closest?.('.card');
-  if (!card) return;
-  dragId = card.dataset.card;
-  card.classList.add('dragging');
-  e.dataTransfer.effectAllowed = 'move';
 });
-document.addEventListener('dragend', (e) => {
-  e.target.closest?.('.card')?.classList.remove('dragging');
-  document.querySelectorAll('.col.drop').forEach((c) => c.classList.remove('drop'));
-});
-document.addEventListener('dragover', (e) => {
-  const col = e.target.closest?.('.col');
-  if (!col || !dragId) return;
-  e.preventDefault();
-  document.querySelectorAll('.col.drop').forEach((c) => c !== col && c.classList.remove('drop'));
-  col.classList.add('drop');
-});
-document.addEventListener('drop', guard(async (e) => {
-  const col = e.target.closest?.('.col');
-  const p = project();
-  if (!col || !dragId || !p) return;
-  e.preventDefault();
-  const id = dragId;
-  dragId = null;
-  const card = cardById(id);
-  if (card && card.status !== col.dataset.col) {
-    card.status = col.dataset.col;
-    renderBoard();
-    await api('PATCH', `/api/projects/${p.id}/cards/${encodeURIComponent(id)}`, { status: col.dataset.col });
-  }
-}));
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.openCard) {
     state.openCard = null;
     renderDrawer();
+  } else if (e.key === 'Enter' && e.target.classList?.contains('card')) {
+    state.openCard = e.target.dataset.card;
+    renderDrawer();
   }
-});
-
-$('#ask-open').addEventListener('click', () => {
-  const roles = rolesFor(state.current);
-  $('#ask-role').innerHTML = roles.map((r) => `<option value="${esc(r.id)}">${esc(r.title)}</option>`).join('');
-  $('#ask').showModal();
 });
 
 setInterval(() => {

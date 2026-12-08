@@ -43,8 +43,8 @@ describe('normalize', () => {
     expect(normalize({ tool: 'kiro', data: { hook_event_name: 'PostFileSave', file_path: '/k/x.md' } })).toMatchObject({ kind: 'file.edit' });
   });
 
-  it('keeps the role and run the hook was started with', () => {
-    expect(normalize({ tool: 'claude', role: 'qa', run: 'r1', data: { hook_event_name: 'Stop' } })).toMatchObject({ role: 'qa', run: 'r1', kind: 'stop' });
+  it('keeps the role the hook was started with', () => {
+    expect(normalize({ tool: 'claude', role: 'qa', data: { hook_event_name: 'Stop' } })).toMatchObject({ role: 'qa', kind: 'stop' });
   });
 
   it('summarises tool inputs', () => {

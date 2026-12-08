@@ -49,7 +49,6 @@ const body = JSON.stringify({
   cwd: process.cwd(),
   projectDir: process.env.CLAUDE_PROJECT_DIR || undefined,
   role: process.env.DEVCREW_ROLE || undefined,
-  run: process.env.DEVCREW_RUN || undefined,
   data,
 });
 
