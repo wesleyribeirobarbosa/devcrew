@@ -2,6 +2,10 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.4.1] - 2026-12-08
+
+- **Stale plan usage is marked:** plan limits more than 30 minutes old are dimmed in the editor bar with a **⚠ 2h ago** tag, and the details explain why. The Claude desktop app saves its usage only when it opens, when a limit is reached and when the 5-hour window resets, and its Code tab does not run the status line, so the real usage may be higher than shown.
+
 ## [0.4.0] - 2026-12-08
 
 - **Archive a project:** the **⋯** on a project hides it from the main view and keeps its history. Archived projects are listed under **Archived** (view, restore, remove), and come back on their own when something runs in them.

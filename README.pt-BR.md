@@ -185,11 +185,11 @@ Parou de mexer num projeto? Passe o mouse nele e clique em **⋯**:
 
 **Equipe.** Um bloco por papel. O bloco acende enquanto o papel trabalha e diz onde: o editor, o projeto e o card (*working in Cursor · shop-api on C-003*). O Intern acende enquanto o agente principal trabalha sozinho. Papéis parados mostram quando foram vistos pela última vez.
 
-**Barra de editores.** Uma linha compacta por editor usado nas últimas 24 horas (os que você não usa ficam escondidos). Ela brilha enquanto aquele editor está rodando, mostra o modelo em uso e barrinhas dos limites do plano, que ficam amarelas a partir de 70% e vermelhas a partir de 90%. Clique nela para ver os detalhes: cada limite com a data de renovação e os modelos que rodaram nas últimas 24 horas, com os tokens (entrada, saída, cache).
+**Barra de editores.** Uma linha compacta por editor usado nas últimas 24 horas (os que você não usa ficam escondidos). Ela brilha enquanto aquele editor está rodando, mostra o modelo em uso e barrinhas dos limites do plano, que ficam amarelas a partir de 70% e vermelhas a partir de 90%. Clique nela para ver os detalhes: cada limite com a data de renovação e os modelos que rodaram nas últimas 24 horas, com os tokens (entrada, saída, cache). Números com mais de 30 minutos ficam esmaecidos e marcados com **⚠ 2h ago**: o uso real pode estar maior, e os detalhes explicam o motivo.
 
 | Editor | Limite do plano | Modelos e tokens |
 | --- | --- | --- |
-| Claude Code | Janela de 5 horas e semana: salvas pelo app desktop do Claude enquanto você usa, ou enviadas pelo `devcrew statusline` quando você usa o Claude Code no terminal (logins Pro e Max). Vale o mais recente | Lidos do transcript da sessão, subagentes incluídos |
+| Claude Code | Janela de 5 horas e semana: salvas pelo app desktop do Claude quando ele abre, quando um limite é atingido e quando a janela de 5 horas renova (não continuamente, então podem ficar para trás), ou enviadas pelo `devcrew statusline` quando você usa o Claude Code no terminal (logins Pro e Max). Vale o mais recente | Lidos do transcript da sessão, subagentes incluídos |
 | Cursor | Não fica na sua máquina: o Cursor guarda o uso do plano nos servidores dele (cursor.com/dashboard) | Pelos hooks, com tokens de cada resposta |
 | Kiro | Créditos usados, limite e data de renovação, lidos do arquivo de configurações do próprio Kiro | O modelo escolhido no Kiro |
 

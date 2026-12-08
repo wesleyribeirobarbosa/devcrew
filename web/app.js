@@ -408,6 +408,19 @@ function editorUsage(src) {
 
 const SHORT = { '5-hour window': '5h', Week: 'week', Credits: 'credits' };
 
+/** Plan numbers older than this may be behind: the real usage can be higher. */
+const STALE_MS = 30 * 60 * 1000;
+const isStale = (lim) => !!lim.updatedAt && !!lim.meters?.length && Date.now() - lim.updatedAt > STALE_MS;
+
+/** Why the numbers may be behind, in plain words. */
+function staleText(lim) {
+  const when = `Last updated ${ago(lim.updatedAt)}, so the real usage may be higher.`;
+  if (lim.source === 'app')
+    return `${when} The Claude desktop app saves plan usage only when it opens, when a limit is reached and when the 5-hour window resets. Its Code tab does not run the status line, so devcrew cannot follow it live; the app's own usage panel has the current numbers.`;
+  if (lim.source === 'statusline') return `${when} Claude Code sends it with its status line, which runs only while a terminal session is open.`;
+  return when;
+}
+
 /** One line per editor in use: is it running, which model, how much of the plan is used. Details on click. */
 function renderUsage() {
   const list = activeSources();
@@ -417,16 +430,18 @@ function renderUsage() {
       const lim = state.limits?.[src] ?? { meters: [] };
       const u = editorUsage(src);
       const model = u.current ?? lim.model;
+      const stale = isStale(lim);
       const meters = (lim.meters ?? [])
         .map((m) => {
           const pct = Math.max(0, Math.min(100, m.percent));
           return `<span class="mini ${pct >= 90 ? 'hot' : pct >= 70 ? 'warm' : ''}" title="${esc(m.label)}"><span>${esc(SHORT[m.label] ?? m.label)}</span><span class="mini__bar"><i style="width:${pct}%"></i></span><b>${Math.round(pct)}%</b></span>`;
         })
         .join('');
-      return `<button type="button" class="usage ${u.live ? 'live' : ''} ${state.openEditor === src ? 'on' : ''}" data-editor="${src}" style="--c:${SRC_COLOR[src]}" title="${u.live ? 'In use now · ' : ''}Click for details">
+      const asOf = stale ? `<span class="stale-tag">⚠ ${esc(ago(lim.updatedAt))}</span>` : '';
+      return `<button type="button" class="usage ${u.live ? 'live' : ''} ${stale ? 'stale' : ''} ${state.openEditor === src ? 'on' : ''}" data-editor="${src}" style="--c:${SRC_COLOR[src]}" title="${u.live ? 'In use now · ' : ''}${stale ? esc(staleText(lim)) + ' · ' : ''}Click for details">
         <span class="usage__name"><i></i>${esc(SRC_NAME[src])}</span>
         ${model ? modelChips([model]) : ''}
-        <span class="usage__meters">${meters || '<span class="muted">no plan data</span>'}</span>
+        <span class="usage__meters">${meters || '<span class="muted">no plan data</span>'}${asOf}</span>
       </button>`;
     })
     .join('');
@@ -443,7 +458,8 @@ function editorDrawerHtml(src) {
       <button class="btn btn--sm" data-close>Close ✕</button>
     </div>
     <h3 style="color:${SRC_COLOR[src]}">${esc(SRC_NAME[src])}</h3>
-    <div class="editor-meters">${lim.meters?.length ? lim.meters.map(meterHtml).join('') : ''}</div>
+    ${isStale(lim) ? `<p class="stale-note">⚠ ${esc(staleText(lim))}</p>` : ''}
+    <div class="editor-meters ${isStale(lim) ? 'stale' : ''}">${lim.meters?.length ? lim.meters.map(meterHtml).join('') : ''}</div>
     ${lim.note ? `<p class="usage__note">${esc(lim.note)}</p>` : ''}
     <div class="usage__models">
       <h2 style="margin-bottom:6px">Models · last 24 h${state.current ? ` · ${esc(project()?.name)}` : ''}</h2>

@@ -104,7 +104,7 @@ export function claudeStatusLine(d) {
     }
     const model = d?.model?.display_name ?? d?.model?.id ?? null;
     const next = meters.length
-        ? { meters, model, updatedAt: Date.now() }
+        ? { meters, model, updatedAt: Date.now(), source: 'statusline' }
         : { meters: [], model, updatedAt: Date.now(), note: 'Claude Code sends plan limits to the status line only for Pro and Max sign-ins.' };
     const changed = JSON.stringify({ ...next, updatedAt: 0 }) !== JSON.stringify({ ...claudeLimits, updatedAt: 0 });
     claudeLimits = next;
@@ -161,7 +161,7 @@ export function claudeDesktopLimits() {
         meters.push({ label: '5-hour window', percent: best.u.fh });
     if (typeof best.u.sd === 'number')
         meters.push({ label: 'Week', percent: best.u.sd });
-    return meters.length ? { meters, updatedAt: best.t } : null;
+    return meters.length ? { meters, updatedAt: best.t, source: 'app' } : null;
 }
 // ---------- Kiro (credits) ----------
 /** Where Kiro keeps its settings database, on each system (and Windows seen from WSL). */

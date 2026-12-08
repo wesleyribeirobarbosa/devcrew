@@ -289,6 +289,9 @@ code, pre { font-family: var(--mono); }
 .mini b { color: var(--text); font-weight: 600; }
 .mini.hot b { color: var(--red); }
 .editor-meters { display: flex; flex-direction: column; gap: 12px; }
+.usage.stale .mini, .editor-meters.stale { opacity: .55; }
+.stale-tag { font: 600 11px var(--mono); color: var(--amber); white-space: nowrap; }
+.stale-note { margin: 0; padding: 8px 10px; font-size: 12px; line-height: 1.45; color: var(--amber); border: 1px solid var(--amber); border-radius: 8px; background: color-mix(in srgb, var(--amber) 8%, transparent); }
 .usage__note { margin: 0; font-size: 12px; color: var(--muted); }
 .usage__models { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .usage__row { display: flex; justify-content: space-between; gap: 8px; align-items: center; color: var(--muted); font: 12px var(--mono); }

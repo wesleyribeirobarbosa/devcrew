@@ -69,6 +69,7 @@ describe('usage', () => {
     writeFileSync(join(dir, 'plan-usage-history.json'), JSON.stringify({ version: 2, samples: [{ t: 1, u: { fh: 100, sd: 20 } }, { t: 2, u: { fh: 3, sd: 84 } }] }));
     const c = claudeDesktopLimits()!;
     expect(c.updatedAt).toBe(2);
+    expect(c.source).toBe('app');
     expect(c.meters.map((m) => [m.label, m.percent])).toEqual([
       ['5-hour window', 3],
       ['Week', 84],

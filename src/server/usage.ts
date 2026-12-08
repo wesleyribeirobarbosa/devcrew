@@ -41,6 +41,8 @@ export interface EditorLimits {
   /** The model picked in the editor right now, when it says. */
   model?: string | null;
   updatedAt?: number;
+  /** Where the meters came from: Claude Code's status line (live) or the Claude app's saved samples. */
+  source?: 'statusline' | 'app';
   /** Why there are no meters, in plain words. */
   note?: string;
 }
@@ -141,7 +143,7 @@ export function claudeStatusLine(d: any): boolean {
   }
   const model = d?.model?.display_name ?? d?.model?.id ?? null;
   const next: EditorLimits = meters.length
-    ? { meters, model, updatedAt: Date.now() }
+    ? { meters, model, updatedAt: Date.now(), source: 'statusline' }
     : { meters: [], model, updatedAt: Date.now(), note: 'Claude Code sends plan limits to the status line only for Pro and Max sign-ins.' };
   const changed = JSON.stringify({ ...next, updatedAt: 0 }) !== JSON.stringify({ ...claudeLimits, updatedAt: 0 });
   claudeLimits = next;
@@ -192,7 +194,7 @@ export function claudeDesktopLimits(): EditorLimits | null {
   const meters: Meter[] = [];
   if (typeof best.u.fh === 'number') meters.push({ label: '5-hour window', percent: best.u.fh });
   if (typeof best.u.sd === 'number') meters.push({ label: 'Week', percent: best.u.sd });
-  return meters.length ? { meters, updatedAt: best.t } : null;
+  return meters.length ? { meters, updatedAt: best.t, source: 'app' } : null;
 }
 
 // ---------- Kiro (credits) ----------

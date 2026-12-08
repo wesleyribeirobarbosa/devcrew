@@ -185,11 +185,11 @@ Done with a project for now? Hover it and click **⋯**:
 
 **Team.** One tile per role. A tile lights up while its role works and says where: the editor, the project and the card (*working in Cursor · shop-api on C-003*). The Intern lights up while the main agent works alone. Idle roles show when they were last seen.
 
-**Editor bar.** One compact line per editor used in the last 24 hours (editors you don't use stay hidden). It glows while that editor is running, shows the model in use and small bars for the plan's limits, turning amber at 70% and red at 90%. Click it for the details: each limit with its reset date, and the models that ran in the last 24 hours with their tokens (input, output, cache).
+**Editor bar.** One compact line per editor used in the last 24 hours (editors you don't use stay hidden). It glows while that editor is running, shows the model in use and small bars for the plan's limits, turning amber at 70% and red at 90%. Click it for the details: each limit with its reset date, and the models that ran in the last 24 hours with their tokens (input, output, cache). Numbers more than 30 minutes old are dimmed and marked **⚠ 2h ago**: the real usage may be higher, and the details say why.
 
 | Editor | Plan limit | Models and tokens |
 | --- | --- | --- |
-| Claude Code | 5-hour window and week: saved by the Claude desktop app as you use it, or sent by `devcrew statusline` when you use Claude Code in a terminal (Pro and Max sign-ins). The freshest wins | Read from the session transcript, subagents included |
+| Claude Code | 5-hour window and week: saved by the Claude desktop app when it opens, when a limit is reached and when the 5-hour window resets (not continuously, so they can fall behind), or sent by `devcrew statusline` when you use Claude Code in a terminal (Pro and Max sign-ins). The freshest wins | Read from the session transcript, subagents included |
 | Cursor | Not on your machine: Cursor keeps plan usage on its servers (cursor.com/dashboard) | From the hooks, with tokens for each response |
 | Kiro | Credits used, limit and reset date, read from Kiro's own settings file | The model picked in Kiro |
 
