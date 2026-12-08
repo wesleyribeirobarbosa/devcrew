@@ -1,0 +1,32 @@
+import { join } from 'node:path';
+import { stringifyFrontmatter } from '../frontmatter.js';
+import { MARKER, mergeJson, writeOwned } from '../files.js';
+export const KIRO_TRIGGERS = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PostToolUse', 'PostFileSave', 'PostTaskExec', 'Stop'];
+export function kiroAgent(role) {
+    return stringifyFrontmatter({ name: role.name, description: role.description, tools: role.kiroTools }, `<!-- ${MARKER}: edit .devcrew/roles/${role.id}.md and run \`devcrew sync\` -->\n\n${role.prompt}\n`);
+}
+export function kiroHooks() {
+    const hooks = KIRO_TRIGGERS.map((trigger) => ({
+        name: `devcrew ${trigger}`,
+        description: `${MARKER}: forwards ${trigger} to the devcrew dashboard`,
+        trigger,
+        ...(trigger === 'PostToolUse' ? { matcher: '*' } : {}),
+        action: { type: 'command', command: 'node .devcrew/hook.mjs kiro' },
+        timeout: 5,
+        enabled: true,
+    }));
+    return JSON.stringify({ version: 'v1', hooks }, null, 2) + '\n';
+}
+export function kiroSteering(team) {
+    return `---\ninclusion: always\n---\n<!-- ${MARKER}: edit .devcrew/TEAM.md and run \`devcrew sync\` -->\n\n${team.trim()}\n`;
+}
+export function syncKiro(project, roles, team, mcp, changes, force) {
+    for (const role of roles)
+        writeOwned(changes, join(project, '.kiro', 'agents', `${role.name}.md`), kiroAgent(role), force);
+    writeOwned(changes, join(project, '.kiro', 'hooks', 'devcrew.json'), kiroHooks(), force);
+    writeOwned(changes, join(project, '.kiro', 'steering', 'devcrew.md'), kiroSteering(team), force);
+    mergeJson(changes, join(project, '.kiro', 'settings', 'mcp.json'), (d) => {
+        d.mcpServers ??= {};
+        d.mcpServers.devcrew = { command: mcp.command, args: mcp.args, disabled: false };
+    });
+}

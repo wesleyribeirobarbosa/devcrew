@@ -190,7 +190,7 @@ npm test
 npm run build && node dist/cli.js serve
 ```
 
-The dashboard is plain HTML, CSS and JS in `web/`, with no build step. The server, CLI and MCP server are TypeScript in `src/`. Templates for new projects are in `templates/`.
+Installs from GitHub use the compiled `dist/` in the repository, so commit it with your changes; CI fails when it is out of date. The dashboard is plain HTML, CSS and JS in `web/`, with no build step. The server, CLI and MCP server are TypeScript in `src/`. Templates for new projects are in `templates/`.
 
 ## License
 
