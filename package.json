@@ -1,0 +1,61 @@
+{
+  "name": "devcrew",
+  "version": "0.1.0",
+  "description": "A fixed dev team of agents (Product Owner, Tech Lead, Developer, QA) for Claude Code, Cursor and Kiro, with a local dashboard that shows everything they do.",
+  "keywords": [
+    "claude-code",
+    "cursor",
+    "kiro",
+    "agents",
+    "multi-agent",
+    "mcp",
+    "dashboard",
+    "subagents",
+    "ai-team",
+    "hooks"
+  ],
+  "homepage": "https://github.com/wesleyribeirobarbosa/devcrew#readme",
+  "bugs": {
+    "url": "https://github.com/wesleyribeirobarbosa/devcrew/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wesleyribeirobarbosa/devcrew.git"
+  },
+  "license": "MIT",
+  "author": "Wesley Ribeiro Barbosa",
+  "type": "module",
+  "bin": {
+    "devcrew": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "templates",
+    "web",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node -e \"require('fs').chmodSync('dist/cli.js',0o755)\"",
+    "dev": "tsc -p tsconfig.json --watch",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepare": "npm run build",
+    "start": "node dist/cli.js serve"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.337"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

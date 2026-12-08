@@ -1,0 +1,280 @@
+/** Turns raw hook payloads from Claude Code, Cursor and Kiro into one event shape for the dashboard. */
+
+export type Source = 'claude' | 'cursor' | 'kiro' | 'devcrew';
+
+export type Kind =
+  | 'session.start'
+  | 'session.end'
+  | 'prompt'
+  | 'tool'
+  | 'tool.error'
+  | 'file.edit'
+  | 'subagent.start'
+  | 'subagent.stop'
+  | 'response'
+  | 'task'
+  | 'stop'
+  | 'run.start'
+  | 'run.end'
+  | 'approval'
+  | 'board'
+  | 'other';
+
+export interface CrewEvent {
+  id: string;
+  at: number;
+  source: Source;
+  kind: Kind;
+  /** Absolute project path, when known. */
+  project: string | null;
+  session: string | null;
+  /** Role (agent) that produced the event, when known. */
+  role: string | null;
+  /** Orchestrator run id, for events from runs started in the dashboard. */
+  run: string | null;
+  tool?: string;
+  title: string;
+  detail?: string;
+  file?: string;
+  ok?: boolean;
+}
+
+export interface HookEnvelope {
+  tool?: string;
+  at?: number;
+  cwd?: string;
+  projectDir?: string;
+  role?: string;
+  run?: string;
+  data?: any;
+}
+
+let seq = 0;
+export function eventId(): string {
+  seq = (seq + 1) % 1e6;
+  return `${Date.now().toString(36)}-${seq.toString(36)}`;
+}
+
+export function clip(value: unknown, max = 400): string {
+  const s = typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
+  const flat = s.replace(/\s+/g, ' ').trim();
+  return flat.length > max ? flat.slice(0, max - 1) + '…' : flat;
+}
+
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'edit', 'write', 'fsWrite', 'fsAppend', 'strReplace', 'str_replace', 'create_file']);
+
+/** A short human line for a tool call: the command, the file, the pattern, the URL… */
+export function describeTool(name: string, input: any): { title: string; file?: string } {
+  const i = input && typeof input === 'object' ? input : {};
+  const file = i.file_path ?? i.path ?? i.notebook_path ?? i.target_file ?? i.filePath;
+  if (/^(Bash|Shell|run_terminal_cmd|executeBash|shell|execute_bash)$/i.test(name) && i.command) return { title: clip(i.command, 160) };
+  if (file) return { title: `${name} ${clip(file, 160)}`, file: typeof file === 'string' ? file : undefined };
+  if (i.pattern) return { title: `${name} ${clip(i.pattern, 120)}` };
+  if (i.url) return { title: `${name} ${clip(i.url, 160)}` };
+  if (i.query) return { title: `${name} ${clip(i.query, 120)}` };
+  if (i.subagent_type) return { title: `${name} → ${i.subagent_type}${i.description ? `: ${clip(i.description, 100)}` : ''}` };
+  if (i.description) return { title: `${name} ${clip(i.description, 120)}` };
+  const first = Object.values(i).find((v) => typeof v === 'string');
+  return { title: first ? `${name} ${clip(first, 120)}` : name };
+}
+
+function base(env: HookEnvelope, source: Source, data: any): CrewEvent {
+  return {
+    id: eventId(),
+    at: typeof env.at === 'number' ? env.at : Date.now(),
+    source,
+    kind: 'other',
+    project: null,
+    session: null,
+    role: env.role || null,
+    run: env.run || null,
+    title: '',
+  };
+}
+
+function claude(env: HookEnvelope, d: any): CrewEvent {
+  const e = base(env, 'claude', d);
+  e.project = env.projectDir || d.cwd || env.cwd || null;
+  e.session = d.session_id ?? null;
+  if (d.agent_type && d.agent_id) e.role = d.agent_type;
+  switch (d.hook_event_name) {
+    case 'SessionStart':
+      e.kind = 'session.start';
+      e.title = `Session started${d.source ? ` (${d.source})` : ''}`;
+      break;
+    case 'SessionEnd':
+      e.kind = 'session.end';
+      e.title = `Session ended${d.reason ? ` (${d.reason})` : ''}`;
+      break;
+    case 'UserPromptSubmit':
+      e.kind = 'prompt';
+      e.title = clip(d.prompt, 200);
+      e.detail = clip(d.prompt, 4000);
+      break;
+    case 'PostToolUse':
+    case 'PostToolUseFailure': {
+      const t = describeTool(d.tool_name, d.tool_input);
+      e.kind = d.hook_event_name === 'PostToolUseFailure' ? 'tool.error' : EDIT_TOOLS.has(d.tool_name) ? 'file.edit' : 'tool';
+      e.tool = d.tool_name;
+      e.title = t.title;
+      e.file = t.file;
+      e.ok = e.kind !== 'tool.error';
+      if (d.error) e.detail = clip(d.error, 1200);
+      break;
+    }
+    case 'SubagentStart':
+      e.kind = 'subagent.start';
+      e.role = d.agent_type || e.role;
+      e.title = `${d.agent_type || 'subagent'} started`;
+      break;
+    case 'SubagentStop':
+      e.kind = 'subagent.stop';
+      e.role = d.agent_type || e.role;
+      e.title = `${d.agent_type || 'subagent'} finished`;
+      if (d.last_assistant_message) e.detail = clip(d.last_assistant_message, 2000);
+      break;
+    case 'Stop':
+      e.kind = 'stop';
+      e.title = 'Turn finished';
+      if (d.last_assistant_message) e.detail = clip(d.last_assistant_message, 2000);
+      break;
+    default:
+      e.title = String(d.hook_event_name ?? 'event');
+  }
+  return e;
+}
+
+function cursor(env: HookEnvelope, d: any): CrewEvent {
+  const e = base(env, 'cursor', d);
+  e.project = (Array.isArray(d.workspace_roots) && d.workspace_roots[0]) || d.cwd || env.cwd || null;
+  e.session = d.conversation_id ?? d.session_id ?? null;
+  switch (d.hook_event_name) {
+    case 'sessionStart':
+      e.kind = 'session.start';
+      e.title = 'Session started';
+      break;
+    case 'sessionEnd':
+      e.kind = 'session.end';
+      e.title = `Session ended${d.reason ? ` (${d.reason})` : ''}`;
+      break;
+    case 'beforeSubmitPrompt':
+      e.kind = 'prompt';
+      e.title = clip(d.prompt, 200);
+      e.detail = clip(d.prompt, 4000);
+      break;
+    case 'postToolUse':
+    case 'postToolUseFailure': {
+      const t = describeTool(d.tool_name, d.tool_input);
+      e.kind = d.hook_event_name === 'postToolUseFailure' ? 'tool.error' : 'tool';
+      e.tool = d.tool_name;
+      e.title = t.title;
+      e.file = t.file;
+      e.ok = e.kind === 'tool';
+      if (d.error || d.error_message) e.detail = clip(d.error ?? d.error_message, 1200);
+      break;
+    }
+    case 'afterFileEdit':
+      e.kind = 'file.edit';
+      e.tool = 'Edit';
+      e.file = d.file_path;
+      e.title = `Edit ${clip(d.file_path, 160)}`;
+      break;
+    case 'subagentStart':
+      e.kind = 'subagent.start';
+      e.role = d.subagent_type || e.role;
+      e.title = `${d.subagent_type || 'subagent'} started`;
+      if (d.task) e.detail = clip(d.task, 2000);
+      break;
+    case 'subagentStop':
+      e.kind = 'subagent.stop';
+      e.role = d.subagent_type || e.role;
+      e.title = `${d.subagent_type || 'subagent'} ${d.status || 'finished'}`;
+      if (d.summary) e.detail = clip(d.summary, 2000);
+      break;
+    case 'afterAgentResponse':
+      e.kind = 'response';
+      e.title = clip(d.text, 200);
+      e.detail = clip(d.text, 4000);
+      break;
+    case 'stop':
+      e.kind = 'stop';
+      e.title = `Turn ${d.status || 'finished'}`;
+      break;
+    default:
+      e.title = String(d.hook_event_name ?? 'event');
+  }
+  return e;
+}
+
+function kiro(env: HookEnvelope, d: any): CrewEvent {
+  const e = base(env, 'kiro', d);
+  e.project = d.cwd || env.cwd || null;
+  e.session = d.session_id ?? null;
+  switch (d.hook_event_name) {
+    case 'SessionStart':
+      e.kind = 'session.start';
+      e.title = 'Session started';
+      break;
+    case 'SessionEnd':
+      e.kind = 'session.end';
+      e.title = `Session ended${d.reason ? ` (${d.reason})` : ''}`;
+      break;
+    case 'UserPromptSubmit':
+      e.kind = 'prompt';
+      e.title = clip(d.prompt, 200);
+      e.detail = clip(d.prompt, 4000);
+      break;
+    case 'PostToolUse': {
+      const t = describeTool(d.tool_name, d.tool_input);
+      e.kind = EDIT_TOOLS.has(d.tool_name) ? 'file.edit' : 'tool';
+      e.tool = d.tool_name;
+      e.title = t.title;
+      e.file = t.file;
+      e.ok = true;
+      break;
+    }
+    case 'PostFileSave':
+    case 'PostFileCreate':
+      e.kind = 'file.edit';
+      e.file = d.file_path;
+      e.title = `${d.hook_event_name === 'PostFileCreate' ? 'Create' : 'Save'} ${clip(d.file_path, 160)}`;
+      break;
+    case 'PostTaskExec':
+      e.kind = 'task';
+      e.ok = d.task_success !== false;
+      e.title = `Task ${d.task_success === false ? 'failed' : 'done'}: ${clip(d.task_name, 160)}`;
+      if (d.spec_name) e.detail = `Spec: ${d.spec_name}`;
+      break;
+    case 'Stop':
+      e.kind = 'stop';
+      e.title = 'Turn finished';
+      break;
+    default:
+      e.title = String(d.hook_event_name ?? 'event');
+  }
+  return e;
+}
+
+/** Shows paths inside the project relative to it, which is how people read them. */
+export function relativize(e: CrewEvent): CrewEvent {
+  if (!e.project) return e;
+  const prefix = e.project.endsWith('/') ? e.project : e.project + '/';
+  if (e.file?.startsWith(prefix)) e.file = e.file.slice(prefix.length);
+  if (e.title.includes(prefix)) e.title = e.title.split(prefix).join('');
+  return e;
+}
+
+export function normalize(env: HookEnvelope): CrewEvent {
+  const d = env.data && typeof env.data === 'object' ? env.data : {};
+  let e: CrewEvent;
+  if (env.tool === 'claude') e = claude(env, d);
+  else if (env.tool === 'cursor') e = cursor(env, d);
+  else if (env.tool === 'kiro') e = kiro(env, d);
+  else {
+    e = base(env, 'claude', d);
+    e.source = 'devcrew';
+    e.title = String(d.hook_event_name ?? 'event');
+    e.project = env.cwd ?? null;
+  }
+  return e;
+}

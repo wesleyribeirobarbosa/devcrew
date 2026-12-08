@@ -1,0 +1,177 @@
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { projectDir } from './paths.js';
+
+export const COLUMNS = ['backlog', 'todo', 'doing', 'review', 'qa', 'done'] as const;
+export type Column = (typeof COLUMNS)[number];
+
+export interface Comment {
+  id: string;
+  author: string;
+  text: string;
+  at: string;
+}
+
+export interface Card {
+  id: string;
+  title: string;
+  description: string;
+  acceptance: string[];
+  status: Column;
+  assignee: string | null;
+  comments: Comment[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Board {
+  version: 1;
+  next: number;
+  cards: Card[];
+}
+
+export class BoardError extends Error {}
+
+export function isColumn(v: unknown): v is Column {
+  return typeof v === 'string' && (COLUMNS as readonly string[]).includes(v);
+}
+
+export function boardFile(project: string): string {
+  return join(projectDir(project), 'board.json');
+}
+
+export function emptyBoard(): Board {
+  return { version: 1, next: 1, cards: [] };
+}
+
+export function readBoard(project: string): Board {
+  const file = boardFile(project);
+  if (!existsSync(file)) return emptyBoard();
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8')) as Board;
+    if (!Array.isArray(parsed.cards)) return emptyBoard();
+    return { version: 1, next: parsed.next || parsed.cards.length + 1, cards: parsed.cards };
+  } catch {
+    throw new BoardError(`Could not read ${file}: it is not valid JSON.`);
+  }
+}
+
+function writeBoard(project: string, board: Board) {
+  const file = boardFile(project);
+  mkdirSync(projectDir(project), { recursive: true });
+  const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
+  writeFileSync(tmp, JSON.stringify(board, null, 2) + '\n');
+  renameSync(tmp, file);
+}
+
+/** Serialises writers across processes (server, MCP servers of several editors) with a lock directory. */
+function withLock<T>(project: string, fn: () => T): T {
+  const lock = join(projectDir(project), 'board.lock');
+  mkdirSync(projectDir(project), { recursive: true });
+  const deadline = Date.now() + 3000;
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch {
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > 10_000) rmSync(lock, { recursive: true, force: true });
+      } catch {}
+      if (Date.now() > deadline) throw new BoardError('The board is locked by another process.');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
+}
+
+export function mutateBoard<T>(project: string, fn: (board: Board) => T): T {
+  return withLock(project, () => {
+    const board = readBoard(project);
+    const out = fn(board);
+    writeBoard(project, board);
+    return out;
+  });
+}
+
+const now = () => new Date().toISOString();
+
+export interface NewCard {
+  title: string;
+  description?: string;
+  acceptance?: string[];
+  status?: Column;
+  assignee?: string | null;
+}
+
+export function createCard(project: string, input: NewCard): Card {
+  const title = input.title?.trim();
+  if (!title) throw new BoardError('A card needs a title.');
+  if (input.status !== undefined && !isColumn(input.status)) throw new BoardError(`Unknown column: ${input.status}`);
+  return mutateBoard(project, (b) => {
+    const card: Card = {
+      id: `C-${String(b.next).padStart(3, '0')}`,
+      title,
+      description: input.description?.trim() ?? '',
+      acceptance: (input.acceptance ?? []).map((s) => s.trim()).filter(Boolean),
+      status: input.status ?? 'backlog',
+      assignee: input.assignee ?? null,
+      comments: [],
+      createdAt: now(),
+      updatedAt: now(),
+    };
+    b.next += 1;
+    b.cards.push(card);
+    return card;
+  });
+}
+
+export type CardPatch = Partial<Pick<Card, 'title' | 'description' | 'acceptance' | 'status' | 'assignee'>>;
+
+export function updateCard(project: string, id: string, patch: CardPatch): Card {
+  if (patch.status !== undefined && !isColumn(patch.status)) throw new BoardError(`Unknown column: ${patch.status}`);
+  return mutateBoard(project, (b) => {
+    const card = find(b, id);
+    if (patch.title !== undefined) {
+      if (!patch.title.trim()) throw new BoardError('A card needs a title.');
+      card.title = patch.title.trim();
+    }
+    if (patch.description !== undefined) card.description = patch.description;
+    if (patch.acceptance !== undefined) card.acceptance = patch.acceptance.map((s) => s.trim()).filter(Boolean);
+    if (patch.status !== undefined) card.status = patch.status;
+    if (patch.assignee !== undefined) card.assignee = patch.assignee || null;
+    card.updatedAt = now();
+    return card;
+  });
+}
+
+export function commentCard(project: string, id: string, author: string, text: string): Card {
+  if (!text.trim()) throw new BoardError('A comment needs text.');
+  return mutateBoard(project, (b) => {
+    const card = find(b, id);
+    card.comments.push({ id: randomBytes(4).toString('hex'), author: author || 'human', text: text.trim(), at: now() });
+    card.updatedAt = now();
+    return card;
+  });
+}
+
+export function deleteCard(project: string, id: string): void {
+  mutateBoard(project, (b) => {
+    find(b, id);
+    b.cards = b.cards.filter((c) => c.id !== id);
+  });
+}
+
+export function getCard(project: string, id: string): Card {
+  return find(readBoard(project), id);
+}
+
+function find(b: Board, id: string): Card {
+  const card = b.cards.find((c) => c.id.toLowerCase() === String(id).trim().toLowerCase());
+  if (!card) throw new BoardError(`No card ${id} on the board.`);
+  return card;
+}

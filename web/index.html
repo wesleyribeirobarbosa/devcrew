@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>devcrew</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/" aria-label="devcrew">
+        <img src="/favicon.svg" alt="" width="22" height="22" />
+        <span>dev<b>crew</b></span>
+      </a>
+      <nav class="projects" id="projects" aria-label="Projects"></nav>
+      <div class="top__right">
+        <button class="btn btn--primary" id="ask-open" type="button">Ask the team</button>
+        <span class="conn" id="conn" title="Connection to the devcrew server"><i></i><span>connecting</span></span>
+      </div>
+    </header>
+
+    <section class="approvals" id="approvals" aria-live="polite"></section>
+
+    <section class="team" id="team" aria-label="Team"></section>
+
+    <main class="layout">
+      <section class="panel board-panel">
+        <header class="panel__head">
+          <h2>Board</h2>
+          <span class="muted" id="board-meta"></span>
+        </header>
+        <div class="board" id="board"></div>
+      </section>
+
+      <aside class="panel feed-panel">
+        <header class="panel__head">
+          <h2>Live</h2>
+          <div class="filters" id="filters">
+            <button type="button" data-src="all" class="on">all</button>
+            <button type="button" data-src="claude">claude</button>
+            <button type="button" data-src="cursor">cursor</button>
+            <button type="button" data-src="kiro">kiro</button>
+            <button type="button" data-src="devcrew">runs</button>
+          </div>
+        </header>
+        <div class="sessions" id="sessions"></div>
+        <ol class="feed" id="feed"></ol>
+      </aside>
+    </main>
+
+    <aside class="drawer" id="drawer" aria-hidden="true">
+      <div class="drawer__inner" id="drawer-body"></div>
+    </aside>
+
+    <dialog class="modal" id="ask">
+      <form method="dialog" id="ask-form">
+        <h2>Ask the team</h2>
+        <p class="muted">Runs one role in the selected project with the Claude Agent SDK. Ask the PO to turn an idea into cards, or the Tech Lead to review the codebase.</p>
+        <label>Role <select name="role" id="ask-role"></select></label>
+        <label>Request <textarea name="prompt" rows="6" required placeholder="Players say the jump feels floaty on mobile. Turn this into cards with acceptance criteria."></textarea></label>
+        <div class="row">
+          <button class="btn" value="cancel" type="submit" formnovalidate>Cancel</button>
+          <button class="btn btn--primary" value="send" type="submit">Run</button>
+        </div>
+      </form>
+    </dialog>
+
+    <template id="empty">
+      <div class="empty">
+        <h2>No projects yet</h2>
+        <p>Run this inside a project, then restart your editors:</p>
+        <pre><code>npx github:wesleyribeirobarbosa/devcrew init</code></pre>
+        <p class="muted">Editors that already have devcrew hooks show up here as soon as they start a session.</p>
+      </div>
+    </template>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
