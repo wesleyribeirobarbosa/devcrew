@@ -84,7 +84,8 @@ function applySession(e) {
 function renderProjects() {
   const nav = $('#projects');
   const buttons = state.projects.map(
-    (p) => `<button type="button" data-pid="${esc(p.id)}" class="${p.id === state.current ? 'on' : ''}" title="${esc(p.path)}">${esc(p.name)}</button>`,
+    (p) =>
+      `<button type="button" data-pid="${esc(p.id)}" class="${p.id === state.current ? 'on' : ''} ${p.watched ? 'watched' : ''}" title="${esc(p.path)}${p.watched ? ' (watched: no devcrew team here)' : ''}">${esc(p.name)}</button>`,
   );
   nav.innerHTML = buttons.join('');
 }
@@ -135,6 +136,11 @@ function renderBoard() {
   }
   if (!p) {
     board.innerHTML = '<div class="empty"><h2>Pick a project</h2></div>';
+    return;
+  }
+  if (p.watched) {
+    $('#board-meta').textContent = p.path;
+    board.innerHTML = `<div class="empty"><h2>Watching only</h2><p>This folder has no devcrew team, so there is no board. The live feed on the right shows what happens here.</p><p>To get the team and the board:</p><pre><code>cd ${esc(p.path)}\ndevcrew init</code></pre></div>`;
     return;
   }
   const data = state.boards[p.id] ?? { cards: [] };

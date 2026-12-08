@@ -13,6 +13,7 @@ Usage
   devcrew init [dir]     Add the team to a project and set up every editor
   devcrew sync [dir]     Rewrite the editor files (after editing a role, or updating devcrew)
   devcrew serve          Start the dashboard (http://127.0.0.1:4747)
+  devcrew watch [--off]  Also show Claude Code and Cursor activity in every other project
   devcrew projects       List the projects the dashboard knows
   devcrew mcp            Run the board MCP server (editors start this themselves)
 
@@ -111,12 +112,30 @@ async function main() {
                 open(url);
             return;
         }
+        case 'watch': {
+            const { watchOff, watchOn } = await import('./watch.js');
+            if (flags.off) {
+                console.log('devcrew watch --off\n');
+                report(watchOff());
+                console.log('\n  The dashboard shows devcrew projects only again.');
+            }
+            else {
+                console.log('devcrew watch\n');
+                report(watchOn());
+                console.log(`
+  The dashboard now shows Claude Code and Cursor activity in every project, not only
+  the ones with a devcrew team. Restart the editors to load the hooks.
+  Kiro has no user-level hooks: run \`devcrew init\` in a project to watch Kiro there.
+  Turn it off with \`devcrew watch --off\`.`);
+            }
+            return;
+        }
         case 'projects': {
             const list = listProjects();
             if (!list.length)
                 return void console.log('No projects yet. Run `devcrew init` inside a project.');
             for (const p of list)
-                console.log(`${p.id}  ${p.name.padEnd(24)} ${p.path}`);
+                console.log(`${p.id}  ${p.name.padEnd(24)} ${p.watched ? '(watched) ' : ''}${p.path}`);
             return;
         }
         case 'mcp': {

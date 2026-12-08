@@ -54,6 +54,7 @@ code, pre { font-family: var(--mono); }
   padding: 5px 12px; cursor: pointer; color: var(--muted); white-space: nowrap;
 }
 .projects button:hover { color: var(--text); border-color: var(--line-2); }
+.projects button.watched { border-style: dashed; }
 .projects button.on { color: var(--void); background: var(--text); border-color: var(--text); }
 .top__right { display: flex; align-items: center; gap: 14px; }
 .conn { display: flex; align-items: center; gap: 6px; font: 12px var(--mono); color: var(--muted); }

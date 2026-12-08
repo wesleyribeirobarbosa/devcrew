@@ -10,6 +10,9 @@ export function tempDir(prefix = 'devcrew-'): string {
 export function isolateHome(): string {
   const home = tempDir('devcrew-home-');
   process.env.DEVCREW_HOME = home;
+  // User-level editor configs go to temp folders too, never to the real ~/.cursor or ~/.claude.
+  process.env.DEVCREW_CURSOR_HOME = join(home, 'cursor');
+  process.env.DEVCREW_CLAUDE_HOME = join(home, 'claude');
   return home;
 }
 

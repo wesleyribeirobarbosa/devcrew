@@ -64,7 +64,10 @@ describe('init and sync', () => {
     const post = settings.hooks.PostToolUse.flatMap((g: any) => g.hooks.map((h: any) => h.command));
     expect(post).toContain('npm run lint');
     expect(post.filter((c: string) => c.includes('.devcrew/hook.mjs'))).toHaveLength(1);
-    expect(json(join(p, '.cursor/hooks.json')).hooks.stop.map((h: any) => h.command)).toEqual(['./notify.sh', 'node .devcrew/hook.mjs cursor']);
+    // Cursor hooks live at user level now; the project's own hook stays and devcrew adds none there.
+    expect(json(join(p, '.cursor/hooks.json')).hooks.stop.map((h: any) => h.command)).toEqual(['./notify.sh']);
+    const userCursor = json(join(process.env.DEVCREW_CURSOR_HOME!, 'hooks.json'));
+    expect(userCursor.hooks.stop.filter((h: any) => h.command.includes('hook.mjs'))).toHaveLength(1);
     expect(Object.keys(json(join(p, '.mcp.json')).mcpServers)).toEqual(['other', 'devcrew']);
     expect(once.claudeMd.startsWith('# My project\n\nRules.\n')).toBe(true);
     expect(once.claudeMd.match(/devcrew:start/g)).toHaveLength(1);

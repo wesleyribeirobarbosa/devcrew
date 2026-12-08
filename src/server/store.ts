@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSy
 import { join, resolve } from 'node:path';
 import { homeDir, projectDir } from '../paths.js';
 import { loadRoles } from '../roles.js';
-import { findProject } from '../registry.js';
+import { findProject, projectsBelow } from '../registry.js';
 import { type CrewEvent, type HookEnvelope, normalize, relativize } from './normalize.js';
 
 export interface Session {
@@ -74,9 +74,44 @@ export class Store extends EventEmitter {
   /** A raw hook payload from an editor. Returns null when the event is dropped. */
   ingest(env: HookEnvelope): CrewEvent | null {
     const e = normalize(env);
-    if (e.project) e.project = findProject(e.project) ?? resolve(e.project);
+    e.project = this.resolveProject(env, e);
     this.attribute(e);
     return this.add(relativize(e));
+  }
+
+  /** Which devcrew project a session works in, learned from the paths its events touch. */
+  private sessionProject = new Map<string, string>();
+
+  /**
+   * The project an event belongs to. An editor opened on a folder of several repos reports
+   * that folder, so the paths the event touches (the edited file, the command's directory)
+   * decide; then what the session touched before; then the only devcrew project inside.
+   */
+  private resolveProject(env: HookEnvelope, e: CrewEvent): string | null {
+    const d = env.data && typeof env.data === 'object' ? env.data : {};
+    const input = d.tool_input && typeof d.tool_input === 'object' ? d.tool_input : {};
+    const key = e.session ? `${e.source}:${e.session}` : null;
+    const workspace = e.project ? resolve(e.project) : null;
+    const candidates = [d.file_path, input.file_path, input.path, input.target_file, input.notebook_path, d.cwd, input.cwd, input.working_directory].filter(
+      (p): p is string => typeof p === 'string' && p.startsWith('/') || (typeof p === 'string' && /^[A-Za-z]:[\\/]/.test(p)),
+    );
+    for (const c of candidates) {
+      const found = findProject(c);
+      if (found) {
+        if (key) this.sessionProject.set(key, found);
+        return found;
+      }
+    }
+    if (key && this.sessionProject.has(key)) return this.sessionProject.get(key)!;
+    if (!workspace) return null;
+    const own = findProject(workspace);
+    if (own) return own;
+    const below = projectsBelow(workspace);
+    if (below.length === 1) {
+      if (key) this.sessionProject.set(key, below[0]);
+      return below[0];
+    }
+    return workspace;
   }
 
   /**
@@ -134,7 +169,8 @@ export class Store extends EventEmitter {
       this.sessions.set(key, s);
     }
     s.lastAt = Math.max(s.lastAt, e.at);
-    s.project ??= e.project;
+    // A session opened on a parent folder moves to the devcrew project it turns out to work in.
+    if (e.project && (!s.project || (e.project !== s.project && existsSync(join(projectDir(e.project), 'roles'))))) s.project = e.project;
     if (e.kind !== 'session.end') s.ended = false;
     switch (e.kind) {
       case 'prompt':

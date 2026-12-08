@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { init } from '../src/init.js';
 import { TEMPLATES } from '../src/paths.js';
@@ -58,6 +58,17 @@ describe('server', () => {
     expect(state.events.find((e: any) => e.kind === 'prompt').project).toBe(project);
   });
 
+  it('puts events from an editor opened on a parent folder in the right project', async () => {
+    const parent = dirname(project);
+    const cursor = (data: object) => post('/api/hook', { tool: 'cursor', data: { conversation_id: 'p1', workspace_roots: [parent], ...data } });
+    await cursor({ hook_event_name: 'postToolUse', tool_name: 'Edit', tool_input: { file_path: join(project, 'src/a.js') } });
+    await cursor({ hook_event_name: 'afterAgentResponse', text: 'done' });
+    const state = await (await call('/api/state')).json();
+    const mine = state.events.filter((e: any) => e.session === 'p1');
+    expect(mine.map((e: any) => e.project)).toEqual([project, project]);
+    expect(mine[0].file).toBe('src/a.js');
+  });
+
   it('is read-only: no endpoint changes the board', async () => {
     const pid = (await (await call('/api/state')).json()).projects[0].id;
     expect((await call(`/api/projects/${pid}/board`)).status).toBe(200);
@@ -72,9 +83,44 @@ describe('server', () => {
 });
 
 describe('hook script', () => {
+  const run = (tool: string, data: object, env: Record<string, string> = {}, args: string[] = []) =>
+    spawnSync(process.execPath, [join(TEMPLATES, 'hook.mjs'), tool, ...args], {
+      input: JSON.stringify(data),
+      env: { ...process.env, DEVCREW_PORT: '1', HOME: home, USERPROFILE: home, ...env },
+      encoding: 'utf8',
+    });
+  const spooled = () => {
+    const f = join(home, 'spool.jsonl');
+    return existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n').length : 0;
+  };
+
+  it('stays silent outside devcrew projects, unless devcrew watch is on', () => {
+    const other = tempDir('other-');
+    const before = spooled();
+    expect(run('cursor', { hook_event_name: 'stop', workspace_roots: [other] }).stdout).toBe('{}');
+    expect(spooled()).toBe(before);
+    writeFileSync(join(home, 'watch-all'), '');
+    run('cursor', { hook_event_name: 'stop', workspace_roots: [other] });
+    expect(spooled()).toBe(before + 1);
+    rmSync(join(home, 'watch-all'));
+  });
+
+  it('reports when the editor is opened on a folder that contains a devcrew project', () => {
+    const before = spooled();
+    run('cursor', { hook_event_name: 'stop', workspace_roots: [dirname(project)] });
+    expect(spooled()).toBe(before + 1);
+  });
+
+  it('skips Claude Code hooks that Cursor runs, and user-level Claude hooks inside devcrew projects', () => {
+    const before = spooled();
+    run('claude', { hook_event_name: 'Stop', cwd: project }, { CURSOR_VERSION: '3.0', CLAUDE_PROJECT_DIR: project });
+    run('claude', { hook_event_name: 'Stop', cwd: project }, { CLAUDE_PROJECT_DIR: project }, ['--global']);
+    expect(spooled()).toBe(before);
+  });
+
   it('never fails and spools events when the server is down', () => {
     const r = spawnSync(process.execPath, [join(TEMPLATES, 'hook.mjs'), 'kiro'], {
-      input: '{"hook_event_name":"Stop","session_id":"k"}',
+      input: JSON.stringify({ hook_event_name: 'Stop', session_id: 'k', cwd: project }),
       env: { ...process.env, DEVCREW_PORT: '1', HOME: home, USERPROFILE: home },
       encoding: 'utf8',
     });

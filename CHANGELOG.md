@@ -2,6 +2,14 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.2.0] - 2026-12-08
+
+- **Cursor works again:** recent Cursor versions only run project hooks in trusted folders, so devcrew now installs one user-level hook in `~/.cursor/hooks.json`. `sync` removes the old project-level entries. Events from Claude Code hooks that Cursor also runs are no longer counted twice.
+- **Editor opened on a folder of repos:** the hook finds devcrew projects inside the opened folder, and the dashboard files each event under the repo whose files it touches.
+- **`devcrew watch`:** shows Claude Code and Cursor activity from every project on the dashboard, not only devcrew ones (feed and sessions only). `devcrew watch --off` turns it off. Without it, the hook stays silent outside devcrew projects.
+- Docs: using devcrew in projects that are not Node.js, and `node` on the editors' PATH.
+- Tests never touch the real `~/.cursor` or `~/.claude`.
+
 ## [0.1.0] - 2026-12-08
 
 First release.

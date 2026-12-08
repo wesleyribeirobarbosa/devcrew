@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { atomicWrite } from './files.js';
 import { homeDir, projectDir } from './paths.js';
@@ -9,6 +9,8 @@ export interface ProjectEntry {
   path: string;
   name: string;
   addedAt: string;
+  /** Seen by `devcrew watch` but without a devcrew team: feed and sessions only. */
+  watched?: boolean;
 }
 
 export function projectId(path: string): string {
@@ -22,7 +24,10 @@ function registryFile() {
 export function listProjects(): ProjectEntry[] {
   try {
     const list = JSON.parse(readFileSync(registryFile(), 'utf8')) as ProjectEntry[];
-    return Array.isArray(list) ? list.filter((p) => existsSync(projectDir(p.path))) : [];
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((p) => existsSync(projectDir(p.path)) || (p.watched && existsSync(p.path)))
+      .map((p) => ({ ...p, watched: !existsSync(join(projectDir(p.path), 'roles')) }));
   } catch {
     return [];
   }
@@ -31,7 +36,8 @@ export function listProjects(): ProjectEntry[] {
 export function registerProject(path: string, name?: string): ProjectEntry {
   const abs = resolve(path);
   const list = listProjects().filter((p) => p.path !== abs);
-  const entry: ProjectEntry = { id: projectId(abs), path: abs, name: name || basename(abs), addedAt: new Date().toISOString() };
+  const watched = !existsSync(join(projectDir(abs), 'roles'));
+  const entry: ProjectEntry = { id: projectId(abs), path: abs, name: name || basename(abs), addedAt: new Date().toISOString(), ...(watched ? { watched } : {}) };
   list.push(entry);
   mkdirSync(homeDir(), { recursive: true });
   atomicWrite(registryFile(), JSON.stringify(list, null, 2) + '\n');
@@ -52,4 +58,26 @@ export function findProject(dir: string): string | null {
     if (up === cur) return null;
     cur = up;
   }
+}
+
+/** devcrew projects inside `dir`, up to `depth` levels down (an editor opened on a folder of repos). */
+export function projectsBelow(dir: string, depth = 2): string[] {
+  const found: string[] = [];
+  const walk = (d: string, left: number) => {
+    if (left === 0) return;
+    let entries;
+    try {
+      entries = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (!e.isDirectory() || e.name === 'node_modules' || e.name.startsWith('.')) continue;
+      const sub = join(d, e.name);
+      if (existsSync(join(projectDir(sub), 'roles'))) found.push(sub);
+      else walk(sub, left - 1);
+    }
+  };
+  walk(resolve(dir), depth);
+  return found;
 }

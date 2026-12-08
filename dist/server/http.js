@@ -66,7 +66,9 @@ export function startServer(opts) {
         broadcast('crew', e);
         if (e.session)
             autoboard.handle(e, store.sessions.get(`${e.source}:${e.session}`));
-        if (e.kind === 'session.start' && e.project && existsSync(projectDir(e.project)) && !listProjects().some((p) => p.path === e.project)) {
+        // New projects join the dashboard on their first event: devcrew projects with their
+        // team and board, other folders (seen through `devcrew watch`) with feed and sessions.
+        if (e.project && existsSync(e.project) && !listProjects().some((p) => p.path === e.project)) {
             watchBoard(registerProject(e.project));
             broadcast('projects', projects());
         }

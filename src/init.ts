@@ -10,6 +10,7 @@ import { DEFAULT_CONFIG, configFile } from './config.js';
 import { Changes, atomicWrite, type McpLaunch, writeOwned } from './files.js';
 import { CLI_PATH, TEMPLATES, projectDir } from './paths.js';
 import { registerProject } from './registry.js';
+import { installUserHook } from './watch.js';
 import { loadRoles, subagentRoles } from './roles.js';
 
 export const TOOLS = ['claude', 'cursor', 'kiro'] as const;
@@ -115,9 +116,12 @@ export function sync(dir: string, opts: SyncOptions = {}, changes = new Changes(
   const roles = subagentRoles(loadRoles(project));
   const team = readFileSync(join(projectDir(project), 'TEAM.md'), 'utf8');
 
-  writeOwned(changes, join(projectDir(project), 'hook.mjs'), readFileSync(join(TEMPLATES, 'hook.mjs'), 'utf8'), true);
+  const hookScript = readFileSync(join(TEMPLATES, 'hook.mjs'), 'utf8');
+  writeOwned(changes, join(projectDir(project), 'hook.mjs'), hookScript, true);
+  // A copy outside any project, for hooks installed at user level (Cursor).
+  const userHook = installUserHook(changes);
   if (tools.includes('claude')) syncClaude(project, roles, mcp, changes, force);
-  if (tools.includes('cursor')) syncCursor(project, roles, team, mcp, changes, force);
+  if (tools.includes('cursor')) syncCursor(project, roles, team, mcp, changes, force, userHook);
   if (tools.includes('kiro')) syncKiro(project, roles, team, mcp, changes, force);
   return changes;
 }

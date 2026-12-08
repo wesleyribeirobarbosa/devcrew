@@ -19,7 +19,8 @@ export function claudeAgent(role) {
     return stringifyFrontmatter(data, `<!-- ${MARKER}: edit .devcrew/roles/${role.id}.md and run \`devcrew sync\` -->\n\n${role.prompt}\n`);
 }
 /** Adds devcrew's hooks to a Claude Code settings object, replacing older devcrew entries. */
-export function mergeClaudeHooks(settings) {
+export const PROJECT_HOOK = 'node "$CLAUDE_PROJECT_DIR/.devcrew/hook.mjs" claude';
+export function mergeClaudeHooks(settings, command = PROJECT_HOOK) {
     settings.hooks ??= {};
     for (const event of Object.keys(settings.hooks)) {
         const groups = Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
@@ -33,17 +34,34 @@ export function mergeClaudeHooks(settings) {
     }
     for (const event of CLAUDE_EVENTS) {
         const group = {
-            hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/.devcrew/hook.mjs" claude', async: true, timeout: 5 }],
+            hooks: [{ type: 'command', command, async: true, timeout: 5 }],
         };
         if (TOOL_EVENTS.has(event))
             group.matcher = '*';
         (settings.hooks[event] ??= []).push(group);
     }
 }
+/** Removes devcrew's hook entries from a Claude Code settings object. */
+export function removeClaudeHooks(settings) {
+    if (!settings.hooks)
+        return;
+    for (const event of Object.keys(settings.hooks)) {
+        const groups = Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
+        const kept = groups
+            .map((g) => ({ ...g, hooks: (g.hooks ?? []).filter((h) => !isDevcrewCommand(h.command)) }))
+            .filter((g) => g.hooks.length);
+        if (kept.length)
+            settings.hooks[event] = kept;
+        else
+            delete settings.hooks[event];
+    }
+    if (!Object.keys(settings.hooks).length)
+        delete settings.hooks;
+}
 export function syncClaude(project, roles, mcp, changes, force) {
     for (const role of roles)
         writeOwned(changes, join(project, '.claude', 'agents', `${role.name}.md`), claudeAgent(role), force);
-    mergeJson(changes, join(project, '.claude', 'settings.json'), mergeClaudeHooks);
+    mergeJson(changes, join(project, '.claude', 'settings.json'), (d) => mergeClaudeHooks(d));
     mergeJson(changes, join(project, '.mcp.json'), (d) => {
         d.mcpServers ??= {};
         d.mcpServers.devcrew = { type: 'stdio', command: mcp.command, args: mcp.args };
