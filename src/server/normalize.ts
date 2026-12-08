@@ -19,6 +19,7 @@ export type Kind =
   | 'stop'
   | 'board'
   | 'usage'
+  | 'waiting'
   | 'other';
 
 export interface CrewEvent {
@@ -74,7 +75,22 @@ export function clipText(value: unknown, max = 4000): string {
   return tidy.length > max ? tidy.slice(0, max - 1) + '…' : tidy;
 }
 
-const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'edit', 'write', 'fsWrite', 'fsAppend', 'strReplace', 'str_replace', 'create_file']);
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'edit', 'write', 'fsWrite', 'fsAppend', 'fs_write', 'fs_append', 'strReplace', 'str_replace', 'create_file', 'delete_file', 'deleteFile']);
+
+/**
+ * Kiro runs a subagent as a tool (`invoke_sub_agent`, or `subagent_<name>` for its own ones) and
+ * reports it once, after it finished. The agent's name is in the tool input.
+ */
+export function kiroSubagent(name: string, input: any): string | null {
+  if (typeof name !== 'string') return null;
+  if (name.startsWith('subagent_')) return name.slice('subagent_'.length) || null;
+  if (name !== 'invoke_sub_agent' && name !== 'invokeSubAgent') return null;
+  const i = input && typeof input === 'object' ? input : {};
+  const named = i.name ?? i.agentName ?? i.agent_name ?? i.agent ?? i.subagent_type ?? i.subagentName;
+  if (typeof named === 'string' && named.trim()) return named.trim();
+  const first = Object.values(i).find((v) => typeof v === 'string' && /^[\w.-]{1,60}$/.test(v));
+  return typeof first === 'string' ? first : 'subagent';
+}
 
 /** A short human line for a tool call: the command, the file, the pattern, the URL… */
 export function describeTool(name: string, input: any): { title: string; file?: string } {
@@ -134,6 +150,23 @@ function claude(env: HookEnvelope, d: any): CrewEvent {
       e.file = t.file;
       e.ok = e.kind !== 'tool.error';
       if (d.error) e.detail = clip(d.error, 1200);
+      break;
+    }
+    case 'PermissionRequest': {
+      e.kind = 'waiting';
+      e.tool = d.tool_name;
+      e.title = `Waiting for approval: ${describeTool(d.tool_name, d.tool_input).title}`;
+      break;
+    }
+    case 'Notification': {
+      // Only the ones that need you now: a permission prompt or a question (not "idle").
+      const type = String(d.notification_type ?? '');
+      if (type === 'permission_prompt' || type === 'elicitation_dialog' || (!type && /permission|approv/i.test(String(d.message ?? '')))) {
+        e.kind = 'waiting';
+        e.title = clip(d.message || 'Waiting for your approval', 200);
+      } else {
+        e.title = 'Notification';
+      }
       break;
     }
     case 'SubagentStart':
@@ -246,6 +279,16 @@ function kiro(env: HookEnvelope, d: any): CrewEvent {
       e.detail = clipText(d.prompt, 4000);
       break;
     case 'PostToolUse': {
+      const agent = kiroSubagent(d.tool_name, d.tool_input);
+      if (agent) {
+        e.kind = 'subagent.stop';
+        e.role = agent;
+        e.tool = d.tool_name;
+        e.title = `${agent} finished`;
+        const out = d.tool_response ?? d.tool_output ?? d.result ?? d.output;
+        if (out != null) e.detail = clipText(out, 2000);
+        break;
+      }
       const t = describeTool(d.tool_name, d.tool_input);
       e.kind = EDIT_TOOLS.has(d.tool_name) ? 'file.edit' : 'tool';
       e.tool = d.tool_name;

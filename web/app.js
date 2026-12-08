@@ -87,6 +87,11 @@ function renderFilters() {
 function running(path) {
   return [...state.sessions.values()].some((s) => s.project === path && !s.ended && (s.busy || s.active.length || Date.now() - s.lastAt < RUNNING_MS) && Date.now() - s.lastAt < LIVE_MS);
 }
+/** An agent waiting for you to approve something (cleared by whatever happens next in its session). */
+const WAIT_MS = 2 * 3600 * 1000;
+const isWaiting = (s) => !!s.waiting && !s.ended && Date.now() - (s.waitingAt ?? s.lastAt) < WAIT_MS;
+const waitingSessions = () => [...state.sessions.values()].filter(isWaiting).sort((a, b) => (b.waitingAt ?? 0) - (a.waitingAt ?? 0));
+const waitingIn = (path) => waitingSessions().some((s) => s.project === path);
 const rolesFor = (pid) => state.roles[pid] ?? state.defaultRoles;
 const roleOf = (pid, idOrName) => rolesFor(pid).find((r) => r.id === idOrName || r.name === idOrName);
 const projectOfPath = (path) => state.projects.find((p) => p.path === path);
@@ -131,6 +136,8 @@ function applySession(e) {
   s.lastAt = Math.max(s.lastAt, e.at);
   s.project ??= e.project;
   if (e.kind !== 'session.end') s.ended = false;
+  if (e.kind === 'waiting') (s.waiting = e.title), (s.waitingAt = e.at);
+  else if (e.kind !== 'other') s.waiting = null;
   if (e.kind === 'prompt') (s.prompts++, (s.last = e.title), (s.busy = true), (s.active = []));
   if (e.kind === 'stop') s.busy = false;
   if (e.kind === 'tool') s.tools++;
@@ -150,11 +157,13 @@ function renderProjects() {
   const shown = state.projects.filter((p) => !p.archived || p.id === state.current);
   const archived = state.projects.filter((p) => p.archived);
   const anyRunning = shown.some((p) => running(p.path));
-  const all = `<span class="pill ${state.current ? '' : 'on'} ${anyRunning ? 'running' : ''}"><button type="button" data-pid="" title="Every project">All</button></span>`;
+  const anyWaiting = waitingSessions().length > 0;
+  const all = `<span class="pill ${state.current ? '' : 'on'} ${anyRunning ? 'running' : ''} ${anyWaiting ? 'waiting' : ''}"><button type="button" data-pid="" title="Every project">All</button></span>`;
   const pills = shown.map((p) => {
     const run = running(p.path);
-    return `<span class="pill ${p.id === state.current ? 'on' : ''} ${p.watched ? 'watched' : ''} ${p.archived ? 'archived' : ''} ${run ? 'running' : ''}" style="--p:${projectColor(p.id)}">
-      <button type="button" data-pid="${esc(p.id)}" title="${esc(p.path)}${p.watched ? ' (watched: no devcrew team here)' : ''}${p.archived ? ' (archived)' : ''}${run ? ' · running now' : ''}"><i></i>${esc(p.name)}</button>
+    const wait = waitingIn(p.path);
+    return `<span class="pill ${p.id === state.current ? 'on' : ''} ${p.watched ? 'watched' : ''} ${p.archived ? 'archived' : ''} ${run ? 'running' : ''} ${wait ? 'waiting' : ''}" style="--p:${projectColor(p.id)}">
+      <button type="button" data-pid="${esc(p.id)}" title="${esc(p.path)}${p.watched ? ' (watched: no devcrew team here)' : ''}${p.archived ? ' (archived)' : ''}${wait ? ' · waiting for your approval' : run ? ' · running now' : ''}"><i></i>${esc(p.name)}</button>
       <button type="button" class="pill__more" data-menu="${esc(p.id)}" title="Archive or remove ${esc(p.name)}" aria-label="Options for ${esc(p.name)}">⋯</button>
     </span>`;
   });
@@ -227,17 +236,27 @@ function roleStatus(role) {
     if (s.ended || Date.now() - s.lastAt > LIVE_MS) continue;
     if (!inScope(s.project)) continue;
     const where = `${SRC_NAME[s.source] ?? s.source}${p ? '' : ` · ${projectName(s.project)}`}`;
+    const pid = projectOfPath(s.project)?.id;
+    const card = (state.boards[pid]?.cards ?? []).find((c) => c.session === s.key && !['done', 'cancelled'].includes(c.status));
+    const live = s.busy || s.active.length || Date.now() - s.lastAt < RUNNING_MS;
+    // While a turn runs, its open card's role is the one at work, even when the editor does not
+    // report the subagent while it runs (Kiro reports it only when done).
+    const cardRole = live && !s.active.some(isTeam) && card?.assignee && isTeam(card.assignee) ? card.assignee : null;
     if (role.main) {
       // The main agent is "the intern" while a turn runs and no team role is working.
-      if (s.busy && !s.active.some(isTeam)) return { busy: true, text: `on it in ${where}: ${s.last || 'working'}` };
-    } else if (s.active.includes(role.name) || s.active.includes(role.id)) {
-      const pid = projectOfPath(s.project)?.id;
-      const card = (state.boards[pid]?.cards ?? []).find((c) => c.session === s.key && !['done', 'cancelled'].includes(c.status));
+      if (s.busy && !s.active.some(isTeam) && !cardRole) return { busy: true, text: `on it in ${where}: ${s.last || 'working'}` };
+    } else if (s.active.includes(role.name) || s.active.includes(role.id) || cardRole === role.id || cardRole === role.name) {
       return { busy: true, text: `working in ${where}${card ? ` on ${card.id}` : ''}` };
     }
   }
+  // Cards waiting with this role, so the tile matches the board.
+  const mine = state.projects
+    .filter((x) => inScope(x.path))
+    .flatMap((x) => state.boards[x.id]?.cards ?? [])
+    .filter((c) => (c.assignee === role.id || c.assignee === role.name) && !['done', 'cancelled'].includes(c.status));
+  const holding = mine.length ? ` · has ${mine.length === 1 ? mine[0].id : `${mine.length} cards`}` : '';
   const last = [...state.events].reverse().find((e) => (e.role === role.id || e.role === role.name) && inScope(e.project));
-  return { busy: false, text: last ? `idle · last seen ${ago(last.at)}` : 'idle' };
+  return { busy: false, text: `idle${holding}${last ? ` · last seen ${ago(last.at)}` : ''}` };
 }
 
 function renderTeam() {
@@ -320,6 +339,17 @@ function renderSessions() {
     .filter((s) => inScope(s.project) && (state.src === 'all' || s.source === state.src) && Date.now() - s.lastAt < 6 * 3600 * 1000)
     .sort((a, b) => b.lastAt - a.lastAt)
     .slice(0, 8);
+  // Every agent waiting for you, in any project and editor: you have to go and answer it.
+  const waiting = waitingSessions();
+  $('#waiting').innerHTML = waiting
+    .map(
+      (s) => `<div class="waiting-row" style="--c:${SRC_COLOR[s.source]}" title="${esc(s.waiting)}">
+        <b>⚠ Waiting for you</b><span class="src">${esc(SRC_NAME[s.source] ?? s.source)}</span>${projectTag(s.project)}
+        <span class="what">${esc(String(s.waiting).replace(/^Waiting for approval: /, ''))}</span><span class="n">${ago(s.waitingAt ?? s.lastAt)}</span>
+      </div>`,
+    )
+    .join('');
+  document.title = waiting.length ? `⚠ ${waiting.length} waiting · devcrew` : 'devcrew';
   $('#sessions').innerHTML = list
     .map((s) => {
       const live = !s.ended && Date.now() - s.lastAt < LIVE_MS;
@@ -327,7 +357,7 @@ function renderSessions() {
       const models = Object.entries(s.models ?? {}).sort((a, b) => (b[0] === s.model) - (a[0] === s.model) || tokTotal(b[1]) - tokTotal(a[1]));
       const used = models.reduce((n, [, t]) => n + tokTotal(t), 0);
       const busy = s.busy || s.active.length;
-      return `<div class="session ${live ? 'live' : ''} ${busy && live ? 'busy' : ''}" style="--c:${SRC_COLOR[s.source]}" title="${esc(s.id)}${models.length ? `\n${models.map(([m, t]) => `${m}: ${fmtTokens(tokTotal(t))} tokens`).join('\n')}` : ''}">
+      return `<div class="session ${live ? 'live' : ''} ${busy && live ? 'busy' : ''} ${isWaiting(s) ? 'waiting' : ''}" style="--c:${SRC_COLOR[s.source]}" title="${esc(s.id)}${models.length ? `\n${models.map(([m, t]) => `${m}: ${fmtTokens(tokTotal(t))} tokens`).join('\n')}` : ''}">
         <i></i><span class="src">${esc(SRC_NAME[s.source] ?? s.source)}</span>
         ${p ? '' : projectTag(s.project)}
         <span class="what">${esc(s.last || '(no prompt yet)')}${esc(agents)}</span>
@@ -360,7 +390,10 @@ function renderFeed() {
 function pushEvent(e) {
   state.events.push(e);
   if (state.events.length > 3000) state.events.splice(0, 1000);
+  const wasWaiting = !!state.sessions.get(`${e.source}:${e.session}`)?.waiting;
   applySession(e);
+  // Waiting for approval starts or ends: the project, the editor bar and the feed light up or calm down.
+  if (wasWaiting !== !!state.sessions.get(`${e.source}:${e.session}`)?.waiting) (renderProjects(), renderUsage());
   if (visibleEvent(e)) {
     const feed = $('#feed');
     if (feed.firstElementChild && !feed.firstElementChild.querySelector('time')) feed.innerHTML = '';
@@ -434,6 +467,7 @@ function renderUsage() {
       const u = editorUsage(src);
       const model = u.current ?? lim.model;
       const stale = isStale(lim);
+      const wait = waitingSessions().some((s) => s.source === src);
       const meters = (lim.meters ?? [])
         .map((m) => {
           const pct = Math.max(0, Math.min(100, m.percent));
@@ -441,8 +475,8 @@ function renderUsage() {
         })
         .join('');
       const asOf = stale ? `<span class="stale-tag">⚠ ${esc(ago(lim.updatedAt))}</span>` : '';
-      return `<button type="button" class="usage ${u.live ? 'live' : ''} ${stale ? 'stale' : ''} ${state.openEditor === src ? 'on' : ''}" data-editor="${src}" style="--c:${SRC_COLOR[src]}" title="${u.live ? 'In use now · ' : ''}${stale ? esc(staleText(lim)) + ' · ' : ''}Click for details">
-        <span class="usage__name"><i></i>${esc(SRC_NAME[src])}</span>
+      return `<button type="button" class="usage ${u.live ? 'live' : ''} ${stale ? 'stale' : ''} ${wait ? 'waiting' : ''} ${state.openEditor === src ? 'on' : ''}" data-editor="${src}" style="--c:${SRC_COLOR[src]}" title="${wait ? 'Waiting for your approval · ' : u.live ? 'In use now · ' : ''}${stale ? esc(staleText(lim)) + ' · ' : ''}Click for details">
+        <span class="usage__name"><i></i>${esc(SRC_NAME[src])}${wait ? ' <span class="wait-tag">⚠ approve</span>' : ''}</span>
         ${model ? modelChips([model]) : ''}
         <span class="usage__meters">${meters || '<span class="muted">no plan data</span>'}${asOf}</span>
       </button>`;

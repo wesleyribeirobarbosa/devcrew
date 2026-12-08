@@ -10,8 +10,11 @@ export const CLAUDE_EVENTS = [
     'SubagentStop',
     'Stop',
     'SessionEnd',
+    // An agent waiting for you to approve something.
+    'PermissionRequest',
+    'Notification',
 ];
-const TOOL_EVENTS = new Set(['PostToolUse', 'PostToolUseFailure']);
+const TOOL_EVENTS = new Set(['PostToolUse', 'PostToolUseFailure', 'PermissionRequest']);
 export function claudeAgent(role) {
     const data = { name: role.name, description: role.description, model: 'inherit' };
     if (role.readonly)

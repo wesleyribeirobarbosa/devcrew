@@ -26,6 +26,9 @@ export interface Session {
   busy: boolean;
   /** Roles (subagents) working inside this session right now. */
   active: string[];
+  /** What the agent is waiting for you to approve, while it waits. */
+  waiting?: string | null;
+  waitingAt?: number;
   /** Models this session used, with the tokens devcrew could count for each. */
   models: Record<string, Tokens>;
   /** The model in use most recently. */
@@ -79,6 +82,8 @@ export class Store extends EventEmitter {
   /** A raw hook payload from an editor. Returns null when the event is dropped. */
   ingest(env: HookEnvelope): CrewEvent | null {
     const e = normalize(env);
+    // Notifications that do not need you (idle reminders) are not worth a line in the feed.
+    if (e.kind === 'other' && env.data?.hook_event_name === 'Notification') return null;
     e.project = this.resolveProject(env, e);
     this.attribute(e);
     const d = env.data && typeof env.data === 'object' ? env.data : {};
@@ -213,6 +218,9 @@ export class Store extends EventEmitter {
     // A session opened on a parent folder moves to the devcrew project it turns out to work in.
     if (e.project && (!s.project || (e.project !== s.project && existsSync(join(projectDir(e.project), 'roles'))))) s.project = e.project;
     if (e.kind !== 'session.end') s.ended = false;
+    // Waiting for you until anything else happens in the session (approved, denied, stopped).
+    if (e.kind === 'waiting') (s.waiting = e.title), (s.waitingAt = e.at);
+    else if (e.kind !== 'other') s.waiting = null;
     switch (e.kind) {
       case 'prompt':
         s.prompts++;

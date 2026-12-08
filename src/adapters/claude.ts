@@ -12,9 +12,12 @@ export const CLAUDE_EVENTS = [
   'SubagentStop',
   'Stop',
   'SessionEnd',
+  // An agent waiting for you to approve something.
+  'PermissionRequest',
+  'Notification',
 ] as const;
 
-const TOOL_EVENTS = new Set(['PostToolUse', 'PostToolUseFailure']);
+const TOOL_EVENTS = new Set(['PostToolUse', 'PostToolUseFailure', 'PermissionRequest']);
 
 export function claudeAgent(role: Role): string {
   const data: Record<string, FrontValue> = { name: role.name, description: role.description, model: 'inherit' };

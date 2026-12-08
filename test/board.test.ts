@@ -7,7 +7,7 @@ describe('board', () => {
     const p = tempDir();
     const a = createCard(p, { title: '  First  ', acceptance: ['works', ' '] });
     const b = createCard(p, { title: 'Second', status: 'todo', assignee: 'dev' });
-    expect(a).toMatchObject({ id: 'C-001', title: 'First', status: 'backlog', acceptance: ['works'], assignee: null });
+    expect(a).toMatchObject({ id: 'C-001', title: 'First', status: 'backlog', acceptance: ['works'], assignee: 'po' });
     expect(b).toMatchObject({ id: 'C-002', status: 'todo', assignee: 'dev' });
     expect(readBoard(p).cards).toHaveLength(2);
   });

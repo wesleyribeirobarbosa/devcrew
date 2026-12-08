@@ -43,7 +43,7 @@ function readRolesFrom(dir: string): Role[] {
     .map((f) => parseRole(readFileSync(join(dir, f), 'utf8'), f.replace(/\.md$/, '')));
 }
 
-export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'qa', 'intern'];
+export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'security', 'qa', 'intern'];
 
 function ordered(roles: Role[]): Role[] {
   const rank = (r: Role) => {

@@ -81,7 +81,7 @@ async function main() {
       console.log(`devcrew init ${dir}\n`);
       report(init(dir, { tools: tools(flags.tools), force: !!flags.force }));
       console.log(`
-  The team is ready: po, tech-lead, dev and qa are subagents in Claude Code, Cursor and Kiro,
+  The team is ready: po, tech-lead, dev, security and qa are subagents in Claude Code, Cursor and Kiro,
   and the board moves on its own as they work.
   Edit .devcrew/roles/*.md to shape them, then run \`devcrew sync\`.
   Start the dashboard with \`devcrew serve\` and restart your editors so they load the hooks.`);

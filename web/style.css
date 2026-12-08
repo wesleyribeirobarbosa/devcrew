@@ -312,3 +312,20 @@ code, pre { font-family: var(--mono); }
 .card__ref { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .card__ref > span:last-child { white-space: nowrap; }
 .card__ref .ptag { min-width: 0; flex: 0 1 auto; }
+
+/* An agent waiting for you to approve something: amber, breathing, everywhere it shows. */
+@keyframes waiting { 0%, 100% { box-shadow: 0 0 0 1px var(--amber), 0 0 6px -2px var(--amber); } 50% { box-shadow: 0 0 0 2px var(--amber), 0 0 22px 2px var(--amber); } }
+.pill.waiting { color: var(--amber); border-color: var(--amber); animation: waiting 1.1s ease-in-out infinite; }
+.pill.waiting i { background: var(--amber); opacity: 1; }
+.usage.waiting { border-color: var(--amber); animation: waiting 1.1s ease-in-out infinite; }
+.wait-tag { font: 600 10.5px var(--mono); color: var(--amber); }
+.waiting-list { display: flex; flex-direction: column; gap: 6px; }
+.waiting-list:empty { display: none; }
+.waiting-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--amber); border-radius: 8px; font-size: 12px; background: color-mix(in srgb, var(--amber) 10%, transparent); animation: waiting 1.1s ease-in-out infinite; }
+.waiting-row b { color: var(--amber); font: 600 12px var(--mono); }
+.waiting-row .src { color: var(--c); font: 600 11px var(--mono); }
+.waiting-row .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waiting-row .n { color: var(--muted); font: 11px var(--mono); }
+.session.waiting { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }
+.ev.k-waiting { border-left-color: var(--amber); background: color-mix(in srgb, var(--amber) 8%, transparent); }
+.ev.k-waiting .ev__title { color: var(--amber); }

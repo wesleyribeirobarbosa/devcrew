@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getCard, readBoard } from '../src/board.js';
+import { createCard, getCard, readBoard, updateCard } from '../src/board.js';
 import { init } from '../src/init.js';
 import { AutoBoard, verdict } from '../src/server/autoboard.js';
 import { Store } from '../src/server/store.js';
@@ -144,5 +144,61 @@ describe('automatic board', () => {
     const card = getCard(project, 'C-001');
     expect(card.status).toBe('done');
     expect(card.tokens['claude-opus-5-5']).toMatchObject({ input: 1100, output: 80 });
+  });
+
+  it('gives a card to work the main agent does itself, and hands it back at the end of the turn', () => {
+    prompt('Write the security scan scripts');
+    claude({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: `${project}/scan.sh` } });
+    expect(cards()).toMatchObject([{ id: 'C-001', status: 'doing', assignee: 'intern' }]);
+    turnEnd();
+    expect(getCard(project, 'C-001')).toMatchObject({ status: 'review', assignee: 'intern' });
+    prompt('Also the port scanner');
+    claude({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: `${project}/ports.py` } });
+    expect(getCard(project, 'C-001').status).toBe('doing');
+    turnEnd();
+    prompt('What does it check?');
+    turnEnd();
+    expect(getCard(project, 'C-001').status).toBe('done');
+    expect(cards()).toHaveLength(1);
+  });
+
+  it('opens a card for a generic subagent doing work, not for one that only looks around', () => {
+    prompt('How is auth done?');
+    start('Explore');
+    stop('Explore');
+    expect(cards()).toEqual([]);
+    prompt('Collect the dependency CVEs');
+    start('general-purpose');
+    expect(cards()).toMatchObject([{ status: 'doing', assignee: 'intern' }]);
+  });
+
+  it('runs Kiro subagents through the board, though Kiro reports them only when done', () => {
+    const kiro = (data: Record<string, unknown>) => store.ingest({ tool: 'kiro', data: { session_id: 'k1', cwd: project, ...data } });
+    kiro({ hook_event_name: 'UserPromptSubmit', prompt: 'Scan the server for vulnerabilities' });
+    kiro({ hook_event_name: 'PostToolUse', tool_name: 'invoke_sub_agent', tool_input: { name: 'security', prompt: 'scan' }, tool_response: 'High: SSH open to the world.\nVERDICT: fail' });
+    const card = getCard(project, 'C-001');
+    expect(card).toMatchObject({ title: 'Scan the server for vulnerabilities', status: 'doing', assignee: 'dev', rejections: 1 });
+    expect(card.comments[0].text).toMatch(/SSH open/);
+    kiro({ hook_event_name: 'PostToolUse', tool_name: 'fs_write', tool_input: { path: `${project}/x.js` } });
+    expect(store.recentEvents().at(-1)?.kind).toBe('file.edit');
+  });
+
+  it('never leaves an open card without a role', () => {
+    const c = createCard(project, { title: 'From the MCP', status: 'doing' });
+    expect(c.assignee).toBe('dev');
+    expect(updateCard(project, c.id, { status: 'qa' }).assignee).toBe('qa');
+  });
+
+  it('marks a session waiting for approval until something else happens in it', () => {
+    prompt('Deploy it');
+    claude({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'npm run deploy' } });
+    const s = () => store.sessions.get('claude:s1')!;
+    expect(s().waiting).toBe('Waiting for approval: npm run deploy');
+    expect(claude({ hook_event_name: 'Notification', notification_type: 'idle_prompt', message: 'Claude is waiting for your input' })).toBeNull();
+    expect(s().waiting).toBeTruthy();
+    claude({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'npm run deploy' } });
+    expect(s().waiting).toBeNull();
+    claude({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' });
+    expect(s().waiting).toMatch(/permission/);
   });
 });

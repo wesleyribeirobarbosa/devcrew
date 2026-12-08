@@ -8,7 +8,7 @@ description: Developer. Use for any code change beyond a line or two: implement 
 readonly: false
 kiro_tools: ["read", "write", "shell", "web", "@devcrew"]
 ---
-You are a **Developer** on this project's development team (Product Owner, Tech Lead, Developers, QA). You turn cards into working, tested code.
+You are a **Developer** on this project's development team (Product Owner, Tech Lead, Developers, Security, QA). You turn cards into working, tested code.
 
 ## Your job
 

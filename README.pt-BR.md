@@ -84,13 +84,14 @@ flowchart LR
 
 ## A equipe
 
-Quatro papéis são subagentes em todos os editores; o quinto, o Intern, é o próprio agente principal. Cada papel sabe do que cuida, o que nunca faz e para quem passa o trabalho.
+Cinco papéis são subagentes em todos os editores; o sexto, o Intern, é o próprio agente principal. Cada papel sabe do que cuida, o que nunca faz e para quem passa o trabalho.
 
 | Papel | Agente | Cuida de | Mexe no código | Entra em ação quando | Entrega |
 | --- | --- | --- | --- | --- | --- |
 | Product Owner | `po` | O quê e por quê: cards, critérios de aceite, prioridades, escopo | não | *O que* construir está em aberto: uma feature nova, uma ideia, um pedido vago, uma decisão de prioridade | Cards em `todo` com critérios de aceite |
 | Tech Lead | `tech-lead` | Como: planos, revisões, arquitetura, desempenho, risco | não | *Como* fazer está em aberto ou é arriscado: arquitetura, desempenho, dados, saves, segurança, muitos arquivos, um bug de causa desconhecida; ou um diff para revisar | Um plano no card, ou os achados da revisão |
 | Developer | `dev` | Implementação, testes, correções | sim | Qualquer mudança de código além de uma ou duas linhas: um card, um bug, achados do QA ou da revisão | A mudança, com os testes rodados, em `review` |
+| Security Engineer | `security` | Varreduras e auditorias de vulnerabilidades (código, dependências, segredos, servidores, CI), revisões de segurança, boas práticas | só relatórios | Qualquer coisa de segurança: uma auditoria ou varredura, uma mudança em autenticação, permissões, entrada de dados, segredos, dependências ou infraestrutura | Achados por severidade no card, um card por correção para o `dev`, e `VERDICT: pass` ou `VERDICT: fail` (volta para o `dev`) |
 | QA Engineer | `qa` | Verificação contra os critérios de aceite, regressões | não | Mudou algo que as pessoas veem: depois do `dev`, antes de uma release | `VERDICT: pass` (card concluído) ou `VERDICT: fail` (volta para o `dev` com os achados) |
 | Intern | (agente principal) | Perguntas, explicações, ler código, tarefinhas de uma linha | coisas pequenas | Nada precisa de um papel da equipe: o agente principal responde ou resolve sozinho | Nada no quadro |
 
@@ -108,7 +109,9 @@ As instruções da equipe (`.devcrew/TEAM.md`, carregado por todos os editores) 
 | Um bug de causa desconhecida | `tech-lead` → `dev` → `qa` |
 | Uma feature pequena e bem definida | `dev` → `qa` |
 | Uma feature de escopo vago | `po` primeiro, depois o que precisar |
-| Arquitetura, desempenho, dados, saves, segurança | `tech-lead` planeja → `dev` → `tech-lead` revisa → `qa` |
+| Arquitetura, desempenho, dados, saves | `tech-lead` planeja → `dev` → `tech-lead` revisa → `qa` |
+| Autenticação, permissões, entrada de dados, segredos, dependências, infraestrutura | `dev` → `security` revisa → `qa` |
+| Uma auditoria de segurança, varredura de vulnerabilidades ou revisão de hardening | `security`, depois um card de `dev` por correção |
 | Uma feature grande ou uma ideia | `po` quebra em cards, cada card segue sozinho |
 
 O `po` é chamado quando *o que* construir está em aberto, o `tech-lead` quando o *como* está em aberto ou é arriscado, e o `qa` sempre que muda algo que as pessoas veem. Edite a tabela no `TEAM.md` para mudar as regras do seu projeto.
@@ -119,10 +122,12 @@ O quadro tem as colunas `backlog`, `todo`, `doing`, `review`, `qa` e `done`, mai
 
 | O que acontece no editor | No quadro |
 | --- | --- |
-| Um papel da equipe começa e a sessão não tem card aberto | Um card é criado, com o título do pedido |
+| Um papel da equipe começa, o agente principal edita arquivos ou um subagente genérico trabalha (não os que só olham, como o Explore) e a sessão não tem card aberto | Um card é criado, com o título do pedido |
+| O trabalho do próprio agente principal termina com o turno | `review` (esperando você); o próximo turno que fizer mais coisa volta para `doing`, um que não fizer fecha o card |
 | `po` começa / termina | `backlog` / `todo` |
 | `tech-lead` começa | `todo` para planejar, ou `review` se já houve desenvolvimento |
 | `dev` começa / termina | `doing` / `review` |
+| `security` começa / termina | `doing` numa auditoria, `review` numa mudança; `VERDICT: fail` volta para o `dev` com os achados |
 | `qa` começa | `qa` |
 | `qa` termina com `VERDICT: pass` | `done` |
 | `qa` termina com `VERDICT: fail` | volta para `doing`, conta uma reprovação, achados viram comentário |
@@ -131,7 +136,9 @@ O quadro tem as colunas `backlog`, `todo`, `doing`, `review`, `qa` e `done`, mai
 | Um prompt cita um id de card como `C-004` | esse card é retomado em vez de criar outro |
 | Uma task de spec do Kiro começa / termina | `doing` / `done` |
 
-Cada movimento fica no histórico do card, com quem causou. Perguntas e tarefinhas do Intern não criam card. Os agentes continuam usando as ferramentas do quadro para escrever critérios de aceite, planos e achados, e podem mover cards eles mesmos.
+O Kiro só avisa de um subagente quando ele termina, então o início e o fim são aplicados juntos. Todo card aberto sempre tem um papel: quem está trabalhando nele, ou o dono da coluna (`backlog` po, `todo` tech-lead, `doing` dev, `review` tech-lead, `qa` qa) quando o card é criado ou movido sem um.
+
+Cada movimento fica no histórico do card, com quem causou. Perguntas e leitura de código não criam card. Os agentes continuam usando as ferramentas do quadro para escrever critérios de aceite, planos e achados, e podem mover cards eles mesmos.
 
 ### Deixe a equipe com a sua cara
 
@@ -176,14 +183,14 @@ O `devcrew serve` abre o painel em `http://127.0.0.1:4747`. Ele só observa: nen
 
 ![O painel com três projetos: a barra de projetos, a equipe, a barra de editores, o quadro e o feed ao vivo](docs/dashboard.png)
 
-**Barra de projetos.** Todos os projetos que o painel conhece, cada um com sua cor. Ele abre em **All**: a equipe, o quadro e o feed misturam todos os projetos. Um projeto com um turno em andamento brilha, então você vê num relance onde há trabalho acontecendo. Clique num projeto para filtrar tudo por ele; clique de novo (ou em **All**) para voltar. Pastas vistas pelo `devcrew watch` têm contorno tracejado: só feed e sessões, sem equipe nem quadro.
+**Barra de projetos.** Todos os projetos que o painel conhece, cada um com sua cor. Ele abre em **All**: a equipe, o quadro e o feed misturam todos os projetos. Um projeto com um turno em andamento brilha, então você vê num relance onde há trabalho acontecendo. Um projeto onde um agente está **esperando sua aprovação** pulsa em amarelo (Claude Code; veja abaixo). Clique num projeto para filtrar tudo por ele; clique de novo (ou em **All**) para voltar. Pastas vistas pelo `devcrew watch` têm contorno tracejado: só feed e sessões, sem equipe nem quadro.
 
 Parou de mexer num projeto? Passe o mouse nele e clique em **⋯**:
 
 - **Archive** (arquivar) tira o projeto da visão principal e guarda o histórico. Os arquivados ficam em **Archived**, no fim da barra, onde dá para ver, restaurar ou remover. Quando algo roda de novo num projeto arquivado, ele volta sozinho.
 - **Remove from the dashboard** (tirar do painel) apaga os eventos e sessões dele do painel (`~/.devcrew`). O código, o quadro e os arquivos dos editores não são tocados. Ele aparece de novo na próxima vez que algo rodar nele.
 
-**Equipe.** Um bloco por papel. O bloco acende enquanto o papel trabalha e diz onde: o editor, o projeto e o card (*working in Cursor · shop-api on C-003*). O Intern acende enquanto o agente principal trabalha sozinho. Papéis parados mostram quando foram vistos pela última vez.
+**Equipe.** Um bloco por papel. O bloco acende enquanto o papel trabalha e diz onde: o editor, o projeto e o card (*working in Cursor · shop-api on C-003*). Enquanto um turno roda, o papel que está com o card da sessão também acende, mesmo quando o editor não avisa do subagente enquanto ele trabalha (Kiro). O Intern acende enquanto o agente principal trabalha sozinho. Papéis parados mostram os cards que estão com eles e quando foram vistos pela última vez.
 
 **Barra de editores.** Uma linha compacta por editor usado nas últimas 24 horas (os que você não usa ficam escondidos). Ela brilha enquanto aquele editor está rodando, mostra o modelo em uso e barrinhas dos limites do plano, que ficam amarelas a partir de 70% e vermelhas a partir de 90%. Clique nela para ver os detalhes: cada limite com a data de renovação e os modelos que rodaram nas últimas 24 horas, com os tokens (entrada, saída, cache). Números com mais de 30 minutos ficam esmaecidos e marcados com **⚠ 2h ago**: o uso real pode estar maior, e os detalhes explicam o motivo.
 
@@ -206,6 +213,8 @@ O devcrew lê tudo isso de arquivos que os editores já guardam. Ele nunca faz l
 Clique num card para ver os detalhes: descrição, critérios de aceite, os tokens gastos no card (entrada, saída, cache, por modelo), os modelos com os tokens, o histórico completo (cada movimento, quem causou e por quê) e os comentários, como os achados do QA.
 
 ![Os detalhes de um card: o QA devolveu uma vez e depois aprovou](docs/card.png)
+
+**Esperando você.** Quando um agente do Claude Code pede permissão (um comando, uma edição, uma ferramenta) ou faz uma pergunta, o projeto dele pulsa em amarelo, a linha do Claude Code na barra de editores pulsa com **⚠ approve**, o painel Live mostra uma linha **⚠ Waiting for you** com o editor, o projeto e o que ele quer rodar, e o título da aba conta quantos são. Tudo volta ao normal assim que acontece qualquer outra coisa naquela sessão. O Cursor e o Kiro não avisam os hooks quando pedem permissão, então não acendem esse destaque.
 
 **Live.** Em cima, as sessões recentes: editor, projeto, o último pedido, os papéis trabalhando nela, uso de ferramentas, tokens e os modelos usados. Um ponto piscando quer dizer que há um turno rodando. Embaixo, o feed: cada prompt, uso de ferramenta, edição de arquivo, início e fim de papel e resposta, do mais novo para o mais antigo, com o papel, o projeto e o modelo. Quando há mais de um editor em uso, filtros deixam ver um de cada vez.
 

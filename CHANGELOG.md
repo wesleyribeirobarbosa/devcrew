@@ -2,6 +2,15 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.6.0] - 2026-12-08
+
+- **Security Engineer (`security`):** a new role for anything about security: vulnerability scans and audits of code, dependencies, secrets, servers and CI, security reviews of sensitive changes, and secure practices. It rates findings by severity, opens a card per fix for `dev`, and ends with `VERDICT: pass` or `VERDICT: fail` (the card goes back to `dev`). `devcrew sync` adds it to existing projects.
+- **Everything that does work shows on the board:** the main agent editing files itself, or a generic subagent working (Claude Code's general-purpose, Kiro's general-task-execution…), now creates or picks up the session's card, not only the team roles. The main agent's own work goes to `review` at the end of the turn, back to `doing` when the next turn does more, and to `done` when one does not.
+- **Kiro subagents move the board:** Kiro reports a subagent (`invoke_sub_agent`) only when it is done; devcrew now applies its start and finish, so `dev`, `security`, `qa` and the others move cards in Kiro as they do in Claude Code and Cursor. Kiro's `fs_write` counts as a file edit.
+- **Every open card has a role:** a card created or moved without one (for example through the MCP tools) gets the column's owner: `backlog` po, `todo` tech-lead, `doing` dev, `review` tech-lead, `qa` qa. Closed cards keep who had them.
+- **Team tiles match the board:** while a turn runs, the role that has the session's card lights up, even when the editor does not report the subagent while it works. Idle tiles show the cards they hold.
+- **Waiting for your approval:** when a Claude Code agent asks for permission or asks you something, its project pulses amber, the editor bar's Claude Code line pulses with **⚠ approve**, the Live panel shows a **⚠ Waiting for you** row, and the tab title counts them. It needs the new `PermissionRequest` and `Notification` hooks, which `devcrew sync` (and `devcrew watch` for other folders) installs. Cursor and Kiro do not report permission prompts to hooks.
+
 ## [0.5.1] - 2026-12-08
 
 - **Tokens per card count every role:** the Product Owner's and the Tech Lead's work (`backlog`, `todo`) now adds to the card too, not only from the Developer on. Any card a role has worked on shows what it spent.

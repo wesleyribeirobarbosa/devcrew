@@ -71,7 +71,7 @@ export function createMcpServer(project: string, role?: string): McpServer {
         description: z.string().optional(),
         acceptance: z.array(z.string()).optional().describe('Acceptance criteria, one checkable statement each'),
         status: column.optional(),
-        assignee: z.string().optional().describe('Role id: po, tech-lead, dev or qa'),
+        assignee: z.string().optional().describe('Role id: po, tech-lead, dev, security or qa. When left out, the column owner: backlog po, todo tech-lead, doing dev, review tech-lead, qa qa'),
       },
     },
     safely((args: { title: string; description?: string; acceptance?: string[]; status?: (typeof COLUMNS)[number]; assignee?: string }) =>

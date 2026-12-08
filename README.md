@@ -84,13 +84,14 @@ flowchart LR
 
 ## The team
 
-Four roles are subagents in every editor; the fifth, the Intern, is the main agent itself. Each role knows what it owns, what it never does, and whom it hands over to.
+Five roles are subagents in every editor; the sixth, the Intern, is the main agent itself. Each role knows what it owns, what it never does, and whom it hands over to.
 
 | Role | Agent | Owns | Changes code | Steps in when | Hands over |
 | --- | --- | --- | --- | --- | --- |
 | Product Owner | `po` | What and why: cards, acceptance criteria, priorities, scope | no | *What* to build is open: a new feature, an idea, a vague request, a priority call | Cards in `todo` with acceptance criteria |
 | Tech Lead | `tech-lead` | How: plans, reviews, architecture, performance, risk | no | *How* is open or risky: architecture, performance, data, saves, security, many files, a bug with an unknown cause; or a diff to review | A plan on the card, or review findings |
 | Developer | `dev` | Implementation, tests, fixes | yes | Any code change beyond a line or two: a card, a bug, QA or review findings | The change, with tests run, in `review` |
+| Security Engineer | `security` | Vulnerability scans and audits (code, dependencies, secrets, servers, CI), security reviews, secure practices | reports only | Anything about security: an audit or scan, a change to auth, permissions, input, secrets, dependencies or infrastructure | Findings by severity on the card, a card per fix for `dev`, and `VERDICT: pass` or `VERDICT: fail` (back to `dev`) |
 | QA Engineer | `qa` | Verification against the acceptance criteria, regressions | no | Behaviour people see changed: after `dev`, before a release | `VERDICT: pass` (card done) or `VERDICT: fail` (back to `dev` with findings) |
 | Intern | (main agent) | Questions, explanations, reading code, one-line chores | small things | Nothing needs a team role: the main agent answers or fixes it alone | Nothing on the board |
 
@@ -108,7 +109,9 @@ The team instructions (`.devcrew/TEAM.md`, loaded by every editor) tell the main
 | A bug with an unknown cause | `tech-lead` → `dev` → `qa` |
 | A small, well-defined feature | `dev` → `qa` |
 | A feature whose scope is unclear | `po` first, then what it needs |
-| Architecture, performance, data, saves, security | `tech-lead` plan → `dev` → `tech-lead` review → `qa` |
+| Architecture, performance, data, saves | `tech-lead` plan → `dev` → `tech-lead` review → `qa` |
+| Auth, permissions, input, secrets, dependencies, infrastructure | `dev` → `security` review → `qa` |
+| A security audit, vulnerability scan or hardening review | `security`, then a `dev` card per fix |
 | A big feature or an idea | `po` splits it into cards, each card on its own |
 
 The `po` is called when *what* to build is open, the `tech-lead` when *how* is open or risky, the `qa` whenever behaviour people see changes. Edit the table in `TEAM.md` to change the rules for your project.
@@ -119,10 +122,12 @@ The board has columns `backlog`, `todo`, `doing`, `review`, `qa` and `done`, plu
 
 | What happens in the editor | On the board |
 | --- | --- |
-| A team role starts and the session has no open card | A card is created, titled with the user's request |
+| A team role starts, the main agent edits files, or a generic subagent works (not the ones that only look around, like Explore) and the session has no open card | A card is created, titled with the user's request |
+| The main agent's own work ends with the turn | `review` (waiting for you); the next turn that does more takes it back to `doing`, one that does not closes it |
 | `po` starts / finishes | `backlog` / `todo` |
 | `tech-lead` starts | `todo` to plan, or `review` when development already happened |
 | `dev` starts / finishes | `doing` / `review` |
+| `security` starts / ends | `doing` for an audit, `review` for a change; `VERDICT: fail` sends it back to `dev` with the findings |
 | `qa` starts | `qa` |
 | `qa` ends with `VERDICT: pass` | `done` |
 | `qa` ends with `VERDICT: fail` | back to `doing`, rejection counted, findings added as a comment |
@@ -131,7 +136,9 @@ The board has columns `backlog`, `todo`, `doing`, `review`, `qa` and `done`, plu
 | A prompt mentions a card id like `C-004` | that card is picked up instead of a new one |
 | A Kiro spec task starts / finishes | `doing` / `done` |
 
-Every move is kept in the card's history with who caused it. Questions and chores the Intern handles create no card. Agents still use the board tools to write acceptance criteria, plans and findings, and can move cards themselves.
+Kiro reports a subagent only when it is done, so its start and finish are applied together. Every open card always has a role: the one working on it, or the column's owner (`backlog` po, `todo` tech-lead, `doing` dev, `review` tech-lead, `qa` qa) when a card is created or moved without one.
+
+Every move is kept in the card's history with who caused it. Questions and reading code create no card. Agents still use the board tools to write acceptance criteria, plans and findings, and can move cards themselves.
 
 ### Make the team yours
 
@@ -176,14 +183,14 @@ Generated files carry a `generated by devcrew` marker. A file without it is your
 
 ![The dashboard with three projects: the project bar, the team, the editor bar, the board and the live feed](docs/dashboard.png)
 
-**Project bar.** Every project the dashboard knows, each with its own colour. It opens on **All**: the team, the board and the feed mix every project. A project with a turn in progress glows, so you see at a glance where work is happening. Click a project to filter everything to it; click it again (or **All**) to go back. Folders seen through `devcrew watch` have a dashed outline: feed and sessions only, no team or board.
+**Project bar.** Every project the dashboard knows, each with its own colour. It opens on **All**: the team, the board and the feed mix every project. A project with a turn in progress glows, so you see at a glance where work is happening. A project where an agent is **waiting for your approval** pulses amber (Claude Code; see below). Click a project to filter everything to it; click it again (or **All**) to go back. Folders seen through `devcrew watch` have a dashed outline: feed and sessions only, no team or board.
 
 Done with a project for now? Hover it and click **⋯**:
 
 - **Archive** hides it from the main view and keeps its history. Archived projects sit under **Archived** at the end of the bar, where you can view, restore or remove them. When something runs in an archived project again, it comes back on its own.
 - **Remove from the dashboard** deletes its events and sessions from the dashboard (`~/.devcrew`). Its code, its board and its editor files are not touched. It shows up again the next time something runs in it.
 
-**Team.** One tile per role. A tile lights up while its role works and says where: the editor, the project and the card (*working in Cursor · shop-api on C-003*). The Intern lights up while the main agent works alone. Idle roles show when they were last seen.
+**Team.** One tile per role. A tile lights up while its role works and says where: the editor, the project and the card (*working in Cursor · shop-api on C-003*). While a turn runs, the role that has the session's card lights up too, even when the editor does not report the subagent while it works (Kiro). The Intern lights up while the main agent works alone. Idle roles show the cards they hold and when they were last seen.
 
 **Editor bar.** One compact line per editor used in the last 24 hours (editors you don't use stay hidden). It glows while that editor is running, shows the model in use and small bars for the plan's limits, turning amber at 70% and red at 90%. Click it for the details: each limit with its reset date, and the models that ran in the last 24 hours with their tokens (input, output, cache). Numbers more than 30 minutes old are dimmed and marked **⚠ 2h ago**: the real usage may be higher, and the details say why.
 
@@ -206,6 +213,8 @@ devcrew reads these from files the editors already keep. It never signs in anywh
 Click a card for its details: description, acceptance criteria, the tokens spent on the card (input, output, cache, per model), the models with their tokens, the full history (every move, who caused it and why) and the comments, such as QA's findings.
 
 ![A card's details: QA sent it back once, then passed it](docs/card.png)
+
+**Waiting for you.** When a Claude Code agent asks for permission (a command, an edit, a tool) or asks you a question, its project pulses amber, the Claude Code line of the editor bar pulses with **⚠ approve**, the Live panel shows a **⚠ Waiting for you** row with the editor, the project and what it wants to run, and the browser tab title counts them. It calms down as soon as anything else happens in that session. Cursor and Kiro do not report permission prompts to their hooks, so they cannot light it up.
 
 **Live.** On top, the recent sessions: editor, project, the latest request, the roles working in it, tool calls, tokens and the models used. A pulsing dot means a turn is running. Below, the feed: every prompt, tool call, file edit, role start and finish, and reply, newest first, with the role, the project and the model. When more than one editor is in use, filters let you see one at a time.
 

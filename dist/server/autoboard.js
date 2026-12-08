@@ -9,9 +9,13 @@ const START = {
     po: (c) => (c === 'todo' ? 'todo' : 'backlog'),
     'tech-lead': (c) => (c === 'doing' || c === 'review' || c === 'qa' ? 'review' : 'todo'),
     dev: () => 'doing',
+    // Security reviews a change that is built, or audits on its own card.
+    security: (c) => (c === 'review' || c === 'qa' ? 'review' : 'doing'),
     qa: () => 'qa',
 };
-const NEW_STATUS = { po: 'backlog', 'tech-lead': 'todo', dev: 'doing', qa: 'qa' };
+const NEW_STATUS = { po: 'backlog', 'tech-lead': 'todo', dev: 'doing', security: 'doing', qa: 'qa' };
+/** Editors' own subagents that only look around (no card for them): Explore, Plan, Kiro's context-gatherer… */
+const LOOKING = /explore|context|gather|guide|plan|search|research|statusline/i;
 export const CANCEL_WORDS = /\b(cancel(a|ar|e|led)?|esquece|deixa (pra|para) l[aá]|desist[ea]|abort(a|ar)?|para tudo|n[aã]o precisa mais|drop it|never ?mind|forget it)\b/i;
 export function verdict(text) {
     let last = null;
@@ -27,6 +31,8 @@ export function verdict(text) {
  */
 export class AutoBoard {
     roleCache = new Map();
+    /** Sessions whose main agent did work in the current turn (edits, generic subagents). */
+    worked = new Set();
     /** The tokens each session had already spent, to charge cards only with what comes after. */
     seen = new Map();
     /** Sessions already known (loaded from disk) start from what they had spent, not from zero. */
@@ -84,8 +90,8 @@ export class AutoBoard {
             // A locked or broken board must never break event intake.
         }
     }
-    apply(project, e, s) {
-        const key = s ? s.key : e.session ? `${e.source}:${e.session}` : null;
+    apply(project, e, s, sessionKey) {
+        const key = sessionKey ?? (s ? s.key : e.session ? `${e.source}:${e.session}` : null);
         const roles = this.roles(project);
         const role = findRole(roles, e.role);
         const team = role && !role.main ? role : null;
@@ -106,24 +112,52 @@ export class AutoBoard {
             }
             return null;
         };
+        const mainRole = roles.find((r) => r.main)?.id ?? null;
+        /**
+         * Work outside the team's roles (the main agent editing files, a generic subagent) still gets
+         * a card: the session's open card, or a new one titled with the request.
+         */
+        const work = (note) => {
+            this.worked.add(key);
+            const card = current() ?? linkRefs();
+            if (!card) {
+                const title = clip(s?.prompt || s?.last || e.title || 'Work', 90);
+                createCard(project, { title, description: s?.prompt && s.prompt.length > 90 ? s.prompt : '', status: 'doing', assignee: mainRole, session: key }, 'devcrew', note);
+                return;
+            }
+            // Planned or handed-back work the main agent picks up again.
+            if (card.status !== 'doing' && (card.status === 'backlog' || card.status === 'todo' || ((card.status === 'review' || card.status === 'qa') && (!card.assignee || card.assignee === mainRole))))
+                updateCard(project, card.id, { status: 'doing', assignee: mainRole }, 'devcrew', note);
+        };
+        const mainWorking = !team && (!s || !s.active.some((r) => { const x = findRole(roles, r); return x && !x.main; }));
+        // Kiro reports a subagent once, when it is done: it started too.
+        if (e.source === 'kiro' && e.kind === 'subagent.stop')
+            this.apply(project, { ...e, kind: 'subagent.start', source: 'devcrew' }, s, key);
         switch (e.kind) {
             case 'prompt': {
                 const open = current();
                 if (open && CANCEL_WORDS.test(e.detail ?? e.title)) {
-                    updateCard(project, open.id, { status: 'cancelled', assignee: null }, 'human', `cancelled: "${clip(e.detail ?? e.title, 120)}"`);
+                    updateCard(project, open.id, { status: 'cancelled' }, 'human', `cancelled: "${clip(e.detail ?? e.title, 120)}"`);
                     return;
                 }
                 linkRefs();
                 return;
             }
             case 'tool':
-            case 'file.edit':
                 if (e.tool && /board_/.test(e.tool))
                     linkRefs();
                 return;
+            case 'file.edit':
+                if (mainWorking)
+                    work(`work started in ${where}`);
+                return;
             case 'subagent.start': {
-                if (!team)
+                if (!team) {
+                    // A generic subagent (general-purpose, general-task-execution…) doing work for the request.
+                    if (e.role && !findRole(roles, e.role)?.main && !LOOKING.test(e.role))
+                        work(`${e.role} started in ${where}`);
                     return;
+                }
                 const card = current() ?? linkRefs();
                 if (!card) {
                     const title = clip(s?.prompt || s?.last || e.detail || `${team.title} work`, 90);
@@ -141,13 +175,26 @@ export class AutoBoard {
                 if (!card)
                     return;
                 if (team.id === 'po' && card.status === 'backlog')
-                    updateCard(project, card.id, { status: 'todo' }, 'po', 'Product Owner finished the card');
+                    updateCard(project, card.id, { status: 'todo', assignee: 'tech-lead' }, 'po', 'Product Owner finished the card');
                 if (team.id === 'dev' && card.status === 'doing')
-                    updateCard(project, card.id, { status: 'review' }, 'devcrew', 'Developer finished');
+                    updateCard(project, card.id, { status: 'review', assignee: 'dev' }, 'devcrew', 'Developer finished');
+                if (team.id === 'security') {
+                    const v = verdict(e.detail);
+                    if (v === 'fail') {
+                        updateCard(project, card.id, { status: 'doing', assignee: 'dev', reject: true }, 'security', 'Security found problems');
+                        if (e.detail)
+                            commentCard(project, card.id, 'security', `Security findings:\n${e.detail}`);
+                    }
+                    else if (card.status === 'doing') {
+                        updateCard(project, card.id, { status: 'review', assignee: 'security' }, 'security', 'Security check finished');
+                        if (e.detail)
+                            commentCard(project, card.id, 'security', e.detail);
+                    }
+                }
                 if (team.id === 'qa') {
                     const v = verdict(e.detail);
                     if (v === 'pass')
-                        updateCard(project, card.id, { status: 'done', assignee: null }, 'qa', 'QA passed');
+                        updateCard(project, card.id, { status: 'done', assignee: 'qa' }, 'qa', 'QA passed');
                     if (v === 'fail') {
                         updateCard(project, card.id, { status: 'doing', assignee: 'dev', reject: true }, 'qa', 'QA rejected');
                         if (e.detail)
@@ -159,9 +206,16 @@ export class AutoBoard {
             case 'stop': {
                 if (s && s.active.some((r) => findRole(roles, r) && !findRole(roles, r).main))
                     return;
+                const worked = this.worked.delete(key);
                 const card = current();
+                // The main agent's own work is handed back to you at the end of the turn; the next turn
+                // that does more picks it up again, and one that does not closes it.
+                if (card && worked && card.status === 'doing' && (!card.assignee || card.assignee === mainRole)) {
+                    updateCard(project, card.id, { status: 'review', assignee: card.assignee ?? mainRole }, 'devcrew', 'turn finished, waiting for you');
+                    return;
+                }
                 if (card && (card.status === 'review' || card.status === 'qa')) {
-                    updateCard(project, card.id, { status: 'done', assignee: null }, 'devcrew', 'turn finished with the work handed over');
+                    updateCard(project, card.id, { status: 'done' }, 'devcrew', 'turn finished with the work handed over');
                 }
                 return;
             }
@@ -183,6 +237,6 @@ export class AutoBoard {
         if (e.ok === false)
             updateCard(project, card.id, { status: 'doing' }, 'devcrew', 'Kiro task failed');
         else
-            updateCard(project, card.id, { status: 'done', assignee: null }, 'devcrew', 'Kiro task done');
+            updateCard(project, card.id, { status: 'done', assignee: 'dev' }, 'devcrew', 'Kiro task done');
     }
 }

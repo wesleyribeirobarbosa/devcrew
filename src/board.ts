@@ -33,6 +33,24 @@ export interface CardTokens {
   turns: number;
 }
 
+/** Who owns an open column when nobody says: every open card always has a role. */
+export const COLUMN_OWNER: Partial<Record<Column, string>> = { backlog: 'po', todo: 'tech-lead', doing: 'dev', review: 'tech-lead', qa: 'qa' };
+
+/** The last role that moved a card, from its history (for closed cards without an assignee). */
+function lastRole(card: Pick<Card, 'history'>): string | null {
+  for (let i = card.history.length - 1; i >= 0; i--) {
+    const by = card.history[i].by;
+    if (by && by !== 'devcrew' && by !== 'human' && by !== 'agent') return by;
+  }
+  return null;
+}
+
+/** An open card is always with a role: the one given, or the column's owner. A closed card keeps who had it. */
+function ensureAssignee(card: Card) {
+  if (card.assignee) return;
+  card.assignee = COLUMN_OWNER[card.status] ?? lastRole(card);
+}
+
 export interface Card {
   id: string;
   title: string;
@@ -80,6 +98,7 @@ export function readBoard(project: string): Board {
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as Board;
     if (!Array.isArray(parsed.cards)) return emptyBoard();
     const cards = parsed.cards.map((c) => ({ ...c, history: c.history ?? [], rejections: c.rejections ?? 0, session: c.session ?? null, tokens: c.tokens ?? {}, comments: c.comments ?? [], acceptance: c.acceptance ?? [] }));
+    for (const c of cards) ensureAssignee(c);
     return { version: 1, next: parsed.next || cards.length + 1, cards };
   } catch {
     throw new BoardError(`Could not read ${file}: it is not valid JSON.`);
@@ -159,6 +178,7 @@ export function createCard(project: string, input: NewCard, by = 'agent', note?:
       updatedAt: now(),
     };
     card.history.push({ at: now(), from: null, to: card.status, by, ...(note ? { note } : {}) });
+    ensureAssignee(card);
     b.next += 1;
     b.cards.push(card);
     return card;
@@ -180,12 +200,16 @@ export function updateCard(project: string, id: string, patch: CardPatch, by = '
     }
     if (patch.description !== undefined) card.description = patch.description;
     if (patch.acceptance !== undefined) card.acceptance = patch.acceptance.map((s) => s.trim()).filter(Boolean);
-    if (patch.status !== undefined && patch.status !== card.status) {
-      card.history.push({ at: now(), from: card.status, to: patch.status, by, ...(note ? { note } : {}) });
-      card.status = patch.status;
+    const moved = patch.status !== undefined && patch.status !== card.status;
+    if (moved) {
+      card.history.push({ at: now(), from: card.status, to: patch.status!, by, ...(note ? { note } : {}) });
+      card.status = patch.status!;
     }
     if (patch.reject) card.rejections += 1;
     if (patch.assignee !== undefined) card.assignee = patch.assignee || null;
+    // Moved to another open column without saying who has it now: that column's owner.
+    else if (moved && COLUMN_OWNER[card.status]) card.assignee = COLUMN_OWNER[card.status]!;
+    ensureAssignee(card);
     if (patch.session !== undefined) card.session = patch.session;
     card.updatedAt = now();
     return card;
