@@ -45,6 +45,8 @@ export interface CrewEvent {
   models?: Record<string, Tokens>;
   /** Board card ids (C-001…) mentioned by the event. */
   refs?: string[];
+  /** kind "subagent.stop": the role's last `VERDICT: pass|fail`, read from its full reply (the detail may be clipped). */
+  verdict?: 'pass' | 'fail';
 }
 
 export interface HookEnvelope {
@@ -68,11 +70,33 @@ export function clip(value: unknown, max = 400): string {
   return flat.length > max ? flat.slice(0, max - 1) + '…' : flat;
 }
 
-/** Like clip, but keeps line breaks: for prompts, replies and findings people read in full. */
+const TAIL = 400;
+/**
+ * Like clip, but keeps line breaks: for prompts, replies and findings people read in full.
+ * A long text keeps its end too (roles finish with their verdict): the head, "…", the last lines.
+ */
 export function clipText(value: unknown, max = 4000): string {
   const s = typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
   const tidy = s.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
-  return tidy.length > max ? tidy.slice(0, max - 1) + '…' : tidy;
+  if (tidy.length <= max) return tidy;
+  if (max < 1000) return tidy.slice(0, max - 1) + '…';
+  return `${tidy.slice(0, max - TAIL - 3).trimEnd()}\n…\n${tidy.slice(-TAIL).trimStart()}`;
+}
+
+/** The last `VERDICT: pass` or `VERDICT: fail` in a text (QA and Security end with one). */
+export function verdict(text: unknown): 'pass' | 'fail' | null {
+  const s = typeof text === 'string' ? text : text == null ? '' : JSON.stringify(text);
+  let last: 'pass' | 'fail' | null = null;
+  for (const m of s.matchAll(/VERDICT:\s*\**\s*(pass|fail)/gi)) last = m[1].toLowerCase() as 'pass' | 'fail';
+  return last;
+}
+
+/** Sets the event's detail (clipped) and its verdict (from the whole text). */
+function reply(e: CrewEvent, text: unknown) {
+  if (text == null || text === '') return;
+  e.detail = clipText(text, 2000);
+  const v = verdict(text);
+  if (v) e.verdict = v;
 }
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'edit', 'write', 'fsWrite', 'fsAppend', 'fs_write', 'fs_append', 'strReplace', 'str_replace', 'create_file', 'delete_file', 'deleteFile']);
@@ -178,7 +202,7 @@ function claude(env: HookEnvelope, d: any): CrewEvent {
       e.kind = 'subagent.stop';
       e.role = d.agent_type || e.role;
       e.title = `${d.agent_type || 'subagent'} finished`;
-      if (d.last_assistant_message) e.detail = clipText(d.last_assistant_message, 2000);
+      reply(e, d.last_assistant_message);
       break;
     case 'Stop':
       e.kind = 'stop';
@@ -239,7 +263,7 @@ function cursor(env: HookEnvelope, d: any): CrewEvent {
       e.kind = 'subagent.stop';
       e.role = d.subagent_type || e.role;
       e.title = `${d.subagent_type || 'subagent'} ${d.status || 'finished'}`;
-      if (d.summary) e.detail = clipText(d.summary, 2000);
+      reply(e, d.summary);
       break;
     case 'afterAgentResponse':
       e.kind = 'response';
@@ -278,6 +302,22 @@ function kiro(env: HookEnvelope, d: any): CrewEvent {
       e.title = clip(d.prompt, 200);
       e.detail = clipText(d.prompt, 4000);
       break;
+    case 'PreToolUse': {
+      // Only subagents matter before they run (the hook forwards nothing else): the start.
+      const agent = kiroSubagent(d.tool_name, d.tool_input);
+      e.tool = d.tool_name;
+      if (!agent) {
+        e.title = 'PreToolUse';
+        break;
+      }
+      e.kind = 'subagent.start';
+      e.role = agent;
+      e.title = `${agent} started`;
+      const i = d.tool_input && typeof d.tool_input === 'object' ? d.tool_input : {};
+      const task = i.prompt ?? i.task ?? i.query ?? i.instructions;
+      if (task) e.detail = clipText(task, 2000);
+      break;
+    }
     case 'PostToolUse': {
       const agent = kiroSubagent(d.tool_name, d.tool_input);
       if (agent) {
@@ -285,8 +325,7 @@ function kiro(env: HookEnvelope, d: any): CrewEvent {
         e.role = agent;
         e.tool = d.tool_name;
         e.title = `${agent} finished`;
-        const out = d.tool_response ?? d.tool_output ?? d.result ?? d.output;
-        if (out != null) e.detail = clipText(out, 2000);
+        reply(e, d.tool_response ?? d.tool_output ?? d.result ?? d.output);
         break;
       }
       const t = describeTool(d.tool_name, d.tool_input);

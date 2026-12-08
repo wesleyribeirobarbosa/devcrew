@@ -19,7 +19,7 @@ Você escreve os papéis uma vez. O devcrew transforma esses papéis em subagent
 
 - **Uma equipe, todos os editores.** `po`, `tech-lead`, `dev` e `qa` viram subagentes no Claude Code (`.claude/agents`), no Cursor (`.cursor/agents`) e no Kiro (`.kiro/agents`), gerados dos mesmos arquivos em `.devcrew/roles`.
 - **Um quadro que anda sozinho.** Chamar um papel cria o card, cada papel move o card, o veredito do QA conclui ou reprova, e "cancela" descarta. Tudo a partir dos hooks dos editores. Os agentes escrevem critérios e achados por um servidor MCP, então o mesmo card segue o trabalho do Cursor para o Claude Code e para o Kiro.
-- **Um painel ao vivo.** Os hooks dos editores mandam cada prompt, uso de ferramenta, edição de arquivo e início/fim de subagente para `http://127.0.0.1:4747`. Você vê todos os projetos de uma vez, qual papel está trabalhando, onde, em quê e com qual modelo, e o quanto cada editor está perto do limite do plano. Quando o agente principal trabalha sozinho (uma pergunta, uma olhada rápida), ele aparece como **Intern** (estagiário).
+- **Um painel ao vivo.** Os hooks dos editores mandam cada prompt, uso de ferramenta, edição de arquivo e início/fim de subagente para `http://127.0.0.1:4747`. Você vê todos os projetos de uma vez, qual papel está trabalhando, onde, em quê e com qual modelo, e o quanto cada editor está perto do limite do plano. O agente principal aparece como **Coordinator** (coordenador): ele conversa com você, chama os papéis e cuida do quadro, e acende quando trabalha sozinho (uma pergunta, uma olhada rápida).
 - **Os papéis certos, não todos.** As instruções da equipe dizem ao agente principal para chamar só os papéis que a tarefa precisa: um erro de digitação não precisa de ninguém, um bug claro precisa de `dev` e `qa`, uma feature vaga começa pelo `po`.
 - **Só monitora.** O painel não tem botões que iniciam agentes ou mudam o seu código. Os únicos botões arrumam a própria visão dele: arquivar um projeto ou tirá-lo do painel.
 - **Só local.** O servidor escuta em 127.0.0.1, recusa outros hosts e origens e guarda o log em `~/.devcrew`.
@@ -46,7 +46,9 @@ Reinicie o Claude Code, o Cursor e o Kiro (ou reabra o projeto) para eles carreg
 
 > Usa o po para transformar "um modo de desafio diário" em cards.
 
-Instale o devcrew de forma global: os editores iniciam o servidor MCP com o comando `devcrew`, então ele precisa ficar no PATH. A URL acima sempre aponta para a [release mais recente](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest). Para atualizar, rode o mesmo comando e depois `devcrew sync` em cada projeto (o painel que estiver rodando é trocado pela versão nova sozinho). (Evite `npm install -g github:…`: versões recentes do npm instalam isso como link para uma pasta temporária que depois some.)
+Instale o devcrew de forma global: os editores iniciam o servidor MCP com o comando `devcrew`, então ele precisa ficar no PATH. A URL acima sempre aponta para a [release mais recente](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest). Para atualizar, rode `devcrew update`: ele instala a release mais recente, sincroniza todos os projetos e reinicia o painel na versão nova (`devcrew sync --all` faz a sincronização à mão). (Evite `npm install -g github:…`: versões recentes do npm instalam isso como link para uma pasta temporária que depois some.)
+
+Para tirar o devcrew de todos os projetos e da sua máquina, rode `devcrew uninstall` (veja [Desinstalar](#desinstalar)).
 
 ### Qualquer projeto, qualquer jeito
 
@@ -82,7 +84,7 @@ flowchart LR
 
 ## A equipe
 
-Cinco papéis são subagentes em todos os editores; o sexto, o Intern, é o próprio agente principal. Cada papel sabe do que cuida, o que nunca faz e para quem passa o trabalho.
+Cinco papéis são subagentes em todos os editores; o sexto, o Coordinator, é o próprio agente principal. Cada papel sabe do que cuida, o que nunca faz e para quem passa o trabalho.
 
 | Papel | Agente | Cuida de | Mexe no código | Entra em ação quando | Entrega |
 | --- | --- | --- | --- | --- | --- |
@@ -91,9 +93,9 @@ Cinco papéis são subagentes em todos os editores; o sexto, o Intern, é o pró
 | Developer | `dev` | Implementação, testes, correções | sim | Qualquer mudança de código além de uma ou duas linhas: um card, um bug, achados do QA ou da revisão | A mudança, com os testes rodados, em `review` |
 | Security Engineer | `security` | Varreduras e auditorias de vulnerabilidades (código, dependências, segredos, servidores, CI), revisões de segurança, boas práticas | só relatórios | Qualquer coisa de segurança: uma auditoria ou varredura, uma mudança em autenticação, permissões, entrada de dados, segredos, dependências ou infraestrutura | Achados por severidade no card, um card por correção para o `dev`, e `VERDICT: pass` ou `VERDICT: fail` (volta para o `dev`) |
 | QA Engineer | `qa` | Verificação contra os critérios de aceite, regressões | não | Mudou algo que as pessoas veem: depois do `dev`, antes de uma release | `VERDICT: pass` (card concluído) ou `VERDICT: fail` (volta para o `dev` com os achados) |
-| Intern | (agente principal) | Perguntas, explicações, ler código, tarefinhas de uma linha | coisas pequenas | Nada precisa de um papel da equipe: o agente principal responde ou resolve sozinho | Nada no quadro |
+| Coordinator | (agente principal) | Conversar com você, chamar os papéis da equipe, cuidar do quadro, perguntas, explicações, tarefinhas de uma linha | coisas pequenas | Sempre: decide quais papéis um pedido precisa, e responde ou resolve sozinho as coisas pequenas | O pedido encaminhado aos papéis certos; nada no quadro para uma pergunta |
 
-O Intern não é um subagente: é como o painel mostra o agente principal trabalhando sozinho, então até uma pergunta acende alguma coisa.
+O Coordinator não é um subagente: é como o painel mostra o agente principal, que orquestra os outros papéis e trabalha sozinho nas coisas pequenas, então até uma pergunta acende alguma coisa.
 
 ### Quem é chamado
 
@@ -101,7 +103,7 @@ As instruções da equipe (`.devcrew/TEAM.md`, carregado por todos os editores) 
 
 | A tarefa | Papéis |
 | --- | --- |
-| Uma pergunta, ler código | nenhum (o Intern) |
+| Uma pergunta, ler código | nenhum (o Coordinator) |
 | Erro de digitação, texto, config, correção de uma linha | nenhum, ou `dev` |
 | Um bug claro | `dev` → `qa` |
 | Um bug de causa desconhecida | `tech-lead` → `dev` → `qa` |
@@ -134,7 +136,7 @@ O quadro tem as colunas `backlog`, `todo`, `doing`, `review`, `qa` e `done`, mai
 | Um prompt cita um id de card como `C-004` | esse card é retomado em vez de criar outro |
 | Uma task de spec do Kiro começa / termina | `doing` / `done` |
 
-O Kiro só avisa de um subagente quando ele termina, então o início e o fim são aplicados juntos. Todo card aberto sempre tem um papel: quem está trabalhando nele, ou o dono da coluna (`backlog` po, `todo` tech-lead, `doing` dev, `review` tech-lead, `qa` qa) quando o card é criado ou movido sem um.
+O Kiro avisa do início de um subagente por um hook `PreToolUse` na ferramenta que o roda, e do fim quando essa ferramenta retorna, então as chamadas de ferramenta do próprio subagente contam para o papel dele. Projetos com hooks do Kiro de antes disso (rode `devcrew sync` para atualizá-los) só avisam do fim, e aí o início e o fim são aplicados juntos. Todo card aberto sempre tem um papel: quem está trabalhando nele, ou o dono da coluna (`backlog` po, `todo` tech-lead, `doing` dev, `review` tech-lead, `qa` qa) quando o card é criado ou movido sem um.
 
 Cada movimento fica no histórico do card, com quem causou. Perguntas e leitura de código não criam card. Os agentes continuam usando as ferramentas do quadro para escrever critérios de aceite, planos e achados, e podem mover cards eles mesmos.
 
@@ -160,7 +162,7 @@ Depois rode `devcrew sync`. `readonly: true` bloqueia edição de arquivos no Cl
 
 ## O que o `devcrew init` escreve
 
-**Suas pastas estão seguras.** O devcrew só adiciona os próprios arquivos e faz merge das entradas dele nos arquivos compartilhados. Ele nunca apaga arquivo nem pasta em `.claude`, `.cursor` ou `.kiro`, nunca mexe nos seus agentes, regras, comandos, steering, specs ou hooks, e mantém toda configuração, hook e servidor MCP que você já tem quando faz merge do `settings.json` e dos `mcp.json`. Um arquivo seu com o mesmo nome de um do devcrew é pulado (e avisado); com `--force` ele é substituído e o seu fica ao lado como `.bak`. Um JSON que ele não consegue ler fica intocado.
+**Suas pastas estão seguras.** O devcrew só adiciona os próprios arquivos e faz merge das entradas dele nos arquivos compartilhados. Ele nunca apaga arquivo nem pasta em `.claude`, `.cursor` ou `.kiro`, nunca mexe nos seus agentes, regras, comandos, steering, specs ou hooks, e mantém toda configuração, hook e servidor MCP que você já tem quando faz merge do `settings.json` e dos `mcp.json`. Um arquivo seu com o mesmo nome de um do devcrew é pulado (e avisado); com `--force` ele é substituído e o seu fica ao lado como `.bak`. Um JSON que ele não consegue ler fica intocado. Só o `devcrew uninstall` apaga algo, e só o que o devcrew criou (veja [Desinstalar](#desinstalar)).
 
 | Arquivo | Editor | Observação |
 | --- | --- | --- |
@@ -179,7 +181,7 @@ Arquivos gerados levam a marca `generated by devcrew`. Um arquivo sem ela é seu
 
 ## O painel
 
-Ele roda sozinho em `http://127.0.0.1:4747` (veja o [Começo rápido](#começo-rápido)). Ele só observa: nenhum botão inicia agente ou muda o seu código. De cima para baixo:
+Ele roda sozinho em `http://127.0.0.1:4747` (veja o [Começo rápido](#começo-rápido)). O devcrew não inicia com o sistema operacional: o painel sobe quando um editor abre um projeto devcrew ou um hook dispara. Ele só observa: nenhum botão inicia agente ou muda o seu código. De cima para baixo:
 
 ![O painel com três projetos: a barra de projetos, a equipe, a barra de editores, o quadro e o feed ao vivo](docs/dashboard.png)
 
@@ -190,7 +192,7 @@ Parou de mexer num projeto? Passe o mouse nele e clique em **⋯**:
 - **Archive** (arquivar) tira o projeto da visão principal e guarda o histórico. Os arquivados ficam em **Archived**, no fim da barra, onde dá para ver, restaurar ou remover. Quando algo roda de novo num projeto arquivado, ele volta sozinho.
 - **Remove from the dashboard** (tirar do painel) apaga os eventos e sessões dele do painel (`~/.devcrew`). O código, o quadro e os arquivos dos editores não são tocados. Ele aparece de novo na próxima vez que algo rodar nele.
 
-**Equipe.** Um bloco por papel. O bloco acende enquanto o papel trabalha e diz onde: o editor, o projeto e o card (*working in Cursor · shop-api on C-003*). Enquanto um turno roda, o papel que está com o card da sessão também acende, mesmo quando o editor não avisa do subagente enquanto ele trabalha (Kiro). O Intern acende enquanto o agente principal trabalha sozinho. Papéis parados mostram os cards que estão com eles e quando foram vistos pela última vez.
+**Equipe.** Um bloco por papel. O bloco acende enquanto o papel trabalha e diz onde: o editor, o projeto e o card (*working in Cursor · shop-api on C-003*). Enquanto um turno roda, o papel que está com o card da sessão também acende, mesmo quando o editor não avisa do subagente enquanto ele trabalha (Kiro). O Coordinator acende enquanto o agente principal trabalha sozinho. Papéis parados mostram os cards que estão com eles e quando foram vistos pela última vez.
 
 **Barra de editores.** Uma linha compacta por editor usado nas últimas 24 horas (os que você não usa ficam escondidos). Ela brilha enquanto aquele editor está rodando, mostra o modelo em uso e barrinhas dos limites do plano, que ficam amarelas a partir de 70% e vermelhas a partir de 90%. Clique nela para ver os detalhes: cada limite com a data de renovação e os modelos que rodaram nas últimas 24 horas, com os tokens (entrada, saída, cache). Números com mais de 30 minutos ficam esmaecidos e marcados com **⚠ 2h ago**: o uso real pode estar maior, e os detalhes explicam o motivo.
 
@@ -198,7 +200,7 @@ Parou de mexer num projeto? Passe o mouse nele e clique em **⋯**:
 | --- | --- | --- |
 | Claude Code | Janela de 5 horas e semana: salvas pelo app desktop do Claude quando ele abre, quando um limite é atingido e quando a janela de 5 horas renova (não continuamente, então podem ficar para trás), ou enviadas pelo `devcrew statusline` quando você usa o Claude Code no terminal (logins Pro e Max). Vale o mais recente | Lidos do transcript da sessão, subagentes incluídos |
 | Cursor | Não fica na sua máquina: o Cursor guarda o uso do plano nos servidores dele (cursor.com/dashboard) | Pelos hooks, com tokens de cada resposta |
-| Kiro | Créditos usados, limite e data de renovação, lidos do arquivo de configurações do próprio Kiro | O modelo escolhido no Kiro |
+| Kiro | Créditos usados, limite e data de renovação, lidos do arquivo de configurações do próprio Kiro | O modelo escolhido no Kiro. O Kiro não informa tokens aos hooks, então cards e sessões do Kiro mostram só os modelos, sem contagem de tokens |
 
 O devcrew lê tudo isso de arquivos que os editores já guardam. Ele nunca faz login em lugar nenhum e nunca manda esses dados para fora.
 
@@ -210,7 +212,7 @@ O devcrew lê tudo isso de arquivos que os editores já guardam. Ele nunca faz l
 - os modelos que trabalharam nele, e `⚡ 120k`: os tokens gastos nele até agora, por todos os papéis, desde que um papel pega o card até ele ficar pronto;
 - um destaque por alguns segundos depois que ele se move. Cards cancelados ficam riscados embaixo de `done`.
 
-Clique num card para ver os detalhes: descrição, critérios de aceite, os tokens gastos no card (entrada, saída, cache, por modelo), os modelos com os tokens, o histórico completo (cada movimento, quem causou e por quê) e os comentários, como os achados do QA.
+Clique num card para ver os detalhes: descrição, critérios de aceite, os tokens gastos no card (entrada, saída, cache, por modelo), os modelos com os tokens, **modelos por etapa** (para cada coluna por onde o card passou: os papéis que trabalharam ali e os modelos que usaram, com tokens, por exemplo *doing · Developer · Opus 120k, Sonnet 3k* e *qa · QA · Sonnet 40k*; uma coluna sem nada informado diz *no model reported*; o Cursor e o Kiro muitas vezes dão o modelo sem tokens, que então aparece sem contagem), o histórico completo (cada movimento, quem causou e por quê) e os comentários, como os achados do QA.
 
 ![Os detalhes de um card: o QA devolveu uma vez e depois aprovou](docs/card.png)
 
@@ -223,6 +225,8 @@ Clique num card para ver os detalhes: descrição, critérios de aceite, os toke
 ```text
 devcrew init [dir]     Add the team to a project and set up every editor
 devcrew sync [dir]     Rewrite the editor files (after editing a role, or updating devcrew)
+devcrew sync --all     Sync every project the dashboard knows
+devcrew update [--check]  Install the latest release, sync every project, restart the dashboard
 devcrew serve          Run the dashboard in this terminal (not needed: it starts on its own)
 devcrew serve --background  Start it in the background and return
 devcrew status         Is the dashboard running, which version, where
@@ -231,14 +235,36 @@ devcrew watch [--off]  Also show Claude Code and Cursor activity in every other 
 devcrew statusline [--off]  Send Claude Code's plan limits (5-hour window, week) to the dashboard
 devcrew projects       List the projects the dashboard knows
 devcrew mcp            Run the board MCP server (editors start this themselves)
+devcrew uninstall [dir...]  Remove devcrew from every project, your user folder and npm (asks first)
 
 --tools claude,cursor,kiro   Only these editors (default: all three)
 --force                      Overwrite agent files that devcrew did not create
 --port <n>                   Dashboard port (default 4747, or DEVCREW_PORT)
 --open                       Open the dashboard in the browser
+--yes                        uninstall: do not ask
+--keep-package               uninstall: keep the npm package installed
 ```
 
 O painel acompanha todo projeto onde você rodou `devcrew init`. Um projeto que já tem os hooks do devcrew também entra sozinho quando uma sessão começa nele.
+
+## Desinstalar
+
+Um comando tira o devcrew de tudo:
+
+```bash
+devcrew uninstall
+```
+
+Primeiro ele lista o que vai remover e pergunta `Remove devcrew from everything listed above? [y/N]`. Nada muda se você não responder `y`. Depois ele:
+
+- para o painel;
+- limpa todo projeto que o painel conhece, a pasta atual se ela tiver um `.devcrew/`, e qualquer pasta que você indicar (`devcrew uninstall ../outro-repo`): apaga os agentes, regras, steering e hooks do Kiro que têm a marca `generated by devcrew`, tira os hooks do devcrew do `.claude/settings.json`, o servidor `devcrew` dos arquivos `mcp.json` e o bloco dele do `CLAUDE.md`, e remove as pastas `.claude`, `.cursor` e `.kiro` só quando elas ficam vazias;
+- apaga a pasta `.devcrew/` de cada projeto, **incluindo o quadro (`board.json`), os seus papéis e o `TEAM.md`**. Faça commit ou copie antes se quiser guardar;
+- tira os hooks e a status line do devcrew do `~/.claude/settings.json` (a sua status line anterior volta) e os hooks dele do `~/.cursor/hooks.json`;
+- apaga o `~/.devcrew` (o log do painel, os eventos e a lista de projetos);
+- roda `npm uninstall -g devcrew`. Se isso falhar, ele mostra o comando para você rodar.
+
+Os seus arquivos ficam: agentes, regras, comandos, specs, configurações, hooks, servidores MCP e o seu texto no `CLAUDE.md`. Um JSON que ele não consegue ler fica intocado e é marcado com `!`; aí a última linha diz o que falta remover à mão e o comando sai com código 1. `--yes` (ou `-y`) pula a pergunta, para scripts. `--keep-package` mantém o pacote do npm instalado. Depois, reinicie o Claude Code, o Cursor e o Kiro para eles largarem os hooks e o servidor MCP.
 
 ## Privacidade
 

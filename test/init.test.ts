@@ -23,13 +23,14 @@ describe('init and sync', () => {
       expect(existsSync(join(p, '.devcrew/roles', `${role}.md`))).toBe(true);
       for (const dir of ['.claude/agents', '.cursor/agents', '.kiro/agents']) expect(existsSync(join(p, dir, `${role}.md`))).toBe(true);
     }
-    for (const dir of ['.claude/agents', '.cursor/agents', '.kiro/agents']) expect(existsSync(join(p, dir, 'intern.md'))).toBe(false);
-    expect(existsSync(join(p, '.devcrew/roles/intern.md'))).toBe(true);
+    for (const dir of ['.claude/agents', '.cursor/agents', '.kiro/agents']) expect(existsSync(join(p, dir, 'coordinator.md'))).toBe(false);
+    expect(existsSync(join(p, '.devcrew/roles/coordinator.md'))).toBe(true);
     expect(read(join(p, '.claude/agents/qa.md'))).toMatch(/disallowedTools: "Write, Edit, NotebookEdit"/);
     expect(read(join(p, '.cursor/agents/qa.md'))).toMatch(/readonly: true/);
     expect(read(join(p, '.kiro/agents/dev.md'))).toMatch(/tools: \["read", "write", "shell", "web", "@devcrew"\]/);
     expect(json(join(p, '.mcp.json')).mcpServers.devcrew).toEqual({ type: 'stdio', command: 'devcrew', args: ['mcp'] });
     expect(json(join(p, '.kiro/hooks/devcrew.json')).hooks.map((h: any) => h.trigger)).toContain('PostToolUse');
+    expect(json(join(p, '.kiro/hooks/devcrew.json')).hooks.find((h: any) => h.trigger === 'PreToolUse')).toMatchObject({ matcher: 'invoke_sub_agent|invokeSubAgent|subagent_' });
     expect(read(join(p, 'CLAUDE.md'))).toContain('@.devcrew/TEAM.md');
     expect(read(join(p, '.kiro/steering/devcrew.md'))).toMatch(/^---\ninclusion: always/);
     expect(listProjects().map((x) => x.path)).toEqual([p]);
@@ -105,11 +106,11 @@ describe('init and sync', () => {
     state['roles/po.md'] = createHash('sha1').update('old po').digest('hex');
     state['roles/qa.md'] = createHash('sha1').update('old qa').digest('hex');
     writeFileSync(join(p, '.devcrew/templates.json'), JSON.stringify(state));
-    rmSync(join(p, '.devcrew/roles/intern.md'));
+    rmSync(join(p, '.devcrew/roles/coordinator.md'));
     const changes = sync(p, { mcp });
     expect(read(join(p, '.devcrew/roles/po.md'))).toContain('Product Owner');
     expect(read(join(p, '.devcrew/roles/qa.md'))).toBe('my qa');
-    expect(existsSync(join(p, '.devcrew/roles/intern.md'))).toBe(false);
+    expect(existsSync(join(p, '.devcrew/roles/coordinator.md'))).toBe(false);
     expect(changes.list.find((c) => c.file === '.devcrew/roles/qa.md')?.note).toBe('kept your edits');
   });
 

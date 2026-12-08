@@ -19,7 +19,7 @@ You write the roles once. devcrew turns them into subagents in all three editors
 
 - **One team, every editor.** `po`, `tech-lead`, `dev` and `qa` become subagents in Claude Code (`.claude/agents`), Cursor (`.cursor/agents`) and Kiro (`.kiro/agents`), generated from the same files in `.devcrew/roles`.
 - **A board that runs itself.** Calling a role creates the card, each role moves it, QA's verdict finishes or rejects it, and "cancel" drops it, all from the editors' hooks. Agents add criteria and findings through an MCP server, so the same card follows the work from Cursor to Claude Code to Kiro.
-- **A live dashboard.** Editor hooks send each prompt, tool call, file edit and subagent start/stop to `http://127.0.0.1:4747`. You see every project at once, which role is working, where, on what and with which model, and how close each editor is to its plan's limit. When the main agent works alone (a question, a quick look), it shows up as the **Intern**.
+- **A live dashboard.** Editor hooks send each prompt, tool call, file edit and subagent start/stop to `http://127.0.0.1:4747`. You see every project at once, which role is working, where, on what and with which model, and how close each editor is to its plan's limit. The main agent shows up as the **Coordinator**: it talks to you, calls the roles and keeps the board, and lights up when it works alone (a question, a quick look).
 - **The right roles, not all of them.** The team instructions tell the main agent to call only the roles a task needs: a typo needs nobody, a clear bug needs `dev` and `qa`, an unclear feature starts with the `po`.
 - **Monitor only.** The dashboard has no buttons that start agents or change your code. Its only buttons tidy its own view: archive a project or remove it from the dashboard.
 - **Local only.** The server listens on 127.0.0.1, refuses other hosts and origins, and keeps its log in `~/.devcrew`.
@@ -46,7 +46,9 @@ Restart Claude Code, Cursor and Kiro (or reopen the project) so they load the ne
 
 > Use the po agent to turn "a daily challenge mode" into cards.
 
-Install devcrew globally: the editors start its MCP server with the `devcrew` command, so it has to stay on your PATH. The URL above always points to the [latest release](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest); run the same command to update, then `devcrew sync` in each project (the running dashboard is replaced by the new version on its own). (Avoid `npm install -g github:…`: recent npm versions install it as a link to a temporary folder that later disappears.)
+Install devcrew globally: the editors start its MCP server with the `devcrew` command, so it has to stay on your PATH. The URL above always points to the [latest release](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest); to update, run `devcrew update`: it installs the latest release, syncs every project and restarts the dashboard on the new version (`devcrew sync --all` does the sync step by hand). (Avoid `npm install -g github:…`: recent npm versions install it as a link to a temporary folder that later disappears.)
+
+To remove devcrew from every project and your machine, run `devcrew uninstall` (see [Uninstall](#uninstall)).
 
 ### Any project, any setup
 
@@ -82,7 +84,7 @@ flowchart LR
 
 ## The team
 
-Five roles are subagents in every editor; the sixth, the Intern, is the main agent itself. Each role knows what it owns, what it never does, and whom it hands over to.
+Five roles are subagents in every editor; the sixth, the Coordinator, is the main agent itself. Each role knows what it owns, what it never does, and whom it hands over to.
 
 | Role | Agent | Owns | Changes code | Steps in when | Hands over |
 | --- | --- | --- | --- | --- | --- |
@@ -91,9 +93,9 @@ Five roles are subagents in every editor; the sixth, the Intern, is the main age
 | Developer | `dev` | Implementation, tests, fixes | yes | Any code change beyond a line or two: a card, a bug, QA or review findings | The change, with tests run, in `review` |
 | Security Engineer | `security` | Vulnerability scans and audits (code, dependencies, secrets, servers, CI), security reviews, secure practices | reports only | Anything about security: an audit or scan, a change to auth, permissions, input, secrets, dependencies or infrastructure | Findings by severity on the card, a card per fix for `dev`, and `VERDICT: pass` or `VERDICT: fail` (back to `dev`) |
 | QA Engineer | `qa` | Verification against the acceptance criteria, regressions | no | Behaviour people see changed: after `dev`, before a release | `VERDICT: pass` (card done) or `VERDICT: fail` (back to `dev` with findings) |
-| Intern | (main agent) | Questions, explanations, reading code, one-line chores | small things | Nothing needs a team role: the main agent answers or fixes it alone | Nothing on the board |
+| Coordinator | (main agent) | Talking to you, calling the team's roles, keeping the board, questions, explanations, one-line chores | small things | Always: it decides which roles a request needs, and answers or fixes small things alone | The request routed to the right roles; nothing on the board for a question |
 
-The Intern is not a subagent: it is how the dashboard shows the main agent working on its own, so a question still lights something up.
+The Coordinator is not a subagent: it is how the dashboard shows the main agent, which orchestrates the other roles and works on its own for small things, so a question still lights something up.
 
 ### Who gets called
 
@@ -101,7 +103,7 @@ The team instructions (`.devcrew/TEAM.md`, loaded by every editor) tell the main
 
 | The task | Roles |
 | --- | --- |
-| A question, reading code | none (the Intern) |
+| A question, reading code | none (the Coordinator) |
 | A typo, copy or config change, one-line fix | none, or `dev` |
 | A clear bug | `dev` → `qa` |
 | A bug with an unknown cause | `tech-lead` → `dev` → `qa` |
@@ -134,7 +136,7 @@ The board has columns `backlog`, `todo`, `doing`, `review`, `qa` and `done`, plu
 | A prompt mentions a card id like `C-004` | that card is picked up instead of a new one |
 | A Kiro spec task starts / finishes | `doing` / `done` |
 
-Kiro reports a subagent only when it is done, so its start and finish are applied together. Every open card always has a role: the one working on it, or the column's owner (`backlog` po, `todo` tech-lead, `doing` dev, `review` tech-lead, `qa` qa) when a card is created or moved without one.
+Kiro reports a subagent's start through a `PreToolUse` hook on the tool that runs it, and its finish when that tool returns, so the subagent's own tool calls count for its role. Projects whose Kiro hooks predate this (run `devcrew sync` to update them) only report the finish, and then the start and finish are applied together. Every open card always has a role: the one working on it, or the column's owner (`backlog` po, `todo` tech-lead, `doing` dev, `review` tech-lead, `qa` qa) when a card is created or moved without one.
 
 Every move is kept in the card's history with who caused it. Questions and reading code create no card. Agents still use the board tools to write acceptance criteria, plans and findings, and can move cards themselves.
 
@@ -160,7 +162,7 @@ Then run `devcrew sync`. `readonly: true` blocks file edits in Claude Code (`dis
 
 ## What `devcrew init` writes
 
-**Your folders are safe.** devcrew only adds its own files and merges its entries into shared ones. It never deletes a file or a folder in `.claude`, `.cursor` or `.kiro`, never touches your own agents, rules, commands, steering, specs or hooks, and keeps every setting, hook and MCP server you already have when it merges `settings.json` and the `mcp.json` files. A file of yours with the same name as one of devcrew's is skipped (and reported); with `--force` it is replaced, and yours is kept next to it as `.bak`. A JSON file it cannot read is left alone.
+**Your folders are safe.** devcrew only adds its own files and merges its entries into shared ones. It never deletes a file or a folder in `.claude`, `.cursor` or `.kiro`, never touches your own agents, rules, commands, steering, specs or hooks, and keeps every setting, hook and MCP server you already have when it merges `settings.json` and the `mcp.json` files. A file of yours with the same name as one of devcrew's is skipped (and reported); with `--force` it is replaced, and yours is kept next to it as `.bak`. A JSON file it cannot read is left alone. Only `devcrew uninstall` deletes anything, and only what devcrew created (see [Uninstall](#uninstall)).
 
 | File | Editor | Notes |
 | --- | --- | --- |
@@ -179,7 +181,7 @@ Generated files carry a `generated by devcrew` marker. A file without it is your
 
 ## The dashboard
 
-It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)). It only watches: no button starts an agent or changes your code. From top to bottom:
+It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)). devcrew does not start with the operating system: the dashboard starts when an editor opens a devcrew project or a hook fires. It only watches: no button starts an agent or changes your code. From top to bottom:
 
 ![The dashboard with three projects: the project bar, the team, the editor bar, the board and the live feed](docs/dashboard.png)
 
@@ -190,7 +192,7 @@ Done with a project for now? Hover it and click **⋯**:
 - **Archive** hides it from the main view and keeps its history. Archived projects sit under **Archived** at the end of the bar, where you can view, restore or remove them. When something runs in an archived project again, it comes back on its own.
 - **Remove from the dashboard** deletes its events and sessions from the dashboard (`~/.devcrew`). Its code, its board and its editor files are not touched. It shows up again the next time something runs in it.
 
-**Team.** One tile per role. A tile lights up while its role works and says where: the editor, the project and the card (*working in Cursor · shop-api on C-003*). While a turn runs, the role that has the session's card lights up too, even when the editor does not report the subagent while it works (Kiro). The Intern lights up while the main agent works alone. Idle roles show the cards they hold and when they were last seen.
+**Team.** One tile per role. A tile lights up while its role works and says where: the editor, the project and the card (*working in Cursor · shop-api on C-003*). While a turn runs, the role that has the session's card lights up too, even when the editor does not report the subagent while it works (Kiro). The Coordinator lights up while the main agent works alone. Idle roles show the cards they hold and when they were last seen.
 
 **Editor bar.** One compact line per editor used in the last 24 hours (editors you don't use stay hidden). It glows while that editor is running, shows the model in use and small bars for the plan's limits, turning amber at 70% and red at 90%. Click it for the details: each limit with its reset date, and the models that ran in the last 24 hours with their tokens (input, output, cache). Numbers more than 30 minutes old are dimmed and marked **⚠ 2h ago**: the real usage may be higher, and the details say why.
 
@@ -198,7 +200,7 @@ Done with a project for now? Hover it and click **⋯**:
 | --- | --- | --- |
 | Claude Code | 5-hour window and week: saved by the Claude desktop app when it opens, when a limit is reached and when the 5-hour window resets (not continuously, so they can fall behind), or sent by `devcrew statusline` when you use Claude Code in a terminal (Pro and Max sign-ins). The freshest wins | Read from the session transcript, subagents included |
 | Cursor | Not on your machine: Cursor keeps plan usage on its servers (cursor.com/dashboard) | From the hooks, with tokens for each response |
-| Kiro | Credits used, limit and reset date, read from Kiro's own settings file | The model picked in Kiro |
+| Kiro | Credits used, limit and reset date, read from Kiro's own settings file | The model picked in Kiro. Kiro does not report tokens to its hooks, so Kiro cards and sessions show models only, with no token counts |
 
 devcrew reads these from files the editors already keep. It never signs in anywhere and never sends them out.
 
@@ -210,7 +212,7 @@ devcrew reads these from files the editors already keep. It never signs in anywh
 - the models that worked on it, and `⚡ 120k`: the tokens spent on it so far, by every role, from the moment a role picks it up until it is done;
 - a highlight for a few seconds after it moves. Cancelled cards sit struck through under `done`.
 
-Click a card for its details: description, acceptance criteria, the tokens spent on the card (input, output, cache, per model), the models with their tokens, the full history (every move, who caused it and why) and the comments, such as QA's findings.
+Click a card for its details: description, acceptance criteria, the tokens spent on the card (input, output, cache, per model), the models with their tokens, **models per stage** (for each column the card went through: the roles that worked there and the models they used, with tokens, e.g. *doing · Developer · Opus 120k, Sonnet 3k* and *qa · QA · Sonnet 40k*; a column with nothing reported says *no model reported*; Cursor and Kiro often name a model without tokens, which then shows without a count), the full history (every move, who caused it and why) and the comments, such as QA's findings.
 
 ![A card's details: QA sent it back once, then passed it](docs/card.png)
 
@@ -223,6 +225,8 @@ Click a card for its details: description, acceptance criteria, the tokens spent
 ```text
 devcrew init [dir]     Add the team to a project and set up every editor
 devcrew sync [dir]     Rewrite the editor files (after editing a role, or updating devcrew)
+devcrew sync --all     Sync every project the dashboard knows
+devcrew update [--check]  Install the latest release, sync every project, restart the dashboard
 devcrew serve          Run the dashboard in this terminal (not needed: it starts on its own)
 devcrew serve --background  Start it in the background and return
 devcrew status         Is the dashboard running, which version, where
@@ -231,14 +235,36 @@ devcrew watch [--off]  Also show Claude Code and Cursor activity in every other 
 devcrew statusline [--off]  Send Claude Code's plan limits (5-hour window, week) to the dashboard
 devcrew projects       List the projects the dashboard knows
 devcrew mcp            Run the board MCP server (editors start this themselves)
+devcrew uninstall [dir...]  Remove devcrew from every project, your user folder and npm (asks first)
 
 --tools claude,cursor,kiro   Only these editors (default: all three)
 --force                      Overwrite agent files that devcrew did not create
 --port <n>                   Dashboard port (default 4747, or DEVCREW_PORT)
 --open                       Open the dashboard in the browser
+--yes                        uninstall: do not ask
+--keep-package               uninstall: keep the npm package installed
 ```
 
 The dashboard follows every project where you ran `devcrew init`. A project that already has devcrew hooks also joins on its own when a session starts in it.
+
+## Uninstall
+
+One command removes devcrew from everything:
+
+```bash
+devcrew uninstall
+```
+
+It first lists what it will remove and asks `Remove devcrew from everything listed above? [y/N]`. Nothing changes unless you answer `y`. Then it:
+
+- stops the dashboard;
+- cleans every project the dashboard knows, the current folder if it has a `.devcrew/`, and any folder you name (`devcrew uninstall ../other-repo`): it deletes the agents, rules, steering and Kiro hooks that carry the `generated by devcrew` marker, takes devcrew's hooks out of `.claude/settings.json`, the `devcrew` server out of the `mcp.json` files and its block out of `CLAUDE.md`, and removes the `.claude`, `.cursor` and `.kiro` folders only when they are left empty;
+- deletes each project's `.devcrew/` folder, **including the board (`board.json`), your roles and `TEAM.md`**. Commit it or copy it first if you want to keep it;
+- takes devcrew's hooks and status line out of `~/.claude/settings.json` (your previous status line comes back) and its hooks out of `~/.cursor/hooks.json`;
+- deletes `~/.devcrew` (the dashboard log, the events and the project list);
+- runs `npm uninstall -g devcrew`. If that fails, it prints the command for you to run.
+
+Your own files stay: agents, rules, commands, specs, settings, hooks, MCP servers and your text in `CLAUDE.md`. A JSON file it cannot read is left alone and marked with `!`; then the last line says what is left to remove by hand and the command exits with code 1. `--yes` (or `-y`) skips the question, for scripts. `--keep-package` keeps the npm package installed. Restart Claude Code, Cursor and Kiro afterwards so they drop the hooks and the MCP server.
 
 ## Privacy
 

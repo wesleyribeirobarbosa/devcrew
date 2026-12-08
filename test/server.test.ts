@@ -44,7 +44,7 @@ describe('server', () => {
     expect((await call('/')).headers.get('content-type')).toMatch(/text\/html/);
     const state = await (await call('/api/state')).json();
     expect(state.projects.map((p: any) => p.path)).toEqual([project]);
-    expect(state.defaultRoles.map((r: any) => r.id)).toEqual(['po', 'tech-lead', 'dev', 'security', 'qa', 'intern']);
+    expect(state.defaultRoles.map((r: any) => r.id)).toEqual(['po', 'tech-lead', 'dev', 'security', 'qa', 'coordinator']);
   });
 
   it('turns hook calls from each editor into events and sessions', async () => {
@@ -134,6 +134,14 @@ describe('hook script', () => {
     run('claude', { hook_event_name: 'Stop', cwd: project }, { CURSOR_VERSION: '3.0', CLAUDE_PROJECT_DIR: project });
     run('claude', { hook_event_name: 'Stop', cwd: project }, { CLAUDE_PROJECT_DIR: project }, ['--global']);
     expect(spooled()).toBe(before);
+  });
+
+  it('forwards Kiro PreToolUse only for subagents', () => {
+    const before = spooled();
+    run('kiro', { hook_event_name: 'PreToolUse', session_id: 'k', cwd: project, tool_name: 'fs_write', tool_input: { path: 'a' } });
+    expect(spooled()).toBe(before);
+    run('kiro', { hook_event_name: 'PreToolUse', session_id: 'k', cwd: project, tool_name: 'invoke_sub_agent', tool_input: { name: 'dev' } });
+    expect(spooled()).toBe(before + 1);
   });
 
   it('never fails and spools events when the server is down', () => {

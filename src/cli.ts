@@ -5,9 +5,10 @@ import { join, resolve } from 'node:path';
 import { type Tool, TOOLS, init, sync } from './init.js';
 import { runMcp } from './mcp.js';
 import { compareVersions, ensureServer, serverInfo, serverLog, stopServer, writeLauncher } from './daemon.js';
-import { VERSION, defaultPort, homeDir } from './paths.js';
+import { PACKAGE_ROOT, VERSION, defaultPort, homeDir } from './paths.js';
 import { findProject, listProjects } from './registry.js';
 import type { Changes } from './files.js';
+import { syncAll, update } from './update.js';
 
 
 const HELP = `devcrew ${VERSION}: a fixed dev team of agents (PO, Tech Lead, Dev, QA) for Claude Code, Cursor and Kiro, with a local dashboard.
@@ -15,6 +16,9 @@ const HELP = `devcrew ${VERSION}: a fixed dev team of agents (PO, Tech Lead, Dev
 Usage
   devcrew init [dir]     Add the team to a project and set up every editor
   devcrew sync [dir]     Rewrite the editor files (after editing a role, or updating devcrew)
+  devcrew sync --all     Sync every project the dashboard knows
+  devcrew update [--check]  Install the latest release, sync every project and restart the dashboard.
+                         --check only compares the versions
   devcrew serve          Run the dashboard here (http://127.0.0.1:4747). Not needed day to day:
                          the editors start it in the background on their own
   devcrew serve --background  Start it in the background and return
@@ -24,6 +28,8 @@ Usage
   devcrew statusline [--off]  Show Claude Code's plan limits (5-hour window, week) on the dashboard
   devcrew projects       List the projects the dashboard knows
   devcrew mcp            Run the board MCP server (editors start this themselves)
+  devcrew uninstall [dir...]  Remove devcrew from every project, your user folder and npm.
+                         Asks first. --yes skips the question, --keep-package keeps the npm package
 
 Options
   --tools claude,cursor,kiro   Only these editors (default: all three)
@@ -43,6 +49,7 @@ function parseArgs(argv: string[]) {
       else if (['tools', 'port'].includes(k) && argv[i + 1] && !argv[i + 1].startsWith('--')) flags[k] = argv[++i];
       else flags[k] = true;
     } else if (a === '-h') flags.help = true;
+    else if (a === '-y') flags.yes = true;
     else rest.push(a);
   }
   return { flags, rest };
@@ -56,16 +63,99 @@ function tools(flag: string | boolean | undefined): Tool[] | undefined {
   return list as Tool[];
 }
 
-const SYMBOL: Record<string, string> = { created: '+', updated: '~', unchanged: '=', skipped: '!' };
+const SYMBOL: Record<string, string> = { created: '+', updated: '~', unchanged: '=', skipped: '!', removed: '-' };
 
-function report(changes: Changes) {
+function report(changes: Changes, text = { none: 'Everything is up to date.', skipped: 'Run again with --force to overwrite them.' }) {
   for (const c of changes.list) {
     if (c.result === 'unchanged' && !c.note) continue;
     console.log(`  ${SYMBOL[c.result]} ${c.file}${c.note ? `  (${c.note})` : ''}`);
   }
-  if (changes.list.every((c) => c.result === 'unchanged' && !c.note)) console.log('  Everything is up to date.');
+  if (changes.list.every((c) => c.result === 'unchanged' && !c.note)) console.log(`  ${text.none}`);
   const skipped = changes.list.filter((c) => c.result === 'skipped').length;
-  if (skipped) console.log(`\n  ${skipped} file(s) skipped. Run again with --force to overwrite them.`);
+  if (skipped) console.log(`\n  ${skipped} file(s) skipped. ${text.skipped}`);
+}
+
+async function ask(question: string): Promise<boolean> {
+  const { createInterface } = await import('node:readline/promises');
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^(y|yes)$/i.test((await rl.question(question)).trim());
+  } finally {
+    rl.close();
+  }
+}
+
+const UNINSTALL_TEXT = { none: 'Nothing of devcrew here.', skipped: 'Remove the devcrew entries from them by hand.' };
+
+/** `devcrew uninstall`: shows the plan, asks, then removes. The work itself is in uninstall.ts. */
+async function uninstall(dirs: string[], flags: Record<string, string | boolean>) {
+  // Nothing may start the dashboard again while devcrew is being removed.
+  process.env.DEVCREW_NO_AUTOSTART = '1';
+  const { isGlobalInstall, npmGlobalRoot, npmUninstall, problems, removeProject, removeUserLevel, uninstallSummary, uninstallTargets, waitForExit } = await import('./uninstall.js');
+  const { claudeHome } = await import('./watch.js');
+  const { cursorHome } = await import('./adapters/cursor.js');
+  const projects = uninstallTargets(dirs);
+  const keepPackage = !!flags['keep-package'];
+  const global = !keepPackage && isGlobalInstall(npmGlobalRoot());
+  console.log('devcrew uninstall\n\nThis removes:');
+  if (projects.length) {
+    console.log('\n  In each project: the files devcrew generated, its entries in your settings and MCP files,');
+    console.log('  its block in CLAUDE.md, and the whole .devcrew/ folder with board.json (every card), roles and TEAM.md.');
+    for (const p of projects) console.log(`    ${p}`);
+  } else console.log('\n  No devcrew projects found. To clean a folder anyway: devcrew uninstall <dir>');
+  console.log(`\n  For your user: devcrew's hooks and status line in ${join(claudeHome(), 'settings.json')},`);
+  console.log(`  its hooks in ${join(cursorHome(), 'hooks.json')}, and ${homeDir()} (dashboard log, events, project list).`);
+  if (keepPackage) console.log('\n  The npm package stays (--keep-package).');
+  else if (global) console.log('\n  The npm package: npm uninstall -g devcrew');
+  else console.log(`\n  The npm package is not touched: this devcrew is not installed with npm -g (it runs from ${PACKAGE_ROOT}).`);
+  console.log('\n  Your own files (agents, rules, hooks, settings, MCP servers, CLAUDE.md text) are kept.\n');
+  if (!flags.yes) {
+    if (!process.stdin.isTTY) {
+      console.log('Nothing was changed. Run `devcrew uninstall --yes` to remove devcrew without the question.');
+      process.exitCode = 1;
+      return;
+    }
+    if (!(await ask('Remove devcrew from everything listed above? [y/N] '))) return void console.log('Nothing was changed.');
+  }
+  const port = defaultPort();
+  const running = await serverInfo(port);
+  if (running) {
+    const stopped = await stopServer(port);
+    console.log(stopped ? '\nDashboard stopped.' : '\nCould not stop the dashboard. Stop it with `devcrew stop`, or end the `devcrew serve` process.');
+    if (stopped) await waitForExit(running.pid);
+  }
+  let failed = 0;
+  for (const p of projects) {
+    console.log(`\n${p}`);
+    try {
+      const changes = removeProject(p);
+      report(changes, UNINSTALL_TEXT);
+      failed += problems(changes);
+    } catch (e) {
+      failed++;
+      console.log(`  ! ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  console.log('\nUser level');
+  try {
+    const changes = removeUserLevel();
+    report(changes, UNINSTALL_TEXT);
+    failed += problems(changes);
+  } catch (e) {
+    failed++;
+    console.log(`  ! ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (keepPackage) console.log('\nThe npm package was kept (--keep-package).');
+  else if (!global) console.log(`\nThe npm package was not removed: this devcrew runs from ${PACKAGE_ROOT}, not from npm -g.`);
+  else {
+    console.log('\nnpm uninstall -g devcrew');
+    if (!npmUninstall()) {
+      failed++;
+      console.log('  ! Could not remove the npm package. Run it yourself: npm uninstall -g devcrew');
+    }
+  }
+  if (failed) process.exitCode = 1;
+  console.log(`\n${uninstallSummary(failed)} Restart Claude Code, Cursor and Kiro so they drop the hooks and the MCP server.`);
 }
 
 /** After init and sync: the dashboard is up (started or updated in the background). */
@@ -104,6 +194,20 @@ async function main() {
       return;
     }
     case 'sync': {
+      if (flags.all) {
+        const failed = syncAll((path, r) => {
+          console.log(`devcrew sync ${path}\n`);
+          if (r instanceof Error) console.log(`  ! Failed: ${r.message}`);
+          else report(r);
+          console.log('');
+        });
+        if (failed) {
+          console.log(`${failed} project(s) failed.`);
+          process.exitCode = 1;
+        }
+        await dashboardLine();
+        return;
+      }
       const dir = findProject(resolve(rest[0] ?? '.')) ?? resolve(rest[0] ?? '.');
       console.log(`devcrew sync ${dir}\n`);
       report(sync(dir, { tools: tools(flags.tools), force: !!flags.force }));
@@ -217,6 +321,11 @@ async function main() {
       void ensureServer().catch(() => {});
       return;
     }
+    case 'update':
+      process.exitCode = await update(!!flags.check);
+      return;
+    case 'uninstall':
+      return uninstall(rest, flags);
     default:
       console.error(`Unknown command: ${command}\n`);
       console.log(HELP);

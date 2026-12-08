@@ -26,12 +26,12 @@ const turnEnd = () => claude({ hook_event_name: 'Stop' });
 const cards = () => readBoard(project).cards;
 
 describe('automatic board', () => {
-  it('leaves questions to the intern and creates no card', () => {
+  it('leaves questions to the coordinator and creates no card', () => {
     const e = prompt('How does the save system work?');
     claude({ hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: { file_path: `${project}/src/save.js` } });
     turnEnd();
-    expect(e?.role).toBe('intern');
-    expect(store.recentEvents().every((x) => x.role === 'intern')).toBe(true);
+    expect(e?.role).toBe('coordinator');
+    expect(store.recentEvents().every((x) => x.role === 'coordinator')).toBe(true);
     expect(cards()).toEqual([]);
   });
 
@@ -149,9 +149,9 @@ describe('automatic board', () => {
   it('gives a card to work the main agent does itself, and hands it back at the end of the turn', () => {
     prompt('Write the security scan scripts');
     claude({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: `${project}/scan.sh` } });
-    expect(cards()).toMatchObject([{ id: 'C-001', status: 'doing', assignee: 'intern' }]);
+    expect(cards()).toMatchObject([{ id: 'C-001', status: 'doing', assignee: 'coordinator' }]);
     turnEnd();
-    expect(getCard(project, 'C-001')).toMatchObject({ status: 'review', assignee: 'intern' });
+    expect(getCard(project, 'C-001')).toMatchObject({ status: 'review', assignee: 'coordinator' });
     prompt('Also the port scanner');
     claude({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: `${project}/ports.py` } });
     expect(getCard(project, 'C-001').status).toBe('doing');
@@ -169,7 +169,7 @@ describe('automatic board', () => {
     expect(cards()).toEqual([]);
     prompt('Collect the dependency CVEs');
     start('general-purpose');
-    expect(cards()).toMatchObject([{ status: 'doing', assignee: 'intern' }]);
+    expect(cards()).toMatchObject([{ status: 'doing', assignee: 'coordinator' }]);
   });
 
   it('runs Kiro subagents through the board, though Kiro reports them only when done', () => {
@@ -200,5 +200,111 @@ describe('automatic board', () => {
     expect(s().waiting).toBeNull();
     claude({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' });
     expect(s().waiting).toMatch(/permission/);
+  });
+
+  it('finds the QA verdict in a long reply, in every editor', () => {
+    const long = (v: string) => `${'Criterion checked, works on mobile and desktop. '.repeat(60)}\nVERDICT: ${v}`;
+    prompt('Add a pause menu');
+    start('qa');
+    stop('qa', long('pass'));
+    expect(getCard(project, 'C-001')).toMatchObject({ status: 'done' });
+    expect(getCard(project, 'C-001').history.at(-1)).toMatchObject({ by: 'qa', note: 'QA passed' });
+
+    const cursor = (data: Record<string, unknown>) => store.ingest({ tool: 'cursor', data: { conversation_id: 'c1', workspace_roots: [project], ...data } });
+    cursor({ hook_event_name: 'beforeSubmitPrompt', prompt: 'Check the save system' });
+    cursor({ hook_event_name: 'subagentStart', subagent_type: 'qa' });
+    cursor({ hook_event_name: 'subagentStop', subagent_type: 'qa', summary: long('fail') });
+    const c2 = getCard(project, 'C-002');
+    expect(c2).toMatchObject({ status: 'doing', rejections: 1 });
+    expect(c2.comments[0].text).toMatch(/VERDICT: fail$/);
+
+    const kiro = (data: Record<string, unknown>) => store.ingest({ tool: 'kiro', data: { session_id: 'k9', cwd: project, ...data } });
+    kiro({ hook_event_name: 'UserPromptSubmit', prompt: 'Verify the release' });
+    kiro({ hook_event_name: 'PreToolUse', tool_name: 'invoke_sub_agent', tool_input: { name: 'qa' } });
+    kiro({ hook_event_name: 'PostToolUse', tool_name: 'invoke_sub_agent', tool_input: { name: 'qa' }, tool_response: long('pass') });
+    expect(getCard(project, 'C-003')).toMatchObject({ status: 'done' });
+  });
+
+  it('gives a Kiro subagent its own tool calls once its PreToolUse start is reported', () => {
+    const kiro = (data: Record<string, unknown>) => store.ingest({ tool: 'kiro', data: { session_id: 'k2', cwd: project, ...data } });
+    const sub = (hook: string, extra: Record<string, unknown> = {}) => kiro({ hook_event_name: hook, tool_name: 'invoke_sub_agent', tool_input: { name: 'dev', prompt: 'build it' }, ...extra });
+    kiro({ hook_event_name: 'UserPromptSubmit', prompt: 'Build the five levels' });
+    expect(kiro({ hook_event_name: 'PreToolUse', tool_name: 'fs_write', tool_input: { path: `${project}/x.js` } })).toBeNull();
+    sub('PreToolUse');
+    expect(getCard(project, 'C-001')).toMatchObject({ status: 'doing', assignee: 'dev' });
+    sub('PreToolUse');
+    sub('PreToolUse');
+    const edit = kiro({ hook_event_name: 'PostToolUse', tool_name: 'fs_write', tool_input: { path: `${project}/x.js` } });
+    expect(edit).toMatchObject({ kind: 'file.edit', role: 'dev' });
+    sub('PostToolUse', { tool_response: 'level 1 done' });
+    expect(kiro({ hook_event_name: 'PostToolUse', tool_name: 'execute_bash', tool_input: { command: 'npm test' } })?.role).toBe('dev');
+    sub('PostToolUse', { tool_response: 'level 2 done' });
+    sub('PostToolUse', { tool_response: 'level 3 done' });
+    expect(kiro({ hook_event_name: 'PostToolUse', tool_name: 'read_file', tool_input: { path: `${project}/x.js` } })?.role).toBe('coordinator');
+    // A real start: no start made up at the end, so the card is not pulled back to doing.
+    expect(getCard(project, 'C-001').history.map((h) => h.to)).toEqual(['doing', 'review']);
+  });
+
+  it('closes every card the turn handed over, not only the latest', async () => {
+    const key = 'claude:s1';
+    createCard(project, { title: 'Level 1', status: 'review', assignee: 'dev', session: key });
+    createCard(project, { title: 'Level 2', status: 'qa', assignee: 'qa', session: key });
+    createCard(project, { title: 'Other session', status: 'review', assignee: 'dev', session: 'claude:other' });
+    await new Promise((r) => setTimeout(r, 5));
+    createCard(project, { title: 'Glue code', status: 'doing', assignee: 'coordinator', session: key });
+    prompt('Finish the levels');
+    claude({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: `${project}/glue.js` } });
+    turnEnd();
+    expect(cards().map((c) => [c.title, c.status])).toEqual([
+      ['Level 1', 'done'],
+      ['Level 2', 'done'],
+      ['Other session', 'review'],
+      ['Glue code', 'review'],
+    ]);
+  });
+
+  it('records the models, tokens and roles of each stage of a card', () => {
+    const t = (input: number) => ({ input, output: 0, cacheRead: 0, cacheWrite: 0, turns: 1 });
+    let n = 0;
+    const usage = (models: Record<string, number>) =>
+      store.add({ id: `u${++n}`, at: Date.now(), source: 'claude', kind: 'usage', project, session: 's1', role: null, title: 'Usage', models: Object.fromEntries(Object.entries(models).map(([m, i]) => [m, t(i)])) });
+    prompt('Add a pause menu');
+    usage({ opus: 100 });
+    start('dev');
+    usage({ opus: 300, sonnet: 1000 });
+    claude({ hook_event_name: 'PostToolUse', agent_id: 'dev', agent_type: 'dev', tool_name: 'Edit', tool_input: { file_path: 'a.js' } });
+    claude({ hook_event_name: 'SubagentStop', agent_id: 'dev', agent_type: 'dev', model: 'haiku', last_assistant_message: 'done' });
+    start('qa');
+    usage({ opus: 300, sonnet: 1500 });
+    stop('qa', 'VERDICT: pass');
+    const st = getCard(project, 'C-001').stages;
+    expect(st.doing?.roles).toEqual(['dev']);
+    expect(Object.keys(st.doing!.models).sort()).toEqual(['haiku', 'opus', 'sonnet']);
+    expect(st.doing!.models.opus.input).toBe(200);
+    expect(st.doing!.models.sonnet.input).toBe(1000);
+    expect(st.doing!.models.haiku.input).toBe(0);
+    expect(st.qa).toMatchObject({ roles: ['qa'], models: { sonnet: { input: 500 } } });
+    expect(st.review).toBeUndefined();
+
+    // Cursor gives a subagent's model without tokens: the model is listed with zero.
+    const cursor = (data: Record<string, unknown>) => store.ingest({ tool: 'cursor', data: { conversation_id: 'c5', workspace_roots: [project], ...data } });
+    cursor({ hook_event_name: 'beforeSubmitPrompt', prompt: 'Check the menu' });
+    cursor({ hook_event_name: 'subagentStart', subagent_type: 'qa', subagent_model: 'gpt-5' });
+    expect(getCard(project, 'C-002').stages.qa).toEqual({ roles: ['qa'], models: { 'gpt-5': { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 } } });
+  });
+
+  it('uses the model selected in Kiro for Kiro cards, and none when it is unknown', () => {
+    const run = (session: string) => {
+      const kiro = (data: Record<string, unknown>) => store.ingest({ tool: 'kiro', data: { session_id: session, cwd: project, ...data } });
+      kiro({ hook_event_name: 'UserPromptSubmit', prompt: `Work ${session}` });
+      kiro({ hook_event_name: 'PreToolUse', tool_name: 'invoke_sub_agent', tool_input: { name: 'dev' } });
+      kiro({ hook_event_name: 'PostToolUse', tool_name: 'invoke_sub_agent', tool_input: { name: 'dev' }, tool_response: 'done' });
+    };
+    run('k7');
+    expect(getCard(project, 'C-001').stages.doing).toEqual({ roles: ['dev'], models: {} });
+    const auto = new AutoBoard([], { kiroModel: () => 'claude-sonnet-4.5' });
+    store.on('event', (e) => e.session && auto.handle(e, store.sessions.get(`${e.source}:${e.session}`)));
+    run('k8');
+    expect(getCard(project, 'C-002').stages.doing?.models).toHaveProperty('claude-sonnet-4.5');
   });
 });

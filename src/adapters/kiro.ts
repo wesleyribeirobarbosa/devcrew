@@ -3,7 +3,12 @@ import { stringifyFrontmatter } from '../frontmatter.js';
 import { type Changes, MARKER, type McpLaunch, mergeJson, writeOwned } from '../files.js';
 import type { Role } from '../roles.js';
 
-export const KIRO_TRIGGERS = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PostToolUse', 'PostFileSave', 'PreTaskExec', 'PostTaskExec', 'Stop'] as const;
+export const KIRO_TRIGGERS = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostFileSave', 'PreTaskExec', 'PostTaskExec', 'Stop'] as const;
+/**
+ * PreToolUse only for the tools that run a subagent (Kiro matches it as a regular expression
+ * against the tool id): it is the subagent's start, which Kiro reports in no other way.
+ */
+export const KIRO_SUBAGENT_MATCHER = 'invoke_sub_agent|invokeSubAgent|subagent_';
 
 export function kiroAgent(role: Role): string {
   return stringifyFrontmatter(
@@ -17,7 +22,7 @@ export function kiroHooks(): string {
     name: `devcrew ${trigger}`,
     description: `${MARKER}: forwards ${trigger} to the devcrew dashboard`,
     trigger,
-    ...(trigger === 'PostToolUse' ? { matcher: '*' } : {}),
+    ...(trigger === 'PostToolUse' ? { matcher: '*' } : trigger === 'PreToolUse' ? { matcher: KIRO_SUBAGENT_MATCHER } : {}),
     action: { type: 'command', command: 'node .devcrew/hook.mjs kiro' },
     timeout: 5,
     enabled: true,

@@ -12,7 +12,7 @@ export interface Role {
   color: string;
   description: string;
   readonly: boolean;
-  /** Stands for the main agent working without subagents (the Intern). Not generated into the editors. */
+  /** Stands for the main agent working without subagents (the Coordinator). Not generated into the editors. */
   main: boolean;
   kiroTools: string[];
   prompt: string;
@@ -43,14 +43,52 @@ function readRolesFrom(dir: string): Role[] {
     .map((f) => parseRole(readFileSync(join(dir, f), 'utf8'), f.replace(/\.md$/, '')));
 }
 
-export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'security', 'qa', 'intern'];
+export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'security', 'qa', 'coordinator'];
+/** Old role ids that still mean a current role: events, cards and role files from before the rename. */
+export const ROLE_ALIASES: Record<string, string> = { intern: 'coordinator' };
+const OLD_LABELS: Record<string, { title: string; short: string }> = { intern: { title: 'Intern', short: 'INT' } };
+const NEW_LABELS: Record<string, { title: string; short: string }> = { coordinator: { title: 'Coordinator', short: 'COO' } };
+/** The current id for a role id or agent name (an old alias becomes the role it was renamed to). */
+export function canonicalRole(idOrName: string): string;
+export function canonicalRole(idOrName: string | null | undefined): string | null;
+export function canonicalRole(idOrName: string | null | undefined): string | null {
+  if (!idOrName) return idOrName ?? null;
+  return ROLE_ALIASES[idOrName.toLowerCase()] ?? idOrName;
+}
+/**
+ * A role file with an old id (an intern.md that `devcrew sync` has not migrated yet) counts as the
+ * role it was renamed to. When both files are there, the current one wins, so the team never
+ * shows the same role twice.
+ */
+function canonical(roles: Role[]): Role[] {
+  const out: Role[] = [];
+  for (const r of roles) {
+    const id = canonicalRole(r.id);
+    if (id === r.id) {
+      const i = out.findIndex((x) => x.id === id);
+      if (i !== -1) out.splice(i, 1);
+      out.push(r);
+      continue;
+    }
+    if (out.some((x) => x.id === id)) continue;
+    const old = OLD_LABELS[r.id];
+    out.push({
+      ...r,
+      id,
+      name: canonicalRole(r.name),
+      title: old && r.title === old.title ? NEW_LABELS[id].title : r.title,
+      short: old && r.short === old.short ? NEW_LABELS[id].short : r.short,
+    });
+  }
+  return out;
+}
 
 function ordered(roles: Role[]): Role[] {
   const rank = (r: Role) => {
     const i = ROLE_ORDER.indexOf(r.id);
     return i === -1 ? ROLE_ORDER.length : i;
   };
-  return [...roles].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
+  return canonical(roles).sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
 }
 
 export function defaultRoles(): Role[] {
@@ -71,9 +109,9 @@ export function subagentRoles(roles: Role[]): Role[] {
   return roles.filter((r) => !r.main);
 }
 
-/** Finds a role by id or by its agent name. */
+/** Finds a role by id or by its agent name. An old alias (intern) finds the role it was renamed to. */
 export function findRole(roles: Role[], idOrName: string | null | undefined): Role | undefined {
   if (!idOrName) return undefined;
-  const key = idOrName.toLowerCase();
-  return roles.find((r) => r.id === key || r.name.toLowerCase() === key);
+  const key = canonicalRole(idOrName.toLowerCase());
+  return roles.find((r) => canonicalRole(r.id) === key || canonicalRole(r.name.toLowerCase()) === key);
 }

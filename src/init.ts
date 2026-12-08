@@ -1,13 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { syncClaude } from './adapters/claude.js';
 import { syncCursor } from './adapters/cursor.js';
 import { syncKiro } from './adapters/kiro.js';
 import { boardFile, emptyBoard } from './board.js';
 import { DEFAULT_CONFIG, configFile } from './config.js';
-import { Changes, atomicWrite, type McpLaunch, writeOwned } from './files.js';
+import { Changes, MARKER, atomicWrite, type McpLaunch, removeOwned, writeOwned } from './files.js';
 import { CLI_PATH, TEMPLATES, projectDir } from './paths.js';
 import { registerProject } from './registry.js';
 import { installUserHook } from './watch.js';
@@ -72,6 +72,7 @@ export function refreshTemplates(project: string, changes: Changes) {
   try {
     state = JSON.parse(readFileSync(stateFile, 'utf8'));
   } catch {}
+  migrateRenamedRoles(own, state, changes);
   const files = ['TEAM.md', ...readdirSync(join(TEMPLATES, 'roles')).filter((f) => f.endsWith('.md')).map((f) => `roles/${f}`)];
   for (const rel of files) {
     const template = readFileSync(join(TEMPLATES, rel), 'utf8');
@@ -105,6 +106,95 @@ export function refreshTemplates(project: string, changes: Changes) {
   atomicWrite(stateFile, JSON.stringify(state, null, 2) + '\n');
 }
 
+/**
+ * Role files devcrew renamed. `hashes` are the templates older versions wrote, so a file is known
+ * to be untouched even when templates.json is missing; `front` is what the new front matter says.
+ */
+const RENAMED_ROLES = [
+  {
+    from: 'intern',
+    to: 'coordinator',
+    hashes: ['d690e38e04bb5bb0fc891d3db3660b64b0e86e57'],
+    front: { id: 'coordinator', name: 'coordinator', title: 'Coordinator', short: 'COO' } as Record<string, string>,
+  },
+];
+/** Sets some front matter keys (adding the missing ones) and leaves every other line as it is. */
+function setFrontKeys(text: string, values: Record<string, string>): string {
+  const normalised = text.replace(/\r\n/g, '\n');
+  const m = /^---\n([\s\S]*?)\n---\n?/.exec(normalised);
+  const left = new Set(Object.keys(values));
+  const lines = (m ? m[1].split('\n') : []).map((line) => {
+    const k = /^([A-Za-z_][\w-]*):/.exec(line)?.[1];
+    if (!k || !left.has(k)) return line;
+    left.delete(k);
+    return `${k}: ${values[k]}`;
+  });
+  const added = Object.keys(values).filter((k) => left.has(k)).map((k) => `${k}: ${values[k]}`);
+  const body = m ? normalised.slice(m[0].length) : normalised;
+  return `---\n${[...added, ...lines].join('\n')}\n---\n${body}`;
+}
+/**
+ * Moves a renamed role file (roles/intern.md → roles/coordinator.md). An untouched file is
+ * replaced by the new template; an edited one keeps your text with only its id, name, title and
+ * short changed. The old name is remembered as deleted, so it never comes back.
+ */
+function migrateRenamedRoles(own: string, state: Record<string, string>, changes: Changes) {
+  for (const r of RENAMED_ROLES) {
+    const fromRel = `roles/${r.from}.md`;
+    const toRel = `roles/${r.to}.md`;
+    const from = join(own, fromRel);
+    const to = join(own, toRel);
+    if (!existsSync(from)) {
+      // You deleted the old file: the new one stays deleted too.
+      if (state[fromRel] && !state[toRel] && !existsSync(to)) state[toRel] = 'deleted';
+      if (state[fromRel]) state[fromRel] = 'deleted';
+      continue;
+    }
+    const current = readFileSync(from, 'utf8');
+    const untouched = (!!state[fromRel] && state[fromRel] === hash(current)) || r.hashes.includes(hash(current));
+    state[fromRel] = 'deleted';
+    if (existsSync(to)) {
+      // Both are there: the new file is the role, so the old one must not count as a second main role.
+      if (untouched) {
+        rmSync(from);
+        changes.add(from, 'removed', `${r.to}.md is already there`);
+      } else {
+        renameSync(from, `${from}.bak`);
+        changes.add(from, 'removed', `${r.to}.md is already there, your edits are kept in ${r.from}.md.bak`);
+      }
+      continue;
+    }
+    if (untouched) {
+      const template = readFileSync(join(TEMPLATES, toRel), 'utf8');
+      atomicWrite(to, template);
+      rmSync(from);
+      state[toRel] = hash(template);
+      changes.add(from, 'removed', `renamed to ${r.to}.md`);
+      changes.add(to, 'created', `renamed from ${r.from}.md`);
+    } else {
+      atomicWrite(to, setFrontKeys(current, r.front));
+      rmSync(from);
+      // Not the template's hash: from now on it counts as your file and is never overwritten.
+      state[toRel] = 'moved';
+      changes.add(from, 'removed', `renamed to ${r.to}.md`);
+      changes.add(to, 'created', `renamed from ${r.from}.md, kept your edits`);
+    }
+  }
+}
+/**
+ * Editor agents generated for a renamed role (only when it was not the main role) are left over
+ * under the old name: they go when devcrew made them.
+ */
+function removeRenamedAgents(project: string, changes: Changes) {
+  for (const r of RENAMED_ROLES) {
+    for (const dir of [join('.claude', 'agents'), join('.cursor', 'agents'), join('.kiro', 'agents')]) {
+      const file = join(project, dir, `${r.from}.md`);
+      try {
+        if (existsSync(file) && readFileSync(file, 'utf8').includes(MARKER)) removeOwned(changes, file);
+      } catch {}
+    }
+  }
+}
 /** Writes the editor files from .devcrew/ (agents, hooks, MCP entry, team instructions). */
 export function sync(dir: string, opts: SyncOptions = {}, changes = new Changes(resolve(dir))): Changes {
   const project = resolve(dir);
@@ -114,6 +204,7 @@ export function sync(dir: string, opts: SyncOptions = {}, changes = new Changes(
   const force = !!opts.force;
   const mcp = opts.mcp ?? defaultMcpLaunch();
   const roles = subagentRoles(loadRoles(project));
+  removeRenamedAgents(project, changes);
   const team = readFileSync(join(projectDir(project), 'TEAM.md'), 'utf8');
 
   const hookScript = readFileSync(join(TEMPLATES, 'hook.mjs'), 'utf8');

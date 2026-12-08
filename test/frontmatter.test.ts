@@ -21,10 +21,10 @@ describe('frontmatter', () => {
 });
 
 describe('roles', () => {
-  it('ships the default roles in team order, with the Intern as the main agent', () => {
+  it('ships the default roles in team order, with the Coordinator as the main agent', () => {
     const roles = defaultRoles();
-    expect(roles.map((r) => r.id)).toEqual(['po', 'tech-lead', 'dev', 'security', 'qa', 'intern']);
-    expect(roles.filter((r) => r.main).map((r) => r.id)).toEqual(['intern']);
+    expect(roles.map((r) => r.id)).toEqual(['po', 'tech-lead', 'dev', 'security', 'qa', 'coordinator']);
+    expect(roles.filter((r) => r.main).map((r) => r.id)).toEqual(['coordinator']);
     for (const r of roles) {
       expect(r.description.length).toBeGreaterThan(40);
       expect(r.prompt.length).toBeGreaterThan(r.main ? 100 : 200);

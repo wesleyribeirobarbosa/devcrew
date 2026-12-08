@@ -144,6 +144,9 @@ try {
   data = { raw: raw.slice(0, 2000) };
 }
 
+// Kiro's PreToolUse is only wanted for subagents (their start). Every other tool call goes
+// nowhere, in case Kiro runs this hook for all tools.
+if (tool === 'kiro' && data.hook_event_name === 'PreToolUse' && !/^(invoke_sub_agent|invokeSubAgent|subagent_)/.test(String(data.tool_name ?? ''))) process.exit(0);
 // Claude Code's status line (`devcrew statusline`): pass the plan limits and the model to the
 // dashboard, then print the line: the one you had before, or a short one of ours.
 if (tool === 'statusline') {

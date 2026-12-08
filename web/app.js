@@ -93,10 +93,15 @@ const isWaiting = (s) => !!s.waiting && !s.ended && Date.now() - (s.waitingAt ??
 const waitingSessions = () => [...state.sessions.values()].filter(isWaiting).sort((a, b) => (b.waitingAt ?? 0) - (a.waitingAt ?? 0));
 const waitingIn = (path) => waitingSessions().some((s) => s.project === path);
 const rolesFor = (pid) => state.roles[pid] ?? state.defaultRoles;
-const roleOf = (pid, idOrName) => rolesFor(pid).find((r) => r.id === idOrName || r.name === idOrName);
+/** Old role ids that still mean a current role (the Intern became the Coordinator). */
+const ROLE_ALIASES = { intern: 'coordinator' };
+const canonRole = (x) => (x ? (ROLE_ALIASES[String(x).toLowerCase()] ?? x) : x);
+/** True when an id or agent name (or an old alias of it) is this role. */
+const isRole = (r, x) => !!x && (canonRole(r.id) === canonRole(x) || canonRole(r.name) === canonRole(x));
+const roleOf = (pid, idOrName) => rolesFor(pid).find((r) => isRole(r, idOrName));
 const projectOfPath = (path) => state.projects.find((p) => p.path === path);
 const roleColor = (id) => {
-  const r = rolesFor(state.current).find((x) => x.id === id || x.name === id) ?? state.defaultRoles.find((x) => x.id === id || x.name === id);
+  const r = rolesFor(state.current).find((x) => isRole(x, id)) ?? state.defaultRoles.find((x) => isRole(x, id));
   return r?.color ?? 'var(--muted)';
 };
 
@@ -231,7 +236,7 @@ async function projectAction(act, pid) {
 function roleStatus(role) {
   const p = project();
   const roles = rolesFor(state.current);
-  const isTeam = (name) => roles.some((r) => !r.main && (r.id === name || r.name === name));
+  const isTeam = (name) => roles.some((r) => !r.main && isRole(r, name));
   for (const s of [...state.sessions.values()].sort((a, b) => b.lastAt - a.lastAt)) {
     if (s.ended || Date.now() - s.lastAt > LIVE_MS) continue;
     if (!inScope(s.project)) continue;
@@ -243,9 +248,9 @@ function roleStatus(role) {
     // report the subagent while it runs (Kiro reports it only when done).
     const cardRole = live && !s.active.some(isTeam) && card?.assignee && isTeam(card.assignee) ? card.assignee : null;
     if (role.main) {
-      // The main agent is "the intern" while a turn runs and no team role is working.
+      // The main agent is "the Coordinator" while a turn runs and no team role is working.
       if (s.busy && !s.active.some(isTeam) && !cardRole) return { busy: true, text: `on it in ${where}: ${s.last || 'working'}` };
-    } else if (s.active.includes(role.name) || s.active.includes(role.id) || cardRole === role.id || cardRole === role.name) {
+    } else if (s.active.some((a) => isRole(role, a)) || isRole(role, cardRole)) {
       return { busy: true, text: `working in ${where}${card ? ` on ${card.id}` : ''}` };
     }
   }
@@ -253,9 +258,9 @@ function roleStatus(role) {
   const mine = state.projects
     .filter((x) => inScope(x.path))
     .flatMap((x) => state.boards[x.id]?.cards ?? [])
-    .filter((c) => (c.assignee === role.id || c.assignee === role.name) && !['done', 'cancelled'].includes(c.status));
+    .filter((c) => isRole(role, c.assignee) && !['done', 'cancelled'].includes(c.status));
   const holding = mine.length ? ` · has ${mine.length === 1 ? mine[0].id : `${mine.length} cards`}` : '';
-  const last = [...state.events].reverse().find((e) => (e.role === role.id || e.role === role.name) && inScope(e.project));
+  const last = [...state.events].reverse().find((e) => isRole(role, e.role) && inScope(e.project));
   return { busy: false, text: `idle${holding}${last ? ` · last seen ${ago(last.at)}` : ''}` };
 }
 
@@ -311,7 +316,7 @@ function renderBoard() {
               <div class="card__id"><span class="card__ref">${p ? '' : `<span class="ptag" style="--p:${projectColor(c.pid)}">${esc(pr?.name ?? c.pid)}</span>`}<span>${esc(c.id)}</span></span>${c.status === 'cancelled' ? '<span class="tag tag--cancel">cancelled</span>' : ''}${c.rejections ? `<span class="tag tag--reject" title="QA sent it back ${c.rejections}×">↩ ${c.rejections}</span>` : ''}</div>
               <div class="card__title">${esc(c.title)}</div>
               <div class="card__meta">
-                ${c.assignee ? `<span class="chip" style="--c:${esc(color)}">${esc(c.assignee)}</span>` : ''}
+                ${c.assignee ? `<span class="chip" style="--c:${esc(color)}">${esc(canonRole(c.assignee))}</span>` : ''}
                 ${c.acceptance?.length ? `<span>☑ ${c.acceptance.length}</span>` : ''}
                 ${c.comments?.length ? `<span>${c.comments.length} comment${c.comments.length > 1 ? 's' : ''}</span>` : ''}
                 ${cardTokens(c) ? `<span class="card__tok" title="Tokens spent on this card so far (every role)">⚡ ${fmtTokens(cardTokens(c))}</span>` : ''}
@@ -371,7 +376,7 @@ function renderSessions() {
 function eventHtml(e, fresh) {
   const kind = e.kind.replace('.', '-');
   const okClass = e.kind === 'run.end' ? (e.ok ? ' good' : ' bad') : '';
-  const role = e.role ? `<span class="chip" style="--c:${esc(roleColor(e.role))}">${esc(e.role)}</span>` : '';
+  const role = e.role ? `<span class="chip" style="--c:${esc(roleColor(e.role))}">${esc(canonRole(e.role))}</span>` : '';
   const showDetail = e.detail && ['prompt', 'response', 'subagent.stop', 'stop', 'run.end', 'tool.error'].includes(e.kind);
   const proj = !state.current && e.project ? projectTag(e.project) : '';
   const model = e.model && ['session.start', 'subagent.start', 'subagent.stop', 'response', 'prompt'].includes(e.kind) ? modelChips([e.model]) : '';
@@ -525,6 +530,30 @@ function cardTokensHtml(card) {
   </div>`;
 }
 
+/** Models (with tokens) and roles in each column the card went through, in column order. */
+function cardStagesHtml(card, pid) {
+  const stages = card.stages ?? {};
+  const visited = new Set([...(card.history ?? []).map((h) => h.to), ...Object.keys(stages)]);
+  const cols = ['backlog', 'todo', 'doing', 'review', 'qa'].filter((c) => visited.has(c));
+  if (!cols.length) return '';
+  const rows = cols.map((col) => {
+    const st = stages[col] ?? {};
+    const roles = (st.roles ?? []).map((id) => {
+      const r = roleOf(pid, id);
+      return `<b style="color:${esc(r?.color ?? 'var(--muted)')}">${esc(r?.title ?? id)}</b>`;
+    });
+    const models = Object.entries(st.models ?? {}).sort((a, b) => tokTotal(b[1]) - tokTotal(a[1]));
+    const used = models.length
+      ? models.map(([m, t]) => `${modelChips([m])}${tokTotal(t) ? ` <span>${fmtTokens(tokTotal(t))}</span>` : ''}`).join(' ')
+      : '<span class="muted">no model reported</span>';
+    return `<div class="usage__row"><span><span class="st st--${esc(col)}">${esc(col)}</span>${roles.length ? ` · ${roles.join(', ')}` : ''}</span><span>${used}</span></div>`;
+  });
+  return `<div class="card-tokens">
+    <h2 style="margin-bottom:6px">Models per stage</h2>
+    ${rows.join('')}
+  </div>`;
+}
+
 // ---------- drawer ----------
 /** Cards are keyed "<project id>/<card id>": two projects can both have a C-001. */
 function cardById(key) {
@@ -568,6 +597,7 @@ function renderDrawer() {
         : ''
     }
     ${cardTokensHtml(card)}
+    ${cardStagesHtml(card, card.pid)}
     ${card.description ? `<p class="prose">${esc(card.description)}</p>` : ''}
     ${
       card.acceptance?.length

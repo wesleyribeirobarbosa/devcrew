@@ -1,6 +1,6 @@
 # Development team (devcrew)
 
-This project has a fixed team of agents. Each one is a subagent in Claude Code, Cursor and Kiro, defined in `.devcrew/roles/`.
+This project has a fixed team of agents. Each one is a subagent in Claude Code, Cursor and Kiro, defined in `.devcrew/roles/`. You, the main agent, are the **Coordinator**: you talk to the user, call these roles, keep the board, answer questions and do small chores yourself. The Coordinator is not a subagent.
 
 | Role | Agent | Owns | Edits code |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Do not run the whole team by default. Pick the smallest set of roles that covers
 
 | The task | Call |
 | --- | --- |
-| A question, an explanation, reading code | nobody: answer it yourself (the dashboard shows you as the **Intern**) |
+| A question, an explanation, reading code | nobody: answer it yourself (the dashboard shows you as the **Coordinator**) |
 | A typo, a copy change, a config value, a one-line fix | nobody, or `dev` alone |
 | A clear bug with a known cause | `dev`, then `qa` |
 | A bug whose cause is unknown, or that touches several systems | `tech-lead` to investigate, `dev`, then `qa` |
@@ -46,7 +46,7 @@ The team shares a board in `.devcrew/board.json`, read and written through the `
 
 - Every request that does work gets a card: calling a team role, editing files yourself or running a generic subagent creates a card for the request (titled with the user's prompt), or picks up the open card of this session. Questions and reading code create none.
 - Use the team's agents (`po`, `tech-lead`, `dev`, `security`, `qa`) for work in this project instead of the editor's generic subagents (for example Kiro's `general-task-execution`), so the board shows who did what.
-- Every open card has a role: the one working on it, or the column's owner (`backlog` po, `todo` tech-lead, `doing` dev, `review` tech-lead, `qa` qa). Work you do yourself shows as the **Intern**; at the end of your turn it moves to `review`, waiting for the user, and the next turn that does more picks it up again.
+- Every open card has a role: the one working on it, or the column's owner (`backlog` po, `todo` tech-lead, `doing` dev, `review` tech-lead, `qa` qa). Work you do yourself shows as the **Coordinator**; at the end of your turn it moves to `review`, waiting for the user, and the next turn that does more picks it up again.
 - `po` puts it in `backlog`, then `todo` when it finishes; `tech-lead` keeps it in `todo` to plan, or `review` after development; `dev` moves it to `doing`, then `review`; `security` audits in `doing` (or reviews in `review`), and `VERDICT: fail` sends it back to `dev`; `qa` moves it to `qa`.
 - QA's last line decides: `VERDICT: pass` moves the card to `done`, `VERDICT: fail` sends it back to `doing` and counts a rejection. Work handed over without QA is `done` when your turn ends.
 - A request to drop the work ("cancel", "cancela", "esquece") moves the card to `cancelled`.

@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { homeDir, projectDir } from '../paths.js';
-import { loadRoles } from '../roles.js';
+import { canonicalRole, loadRoles } from '../roles.js';
 import { findProject, projectsBelow } from '../registry.js';
 import { type CrewEvent, type HookEnvelope, eventId, normalize, relativize } from './normalize.js';
 import { type Tokens, addTokens, claudeSessionUsage, mainModel, noTokens } from './usage.js';
@@ -84,6 +84,8 @@ export class Store extends EventEmitter {
     const e = normalize(env);
     // Notifications that do not need you (idle reminders) are not worth a line in the feed.
     if (e.kind === 'other' && env.data?.hook_event_name === 'Notification') return null;
+    // Kiro's PreToolUse only matters for subagents (a `*` matcher, or an older hook, sends every tool).
+    if (e.kind === 'other' && e.source === 'kiro' && env.data?.hook_event_name === 'PreToolUse') return null;
     e.project = this.resolveProject(env, e);
     this.attribute(e);
     const d = env.data && typeof env.data === 'object' ? env.data : {};
@@ -150,20 +152,21 @@ export class Store extends EventEmitter {
   }
 
   /**
-   * Fills in who did it when the editor does not say: inside a single running subagent it is
-   * that role; with no subagent running it is the main agent, shown as the project's main role
-   * (the Intern).
+   * Fills in who did it when the editor does not say: while subagents of a single role run
+   * (one, or several in parallel) it is that role; with no subagent running it is the main
+   * agent, shown as the project's main role (the Coordinator).
    */
   private attribute(e: CrewEvent) {
     if (e.role || !e.session || !e.project) return;
     const s = this.sessions.get(`${e.source}:${e.session}`);
     const active = s?.active ?? [];
-    if (['tool', 'tool.error', 'file.edit'].includes(e.kind) && active.length === 1) {
-      e.role = active[0];
+    const main = this.mainRole(e.project);
+    const working = [...new Set(active)].filter((r) => canonicalRole(r) !== main);
+    if (['tool', 'tool.error', 'file.edit'].includes(e.kind) && working.length === 1) {
+      e.role = working[0];
       return;
     }
     if (active.length || !['prompt', 'tool', 'tool.error', 'file.edit', 'response', 'stop'].includes(e.kind)) return;
-    const main = this.mainRole(e.project);
     if (main) e.role = main;
   }
 
@@ -194,6 +197,8 @@ export class Store extends EventEmitter {
   }
 
   private apply(e: CrewEvent) {
+    // Events from before a role was renamed (intern) count for the role it is now (coordinator).
+    if (e.role) e.role = canonicalRole(e.role);
     this.events.push(e);
     if (this.events.length > MAX_EVENTS) this.events.splice(0, this.events.length - MAX_EVENTS);
     if (!e.session) return;

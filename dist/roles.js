@@ -26,13 +26,51 @@ function readRolesFrom(dir) {
         .sort()
         .map((f) => parseRole(readFileSync(join(dir, f), 'utf8'), f.replace(/\.md$/, '')));
 }
-export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'security', 'qa', 'intern'];
+export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'security', 'qa', 'coordinator'];
+/** Old role ids that still mean a current role: events, cards and role files from before the rename. */
+export const ROLE_ALIASES = { intern: 'coordinator' };
+const OLD_LABELS = { intern: { title: 'Intern', short: 'INT' } };
+const NEW_LABELS = { coordinator: { title: 'Coordinator', short: 'COO' } };
+export function canonicalRole(idOrName) {
+    if (!idOrName)
+        return idOrName ?? null;
+    return ROLE_ALIASES[idOrName.toLowerCase()] ?? idOrName;
+}
+/**
+ * A role file with an old id (an intern.md that `devcrew sync` has not migrated yet) counts as the
+ * role it was renamed to. When both files are there, the current one wins, so the team never
+ * shows the same role twice.
+ */
+function canonical(roles) {
+    const out = [];
+    for (const r of roles) {
+        const id = canonicalRole(r.id);
+        if (id === r.id) {
+            const i = out.findIndex((x) => x.id === id);
+            if (i !== -1)
+                out.splice(i, 1);
+            out.push(r);
+            continue;
+        }
+        if (out.some((x) => x.id === id))
+            continue;
+        const old = OLD_LABELS[r.id];
+        out.push({
+            ...r,
+            id,
+            name: canonicalRole(r.name),
+            title: old && r.title === old.title ? NEW_LABELS[id].title : r.title,
+            short: old && r.short === old.short ? NEW_LABELS[id].short : r.short,
+        });
+    }
+    return out;
+}
 function ordered(roles) {
     const rank = (r) => {
         const i = ROLE_ORDER.indexOf(r.id);
         return i === -1 ? ROLE_ORDER.length : i;
     };
-    return [...roles].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
+    return canonical(roles).sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
 }
 export function defaultRoles() {
     return ordered(readRolesFrom(join(TEMPLATES, 'roles')));
@@ -50,10 +88,10 @@ export function loadRoles(project) {
 export function subagentRoles(roles) {
     return roles.filter((r) => !r.main);
 }
-/** Finds a role by id or by its agent name. */
+/** Finds a role by id or by its agent name. An old alias (intern) finds the role it was renamed to. */
 export function findRole(roles, idOrName) {
     if (!idOrName)
         return undefined;
-    const key = idOrName.toLowerCase();
-    return roles.find((r) => r.id === key || r.name.toLowerCase() === key);
+    const key = canonicalRole(idOrName.toLowerCase());
+    return roles.find((r) => canonicalRole(r.id) === key || canonicalRole(r.name.toLowerCase()) === key);
 }

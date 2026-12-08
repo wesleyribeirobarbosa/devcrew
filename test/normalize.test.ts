@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeTool, normalize, relativize } from '../src/server/normalize.js';
+import { clipText, describeTool, normalize, relativize } from '../src/server/normalize.js';
 
 describe('normalize', () => {
   it('reads Claude Code tool calls inside a subagent', () => {
@@ -52,5 +52,31 @@ describe('normalize', () => {
     expect(describeTool('Grep', { pattern: 'foo' }).title).toBe('Grep foo');
     expect(describeTool('Task', { subagent_type: 'qa', description: 'verify' }).title).toBe('Task → qa: verify');
     expect(describeTool('Mystery', {}).title).toBe('Mystery');
+  });
+  it('reads the verdict from the whole reply and keeps its end when the detail is clipped', () => {
+    const long = `${'Checked every criterion. '.repeat(120)}\nVERDICT: pass`;
+    expect(long.length).toBeGreaterThan(2000);
+    const events = [
+      normalize({ tool: 'claude', data: { hook_event_name: 'SubagentStop', session_id: 's', agent_id: 'q', agent_type: 'qa', last_assistant_message: long } }),
+      normalize({ tool: 'cursor', data: { hook_event_name: 'subagentStop', conversation_id: 'c', subagent_type: 'qa', summary: long } }),
+      normalize({ tool: 'kiro', data: { hook_event_name: 'PostToolUse', session_id: 'k', tool_name: 'invoke_sub_agent', tool_input: { name: 'qa' }, tool_response: long } }),
+    ];
+    for (const e of events) {
+      expect(e).toMatchObject({ kind: 'subagent.stop', role: 'qa', verdict: 'pass' });
+      expect(e.detail!.length).toBeLessThanOrEqual(2000);
+      expect(e.detail).toMatch(/^Checked every criterion/);
+      expect(e.detail).toMatch(/…\n[\s\S]*VERDICT: pass$/);
+    }
+    expect(clipText('short', 2000)).toBe('short');
+    expect(clipText('a'.repeat(500), 100)).toHaveLength(100);
+  });
+  it('reads a Kiro subagent start from PreToolUse, and nothing from other tools', () => {
+    expect(normalize({ tool: 'kiro', data: { hook_event_name: 'PreToolUse', session_id: 'k', tool_name: 'invoke_sub_agent', tool_input: { name: 'dev', prompt: 'Fix C-004' } } })).toMatchObject({
+      kind: 'subagent.start',
+      role: 'dev',
+      detail: 'Fix C-004',
+      refs: ['C-004'],
+    });
+    expect(normalize({ tool: 'kiro', data: { hook_event_name: 'PreToolUse', session_id: 'k', tool_name: 'fs_write', tool_input: { path: '/k/a' } } }).kind).toBe('other');
   });
 });

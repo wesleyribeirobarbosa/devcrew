@@ -85,7 +85,7 @@ export function startServer(opts: ServerOptions) {
   const limitTimer = setInterval(() => void refreshLimits(), 60_000);
   limitTimer.unref();
 
-  const autoboard = new AutoBoard(store.sessions.values());
+  const autoboard = new AutoBoard(store.sessions.values(), { kiroModel: () => limits.get().kiro.model });
   store.on('event', (e) => {
     broadcast('crew', e);
     if (e.session) autoboard.handle(e, store.sessions.get(`${e.source}:${e.session}`));

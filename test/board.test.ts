@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BoardError, commentCard, createCard, deleteCard, getCard, readBoard, updateCard } from '../src/board.js';
+import { writeFileSync } from 'node:fs';
+import { BoardError, addCardTokens, boardFile, commentCard, createCard, deleteCard, getCard, noteCardStage, readBoard, updateCard } from '../src/board.js';
 import { tempDir } from './helpers.js';
 
 describe('board', () => {
@@ -35,5 +36,20 @@ describe('board', () => {
 
   it('reads a missing board as empty', () => {
     expect(readBoard(tempDir()).cards).toEqual([]);
+  });
+  it('loads cards from before stages, and fills the stage of the current column', () => {
+    const p = tempDir();
+    createCard(p, { title: 'Old' });
+    const old = readBoard(p);
+    delete (old.cards[0] as any).stages;
+    writeFileSync(boardFile(p), JSON.stringify(old));
+    expect(getCard(p, 'C-001').stages).toEqual({});
+    updateCard(p, 'C-001', { status: 'doing' });
+    addCardTokens(p, 'C-001', { opus: { input: 10, turns: 1 } });
+    noteCardStage(p, 'C-001', { role: 'dev', model: 'sonnet' });
+    noteCardStage(p, 'C-001', { role: 'dev' });
+    const card = getCard(p, 'C-001');
+    expect(card.stages.doing).toEqual({ models: { opus: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0, turns: 1 }, sonnet: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 } }, roles: ['dev'] });
+    expect(card.tokens.opus.input).toBe(10);
   });
 });

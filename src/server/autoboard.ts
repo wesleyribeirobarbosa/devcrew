@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Card, type Column, OPEN, addCardTokens, cardForSession, commentCard, createCard, findCard, readBoard, updateCard } from '../board.js';
+import { type Card, type Column, OPEN, addCardTokens, cardForSession, commentCard, createCard, findCard, noteCardStage, readBoard, stageHas, updateCard } from '../board.js';
 import { projectDir } from '../paths.js';
-import { type Role, findRole, loadRoles } from '../roles.js';
-import { type CrewEvent, clip } from './normalize.js';
+import { type Role, canonicalRole, findRole, loadRoles } from '../roles.js';
+import { type CrewEvent, clip, verdict } from './normalize.js';
 import type { Session } from './store.js';
 import type { Tokens } from './usage.js';
 
@@ -24,10 +24,16 @@ const LOOKING = /explore|context|gather|guide|plan|search|research|statusline/i;
 
 export const CANCEL_WORDS = /\b(cancel(a|ar|e|led)?|esquece|deixa (pra|para) l[aá]|desist[ea]|abort(a|ar)?|para tudo|n[aã]o precisa mais|drop it|never ?mind|forget it)\b/i;
 
-export function verdict(text: string | undefined): 'pass' | 'fail' | null {
-  let last: 'pass' | 'fail' | null = null;
-  for (const m of (text ?? '').matchAll(/VERDICT:\s*\**\s*(pass|fail)/gi)) last = m[1].toLowerCase() as 'pass' | 'fail';
-  return last;
+export { verdict };
+/** The verdict of a finished role: read by normalize from its full reply, else from the detail. */
+const verdictOf = (e: CrewEvent) => e.verdict ?? verdict(e.detail);
+
+/** Events that show a role at work in a card's column. */
+const WORK_KINDS = new Set(['tool', 'tool.error', 'file.edit', 'subagent.start', 'subagent.stop', 'response']);
+
+export interface AutoBoardOptions {
+  /** The model Kiro has selected (its hooks do not say), or null when unknown. */
+  kiroModel?: () => string | null | undefined;
 }
 
 /**
@@ -43,9 +49,53 @@ export class AutoBoard {
   /** The tokens each session had already spent, to charge cards only with what comes after. */
   private seen = new Map<string, Record<string, Tokens>>();
 
+  /**
+   * Kiro subagents whose start was seen (its PreToolUse hook), per "session|role". Projects
+   * that have not run `devcrew sync` since only report the end: their start is made up then.
+   */
+  private kiroRunning = new Map<string, number>();
+
   /** Sessions already known (loaded from disk) start from what they had spent, not from zero. */
-  constructor(sessions: Iterable<Session> = []) {
-    for (const s of sessions) this.seen.set(s.key, structuredClone(s.models));
+  constructor(sessions: Iterable<Session> = [], private options: AutoBoardOptions = {}) {
+    for (const s of sessions) {
+      this.seen.set(s.key, structuredClone(s.models));
+      if (s.source === 'kiro') for (const r of s.active) this.kiroRunning.set(`${s.key}|${r}`, (this.kiroRunning.get(`${s.key}|${r}`) ?? 0) + 1);
+    }
+  }
+
+  /** Counts Kiro subagent starts and stops. False for a stop whose start was never seen. */
+  private kiroStarted(key: string, e: CrewEvent): boolean {
+    const k = `${key}|${e.role}`;
+    const n = this.kiroRunning.get(k) ?? 0;
+    if (e.kind === 'subagent.start') this.kiroRunning.set(k, n + 1);
+    else if (n > 1) this.kiroRunning.set(k, n - 1);
+    else this.kiroRunning.delete(k);
+    return n > 0;
+  }
+
+  /**
+   * The model behind an event: its own, else (for the main agent) the session's. Kiro's hooks
+   * name no model, so Kiro uses the one selected in Kiro, when devcrew could read it.
+   */
+  private modelOf(e: CrewEvent, s: Session | undefined, team: boolean): string | null {
+    if (e.model) return e.model;
+    if (e.source === 'kiro') return s?.model ?? this.options.kiroModel?.() ?? null;
+    // A team role (subagent) may run another model than the session: only its own counts.
+    return team ? null : (s?.model ?? null);
+  }
+
+  /** Notes on the session's card which role worked in its current column, and with which model. */
+  private noteStage(project: string, key: string, e: CrewEvent, s: Session | undefined) {
+    if (!WORK_KINDS.has(e.kind)) return;
+    const roles = this.roles(project);
+    const found = e.role ? findRole(roles, e.role) : null;
+    // Team roles by id; generic subagents by name, except the ones that only look around.
+    const role = found ? found.id : e.role && !LOOKING.test(e.role) ? e.role : null;
+    // Anything but the main agent may run its own model (an event without a role too: several ran).
+    const model = this.modelOf(e, s, !found?.main);
+    if (!role && !model) return;
+    const card = cardForSession(project, key);
+    if (card && !stageHas(card, { role, model })) noteCardStage(project, card.id, { role, model });
   }
 
   /** What a session spent since the last event, per model. Null when nothing. */
@@ -89,7 +139,15 @@ export class AutoBoard {
         if (card) addCardTokens(project, card.id, spent);
       }
       if (!e.project) return;
+      const key = session?.key ?? (e.session ? `${e.source}:${e.session}` : null);
+      if (e.source === 'kiro' && e.role && (e.kind === 'subagent.start' || e.kind === 'subagent.stop') && key) {
+        // An older Kiro hook (no PreToolUse) reports a subagent once, when it is done: it started too.
+        if (!this.kiroStarted(key, e) && e.kind === 'subagent.stop') this.apply(project, { ...e, kind: 'subagent.start', source: 'devcrew' as const }, session, key);
+      }
+      // A role's work counts in the column the card was in while it worked; a start, in the one it moves to.
+      if (key && e.kind !== 'subagent.start') this.noteStage(project, key, e, session);
       this.apply(project, e, session);
+      if (key && e.kind === 'subagent.start') this.noteStage(project, key, e, session);
     } catch {
       // A locked or broken board must never break event intake.
     }
@@ -138,13 +196,10 @@ export class AutoBoard {
         return;
       }
       // Planned or handed-back work the main agent picks up again.
-      if (card.status !== 'doing' && (card.status === 'backlog' || card.status === 'todo' || ((card.status === 'review' || card.status === 'qa') && (!card.assignee || card.assignee === mainRole))))
+      if (card.status !== 'doing' && (card.status === 'backlog' || card.status === 'todo' || ((card.status === 'review' || card.status === 'qa') && (!card.assignee || canonicalRole(card.assignee) === mainRole))))
         updateCard(project, card.id, { status: 'doing', assignee: mainRole }, 'devcrew', note);
     };
     const mainWorking = !team && (!s || !s.active.some((r) => { const x = findRole(roles, r); return x && !x.main; }));
-
-    // Kiro reports a subagent once, when it is done: it started too.
-    if (e.source === 'kiro' && e.kind === 'subagent.stop') this.apply(project, { ...e, kind: 'subagent.start', source: 'devcrew' as const }, s, key);
 
     switch (e.kind) {
       case 'prompt': {
@@ -190,7 +245,7 @@ export class AutoBoard {
         if (team.id === 'po' && card.status === 'backlog') updateCard(project, card.id, { status: 'todo', assignee: 'tech-lead' }, 'po', 'Product Owner finished the card');
         if (team.id === 'dev' && card.status === 'doing') updateCard(project, card.id, { status: 'review', assignee: 'dev' }, 'devcrew', 'Developer finished');
         if (team.id === 'security') {
-          const v = verdict(e.detail);
+          const v = verdictOf(e);
           if (v === 'fail') {
             updateCard(project, card.id, { status: 'doing', assignee: 'dev', reject: true }, 'security', 'Security found problems');
             if (e.detail) commentCard(project, card.id, 'security', `Security findings:\n${e.detail}`);
@@ -200,7 +255,7 @@ export class AutoBoard {
           }
         }
         if (team.id === 'qa') {
-          const v = verdict(e.detail);
+          const v = verdictOf(e);
           if (v === 'pass') updateCard(project, card.id, { status: 'done', assignee: 'qa' }, 'qa', 'QA passed');
           if (v === 'fail') {
             updateCard(project, card.id, { status: 'doing', assignee: 'dev', reject: true }, 'qa', 'QA rejected');
@@ -215,12 +270,15 @@ export class AutoBoard {
         const card = current();
         // The main agent's own work is handed back to you at the end of the turn; the next turn
         // that does more picks it up again, and one that does not closes it.
-        if (card && worked && card.status === 'doing' && (!card.assignee || card.assignee === mainRole)) {
+        let waiting: string | null = null;
+        if (card && worked && card.status === 'doing' && (!card.assignee || canonicalRole(card.assignee) === mainRole)) {
           updateCard(project, card.id, { status: 'review', assignee: card.assignee ?? mainRole }, 'devcrew', 'turn finished, waiting for you');
-          return;
+          waiting = card.id;
         }
-        if (card && (card.status === 'review' || card.status === 'qa')) {
-          updateCard(project, card.id, { status: 'done' }, 'devcrew', 'turn finished with the work handed over');
+        // Every card the turn handed over is done, not only the latest one (parallel subagents, one card each).
+        for (const c of readBoard(project).cards) {
+          if (c.session !== key || c.id === waiting || (c.status !== 'review' && c.status !== 'qa')) continue;
+          updateCard(project, c.id, { status: 'done' }, 'devcrew', 'turn finished with the work handed over');
         }
         return;
       }
