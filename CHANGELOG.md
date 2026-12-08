@@ -2,6 +2,12 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.7.0] - 2026-12-08
+
+- **The dashboard runs on its own:** nobody runs `devcrew serve` or keeps a terminal open anymore. `devcrew init` and `sync`, the devcrew MCP server that every editor starts, and every hook bring it up in the background when it is not running (events wait in the spool meanwhile, as before). Log in `~/.devcrew/serve.log`.
+- **Updates replace the running dashboard:** after installing a new devcrew, the first editor, hook or `devcrew sync` stops the older dashboard and starts the new one, including the ones from before 0.7.
+- **`devcrew serve --background`, `devcrew status`, `devcrew stop`.** `devcrew serve` with one already running just says where it is instead of failing. `DEVCREW_NO_AUTOSTART=1` turns starting on its own off.
+
 ## [0.6.0] - 2026-12-08
 
 - **Security Engineer (`security`):** a new role for anything about security: vulnerability scans and audits of code, dependencies, secrets, servers and CI, security reviews of sensitive changes, and secure practices. It rates findings by severity, opens a card per fix for `dev`, and ends with `VERDICT: pass` or `VERDICT: fail` (the card goes back to `dev`). `devcrew sync` adds it to existing projects.

@@ -1,18 +1,22 @@
 #!/usr/bin/env node
 import { exec } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { TOOLS, init, sync } from './init.js';
 import { runMcp } from './mcp.js';
-import { PACKAGE_ROOT, defaultPort } from './paths.js';
+import { compareVersions, ensureServer, serverInfo, serverLog, stopServer, writeLauncher } from './daemon.js';
+import { VERSION, defaultPort, homeDir } from './paths.js';
 import { findProject, listProjects } from './registry.js';
-const VERSION = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).version;
 const HELP = `devcrew ${VERSION}: a fixed dev team of agents (PO, Tech Lead, Dev, QA) for Claude Code, Cursor and Kiro, with a local dashboard.
 
 Usage
   devcrew init [dir]     Add the team to a project and set up every editor
   devcrew sync [dir]     Rewrite the editor files (after editing a role, or updating devcrew)
-  devcrew serve          Start the dashboard (http://127.0.0.1:4747)
+  devcrew serve          Run the dashboard here (http://127.0.0.1:4747). Not needed day to day:
+                         the editors start it in the background on their own
+  devcrew serve --background  Start it in the background and return
+  devcrew status         Is the dashboard running, which version, where
+  devcrew stop           Stop the dashboard (the editors start it again when they need it)
   devcrew watch [--off]  Also show Claude Code and Cursor activity in every other project
   devcrew statusline [--off]  Show Claude Code's plan limits (5-hour window, week) on the dashboard
   devcrew projects       List the projects the dashboard knows
@@ -67,6 +71,20 @@ function report(changes) {
     if (skipped)
         console.log(`\n  ${skipped} file(s) skipped. Run again with --force to overwrite them.`);
 }
+/** After init and sync: the dashboard is up (started or updated in the background). */
+async function dashboardLine() {
+    const port = defaultPort();
+    const r = await ensureServer(port);
+    const url = `http://127.0.0.1:${port}`;
+    if (r === 'started')
+        console.log(`\n  Dashboard started in the background: ${url}`);
+    else if (r === 'replaced')
+        console.log(`\n  Dashboard updated to devcrew ${VERSION}: ${url}`);
+    else if (r === 'running')
+        console.log(`\n  Dashboard: ${url}`);
+    else if (r === 'failed')
+        console.log(`\n  Could not start the dashboard. See ${serverLog()}`);
+}
 function open(url) {
     const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start ""' : 'xdg-open';
     exec(`${cmd} "${url}"`, () => { });
@@ -87,30 +105,83 @@ async function main() {
   The team is ready: po, tech-lead, dev, security and qa are subagents in Claude Code, Cursor and Kiro,
   and the board moves on its own as they work.
   Edit .devcrew/roles/*.md to shape them, then run \`devcrew sync\`.
-  Start the dashboard with \`devcrew serve\` and restart your editors so they load the hooks.`);
+  Restart your editors so they load the hooks. The dashboard runs in the background on its own.`);
+            await dashboardLine();
             return;
         }
         case 'sync': {
             const dir = findProject(resolve(rest[0] ?? '.')) ?? resolve(rest[0] ?? '.');
             console.log(`devcrew sync ${dir}\n`);
             report(sync(dir, { tools: tools(flags.tools), force: !!flags.force }));
+            await dashboardLine();
             return;
         }
         case 'serve':
         case 'start': {
-            const { startServer } = await import('./server/http.js');
             const port = flags.port ? Number(flags.port) : defaultPort();
             const host = typeof flags.host === 'string' ? flags.host : '127.0.0.1';
-            const { url } = await startServer({ port, host }).catch((e) => {
+            const url = `http://127.0.0.1:${port}`;
+            writeLauncher();
+            if (flags.background) {
+                const r = await ensureServer(port);
+                if (r === 'failed' || r === 'off')
+                    throw new Error(r === 'off' ? 'Starting in the background is turned off (DEVCREW_NO_AUTOSTART).' : `Could not start the dashboard. See ${serverLog()}`);
+                console.log(`devcrew dashboard${r === 'running' ? ' (already running)' : ''}: ${url}`);
+                if (flags.open)
+                    open(url);
+                return;
+            }
+            // One already running: an older devcrew is replaced, the same one is simply reused.
+            const running = await serverInfo(port);
+            if (running && compareVersions(running.version, VERSION) >= 0) {
+                console.log(`devcrew dashboard is already running in the background (devcrew ${running.version}): ${url}`);
+                console.log('You can close this terminal: it keeps running. Stop it with `devcrew stop`.');
+                if (flags.open)
+                    open(url);
+                return;
+            }
+            if (running) {
+                console.log(`Replacing devcrew ${running.version} with ${VERSION}…`);
+                await stopServer(port);
+            }
+            const { startServer } = await import('./server/http.js');
+            let stop = async () => { };
+            const { url: served, close } = await startServer({ port, host, onShutdown: () => void stop() }).catch((e) => {
                 if (e?.code === 'EADDRINUSE')
-                    throw new Error(`Port ${port} is in use. Is devcrew already running? Use --port to pick another.`);
+                    throw new Error(`Port ${port} is in use by another program. Use --port to pick another.`);
                 throw e;
             });
-            console.log(`devcrew dashboard: ${url}`);
+            const info = join(homeDir(), 'server.json');
+            writeFileSync(info, JSON.stringify({ pid: process.pid, port, version: VERSION, startedAt: new Date().toISOString() }, null, 2) + '\n');
+            stop = async () => {
+                await close();
+                rmSync(info, { force: true });
+                process.exit(0);
+            };
+            process.on('SIGINT', () => void stop());
+            process.on('SIGTERM', () => void stop());
+            console.log(`devcrew ${VERSION} dashboard: ${served}`);
             const known = listProjects();
             console.log(known.length ? `Projects: ${known.map((p) => p.name).join(', ')}` : 'No projects yet. Run `devcrew init` inside a project.');
+            if (!process.env.DEVCREW_BACKGROUND)
+                console.log('Tip: you do not need to keep this open. The editors start the dashboard in the background on their own.');
             if (flags.open)
-                open(url);
+                open(served);
+            return;
+        }
+        case 'status': {
+            const port = defaultPort();
+            const s = await serverInfo(port);
+            if (!s)
+                return void console.log(`The dashboard is not running. It starts on its own with your editors, or run \`devcrew serve --background\`.`);
+            console.log(`devcrew ${s.version === '0.0.0' ? 'before 0.7' : s.version} dashboard is running: http://127.0.0.1:${port} (pid ${s.pid})${compareVersions(s.version, VERSION) < 0 ? `\nIt is older than the installed devcrew ${VERSION}; it is replaced the next time an editor starts, or run \`devcrew serve --background\`.` : ''}`);
+            return;
+        }
+        case 'stop': {
+            const port = defaultPort();
+            if (!(await serverInfo(port)))
+                return void console.log('The dashboard is not running.');
+            console.log((await stopServer(port)) ? 'Dashboard stopped. Your editors start it again the next time they need it.' : 'Could not stop the dashboard.');
             return;
         }
         case 'watch': {
@@ -160,6 +231,8 @@ async function main() {
         case 'mcp': {
             const project = process.env.DEVCREW_PROJECT || findProject(process.cwd()) || process.cwd();
             await runMcp(project, process.env.DEVCREW_ROLE);
+            // Every editor starts this server: it brings the dashboard up (or updates it) in the background.
+            void ensureServer().catch(() => { });
             return;
         }
         default:

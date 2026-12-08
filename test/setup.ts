@@ -8,3 +8,4 @@ process.env.DEVCREW_HOME ??= join(base, 'devcrew');
 process.env.DEVCREW_CURSOR_HOME ??= join(base, 'cursor');
 process.env.DEVCREW_CLAUDE_HOME ??= join(base, 'claude');
 process.env.DEVCREW_EDITORS_DIR ??= join(base, 'editors');
+process.env.DEVCREW_NO_AUTOSTART = "1";

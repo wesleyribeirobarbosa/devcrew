@@ -3,7 +3,8 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { init } from '../src/init.js';
-import { TEMPLATES } from '../src/paths.js';
+import { TEMPLATES, VERSION } from '../src/paths.js';
+import { compareVersions } from '../src/daemon.js';
 import { startServer } from '../src/server/http.js';
 import { isolateHome, tempDir } from './helpers.js';
 
@@ -82,6 +83,23 @@ describe('server', () => {
   });
 });
 
+describe('running on its own', () => {
+  it('says which devcrew is running, and only stops for devcrew itself', async () => {
+    const h = await (await call('/api/health')).json();
+    expect(h).toMatchObject({ ok: true, version: VERSION, pid: process.pid });
+    expect((await call('/api/state')).headers.get('x-devcrew-version')).toBe(VERSION);
+    expect((await call('/api/shutdown', { method: 'POST' })).status).toBe(403);
+    expect((await call('/api/shutdown', { method: 'POST', headers: { 'x-devcrew': 'shutdown', origin: `http://127.0.0.1:${port}` } })).status).toBe(403);
+    expect((await call('/api/shutdown', { method: 'POST', headers: { 'x-devcrew': 'shutdown' } })).status).toBe(200);
+  });
+
+  it('compares versions', () => {
+    expect(compareVersions('0.7.0', '0.6.10')).toBe(1);
+    expect(compareVersions('0.6.0', '0.6.0')).toBe(0);
+    expect(compareVersions('0.0.0', '0.7.0')).toBe(-1);
+  });
+});
+
 describe('hook script', () => {
   const run = (tool: string, data: object, env: Record<string, string> = {}, args: string[] = []) =>
     spawnSync(process.execPath, [join(TEMPLATES, 'hook.mjs'), tool, ...args], {
@@ -128,5 +146,16 @@ describe('hook script', () => {
     const spool = join(home, 'spool.jsonl'); // DEVCREW_HOME is set by isolateHome()
     expect(existsSync(spool)).toBe(true);
     expect(JSON.parse(readFileSync(spool, 'utf8').trim().split('\n').pop()!)).toMatchObject({ tool: 'kiro', data: { session_id: 'k' } });
+  });
+
+  it('starts the dashboard in the background when it is not running', async () => {
+    const marker = join(home, 'started.txt');
+    const fake = join(home, 'fake-cli.mjs');
+    writeFileSync(fake, `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(' '));\n`);
+    writeFileSync(join(home, 'launcher.json'), JSON.stringify({ node: process.execPath, cli: fake, version: VERSION }));
+    rmSync(join(home, 'hook-start.lock'), { recursive: true, force: true });
+    run('kiro', { hook_event_name: 'Stop', session_id: 'k2', cwd: project }, { DEVCREW_NO_AUTOSTART: '' });
+    for (let i = 0; i < 30 && !existsSync(marker); i++) await new Promise((r) => setTimeout(r, 100));
+    expect(readFileSync(marker, 'utf8')).toBe('serve --port 1');
   });
 });

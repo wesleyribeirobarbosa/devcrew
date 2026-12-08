@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize as normPath } from 'node:path';
 import { COLUMNS, readBoard } from '../board.js';
 import { loadConfig } from '../config.js';
-import { WEB_ROOT, projectDir } from '../paths.js';
+import { VERSION, WEB_ROOT, projectDir } from '../paths.js';
 import { listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
 import { loadRoles } from '../roles.js';
 import { AutoBoard } from './autoboard.js';
@@ -117,7 +117,8 @@ export function startServer(opts) {
         }
     }
     function json(res, status, data) {
-        res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        // The version lets a hook notice that an older devcrew is still running after an update.
+        res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-devcrew-version': VERSION });
         res.end(JSON.stringify(data));
     }
     function serveStatic(res, pathname) {
@@ -143,6 +144,17 @@ export function startServer(opts) {
             const parts = path.split('/').filter(Boolean);
             if (method === 'GET' && !path.startsWith('/api/'))
                 return serveStatic(res, path);
+            // Lets devcrew (the MCP server, the hooks, the CLI) see which version is running.
+            if (method === 'GET' && path === '/api/health')
+                return json(res, 200, { ok: true, version: VERSION, pid: process.pid, port });
+            // A newer devcrew replacing this one, or `devcrew stop`. The custom header keeps web pages out.
+            if (method === 'POST' && path === '/api/shutdown') {
+                if (req.headers['x-devcrew'] !== 'shutdown' || origin)
+                    throw new HttpError(403, 'Forbidden.');
+                json(res, 200, { ok: true });
+                setTimeout(() => opts.onShutdown?.(), 50);
+                return;
+            }
             if (method === 'POST' && path === '/api/hook') {
                 const env = await body(req);
                 if (env?.tool === 'statusline') {

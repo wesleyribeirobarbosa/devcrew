@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +7,7 @@ export const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..
 export const TEMPLATES = join(PACKAGE_ROOT, 'templates');
 export const WEB_ROOT = join(PACKAGE_ROOT, 'web');
 export const CLI_PATH = join(PACKAGE_ROOT, 'dist', 'cli.js');
+export const VERSION = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).version;
 /** Per-user state: event log, spool, known projects. */
 export function homeDir() {
     return process.env.DEVCREW_HOME || join(homedir(), '.devcrew');
