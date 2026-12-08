@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 
@@ -23,7 +23,12 @@ export class Changes {
   }
 }
 
+/**
+ * devcrew only ever adds or changes single files inside your folders (.claude, .cursor, .kiro…):
+ * it never deletes them and never writes over a folder.
+ */
 export function atomicWrite(file: string, content: string) {
+  if (existsSync(file) && statSync(file).isDirectory()) throw new Error(`${file} is a folder; devcrew leaves it alone.`);
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.devcrew-tmp`;
   writeFileSync(tmp, content);
@@ -39,6 +44,12 @@ export function writeOwned(changes: Changes, file: string, content: string, forc
     const current = readFileSync(file, 'utf8');
     if (current === content) return changes.add(file, 'unchanged');
     if (!current.includes(MARKER) && !force) return changes.add(file, 'skipped', 'exists and was not made by devcrew (use --force)');
+    // --force over a file you made: yours is kept next to it first.
+    if (!current.includes(MARKER)) {
+      copyFileSync(file, `${file}.bak`);
+      atomicWrite(file, content);
+      return changes.add(file, 'updated', `yours is kept in ${file.split(/[\\/]/).pop()}.bak`);
+    }
     atomicWrite(file, content);
     return changes.add(file, 'updated');
   }

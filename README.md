@@ -160,6 +160,8 @@ Then run `devcrew sync`. `readonly: true` blocks file edits in Claude Code (`dis
 
 ## What `devcrew init` writes
 
+**Your folders are safe.** devcrew only adds its own files and merges its entries into shared ones. It never deletes a file or a folder in `.claude`, `.cursor` or `.kiro`, never touches your own agents, rules, commands, steering, specs or hooks, and keeps every setting, hook and MCP server you already have when it merges `settings.json` and the `mcp.json` files. A file of yours with the same name as one of devcrew's is skipped (and reported); with `--force` it is replaced, and yours is kept next to it as `.bak`. A JSON file it cannot read is left alone.
+
 | File | Editor | Notes |
 | --- | --- | --- |
 | `.devcrew/roles/*.md`, `TEAM.md`, `config.json`, `board.json`, `hook.mjs`, `templates.json` | all | Yours to edit and commit. `sync` updates the role files and `TEAM.md` you have not edited to the installed devcrew's version, keeps the ones you edited, and adds new roles. `config.json` can set the project's display `name`. |

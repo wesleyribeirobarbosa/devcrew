@@ -2,6 +2,11 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.7.1] - 2026-12-08
+
+- **Your editor folders are guaranteed safe:** a test now runs `init`, `sync` and `sync --force` over a project full of your own files in `.claude`, `.cursor` and `.kiro` (agents, rules, commands, steering, specs, hooks, settings, MCP servers) and fails if any of them is deleted or changed. devcrew never deletes in those folders and refuses to write over a folder.
+- `--force` over a file of yours keeps it next to the new one as `.bak`.
+
 ## [0.7.0] - 2026-12-08
 
 - **The dashboard runs on its own:** nobody runs `devcrew serve` or keeps a terminal open anymore. `devcrew init` and `sync`, the devcrew MCP server that every editor starts, and every hook bring it up in the background when it is not running (events wait in the spool meanwhile, as before). Log in `~/.devcrew/serve.log`.

@@ -160,6 +160,8 @@ Depois rode `devcrew sync`. `readonly: true` bloqueia edição de arquivos no Cl
 
 ## O que o `devcrew init` escreve
 
+**Suas pastas estão seguras.** O devcrew só adiciona os próprios arquivos e faz merge das entradas dele nos arquivos compartilhados. Ele nunca apaga arquivo nem pasta em `.claude`, `.cursor` ou `.kiro`, nunca mexe nos seus agentes, regras, comandos, steering, specs ou hooks, e mantém toda configuração, hook e servidor MCP que você já tem quando faz merge do `settings.json` e dos `mcp.json`. Um arquivo seu com o mesmo nome de um do devcrew é pulado (e avisado); com `--force` ele é substituído e o seu fica ao lado como `.bak`. Um JSON que ele não consegue ler fica intocado.
+
 | Arquivo | Editor | Observação |
 | --- | --- | --- |
 | `.devcrew/roles/*.md`, `TEAM.md`, `config.json`, `board.json`, `hook.mjs`, `templates.json` | todos | Seus para editar e commitar. O `sync` atualiza os papéis e o `TEAM.md` que você não editou para a versão instalada, mantém os que você editou e adiciona papéis novos. `config.json` pode definir o `name` do projeto no painel. |
