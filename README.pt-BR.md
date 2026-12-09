@@ -227,7 +227,6 @@ O painel roda onde o devcrew está instalado, em `127.0.0.1:4747`. Editores de o
 Linux e macOS não precisam de nada extra.
 ## O painel
 Ele roda sozinho em `http://127.0.0.1:4747` (veja o [Começo rápido](#começo-rápido)). O devcrew não inicia com o sistema operacional: o painel sobe quando um editor abre um projeto devcrew ou um hook dispara. Ele só observa: nenhum botão inicia, para ou manda mensagem a um agente, e o selo **monitor only** na barra do topo avisa isso. As únicas mudanças que ele faz são na própria visão: arquivar, restaurar ou remover um projeto.
-> As imagens e o `docs/demo.gif` mostram o painel de antes da 0.11. Eles serão gerados de novo (gravados com `?demo`).
 ![O painel](docs/dashboard.png)
 **Barra do topo.** Uma linha que nunca quebra. **All** vem primeiro e mostra todos os projetos juntos. Ao lado, um chip para cada projeto com um turno rodando (com os papéis em ação, como `DEV×2`) ou com um agente esperando você. Clique num chip para filtrar o painel inteiro por esse projeto; clique de novo ou em **All** para voltar. Quando a barra fica estreita, os chips viram iniciais e depois um único chip **N active**. À direita: o alerta **waiting for you**, a barra de uso, o botão **Motion**, o estado da conexão e o selo **monitor only**.
 **Projetos.** O botão **Projects** lista todos os projetos que o painel conhece, em quatro grupos: **Active now**, **Idle**, **Watched** (pastas vistas pelo `devcrew watch`, com atividade mas sem equipe nem quadro) e **Archived**. Escolha um para filtrar. O menu **⋯** de um projeto oferece:
