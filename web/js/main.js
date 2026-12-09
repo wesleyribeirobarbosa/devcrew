@@ -172,6 +172,7 @@ document.addEventListener('click', (ev) => {
   }
   if (d.colnav) return void $(`.col[data-col="${CSS.escape(d.colnav)}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: motionOn() ? 'smooth' : 'auto' });
   const act = d.act;
+  if (act === 'settings') return void import('./settings.js').then((m) => m.openSettings()).catch((e) => toast(String(e.message ?? e), true));
   if (act === 'motion') {
     ui.motion = !ui.motion;
     try {

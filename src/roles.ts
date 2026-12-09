@@ -63,7 +63,7 @@ function readRolesFrom(dir: string): Role[] {
   return out;
 }
 
-export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'security', 'qa', 'coordinator'];
+export const ROLE_ORDER = ['po', 'tech-lead', 'designer', 'dev', 'security', 'qa', 'coordinator'];
 /** Old role ids that still mean a current role: events, cards and role files from before the rename. */
 export const ROLE_ALIASES: Record<string, string> = { intern: 'coordinator' };
 const OLD_LABELS: Record<string, { title: string; short: string }> = { intern: { title: 'Intern', short: 'INT' } };

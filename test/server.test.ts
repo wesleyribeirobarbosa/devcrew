@@ -99,7 +99,7 @@ describe('server', () => {
     expect(page.headers.get('x-content-type-options')).toBe('nosniff');
     const state = await (await call('/api/state')).json();
     expect(state.projects.map((p: any) => p.path)).toEqual([project]);
-    expect(state.defaultRoles.map((r: any) => r.id)).toEqual(['po', 'tech-lead', 'dev', 'security', 'qa', 'coordinator']);
+    expect(state.defaultRoles.map((r: any) => r.id)).toEqual(['po', 'tech-lead', 'designer', 'dev', 'security', 'qa', 'coordinator']);
   });
 
   it('serves every asset the dashboard references, with its content type', async () => {

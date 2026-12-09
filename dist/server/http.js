@@ -7,6 +7,7 @@ import { VERSION, WEB_ROOT, projectDir } from '../paths.js';
 import { listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
 import { hostCtx, isProbeable, samePath } from '../pathmap.js';
 import { loadRoles } from '../roles.js';
+import { RoleError, deleteRole, listRoleFiles, saveRole, syncRoles } from './rolesapi.js';
 import { AutoBoard } from './autoboard.js';
 import { Store } from './store.js';
 import { Limits, claudeStatusLine, takeCodexLimitsChanged } from './usage.js';
@@ -283,6 +284,40 @@ export function startServer(opts) {
                     columns: COLUMNS,
                     limits: limits.get(),
                 });
+            }
+            // Settings > Roles: edits .devcrew/roles/*.md and runs `devcrew sync`, like the CLI. It never runs agents.
+            // The custom header keeps other web pages out (they cannot send it without a CORS preflight, which this server refuses).
+            if (parts[0] === 'api' && parts[1] === 'projects' && parts[2] && (parts[3] === 'roles' || parts[3] === 'sync')) {
+                const p = byId(parts[2]);
+                const write = method !== 'GET';
+                if (write && req.headers['x-devcrew'] !== 'dashboard')
+                    throw new HttpError(403, 'Forbidden.');
+                try {
+                    if (method === 'GET' && parts[3] === 'roles' && !parts[4])
+                        return json(res, 200, { roles: listRoleFiles(p.path) });
+                    if (method === 'PUT' && parts[3] === 'roles' && parts[4] && !parts[5]) {
+                        const role = saveRole(p.path, decodeURIComponent(parts[4]), await body(req));
+                        broadcast('projects', projects());
+                        return json(res, 200, { role });
+                    }
+                    if (method === 'DELETE' && parts[3] === 'roles' && parts[4] && !parts[5]) {
+                        deleteRole(p.path, decodeURIComponent(parts[4]));
+                        broadcast('projects', projects());
+                        return json(res, 200, { ok: true });
+                    }
+                    if (method === 'POST' && parts[3] === 'sync' && !parts[4]) {
+                        await body(req);
+                        const out = syncRoles(p.path);
+                        broadcast('projects', projects());
+                        return json(res, 200, out);
+                    }
+                }
+                catch (err) {
+                    if (err instanceof RoleError)
+                        throw new HttpError(400, err.message);
+                    throw err;
+                }
+                throw new HttpError(404, 'Not found.');
             }
             // The only changes the dashboard makes are to its own view: archive or remove a project.
             // Nothing in the project (code, board, editor files) is touched.

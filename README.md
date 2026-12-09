@@ -21,7 +21,7 @@ You write the roles once. devcrew turns them into subagents in all five editors,
 - **A board that runs itself.** Calling a role creates the card, each role moves it, QA's verdict finishes or rejects it, and "cancel" drops it, all from the editors' hooks. Agents add criteria and findings through an MCP server, so the same card follows the work from one editor to another.
 - **A live dashboard.** Editor hooks send each prompt, tool call, file edit and subagent start/stop to `http://127.0.0.1:4747`. You see every project at once, which role is working, where, on what and with which model, and how close each editor is to its plan's limit. The main agent shows up as the **Coordinator**: it talks to you, calls the roles and keeps the board, and lights up when it works alone (a question, a quick look).
 - **The right roles, not all of them.** The team instructions tell the main agent to call only the roles a task needs: a typo needs nobody, a clear bug needs `dev` and `qa`, an unclear feature starts with the `po`.
-- **Monitor only.** The dashboard has no buttons that start agents or change your code. Its only buttons tidy its own view: archive a project or remove it from the dashboard.
+- **Monitor only.** The dashboard has no buttons that start agents or change your code. Besides archiving or removing a project from its view, it only edits your team: **Settings > Roles** changes `.devcrew/roles/*.md` and runs `devcrew sync`.
 - **Local only.** The server listens on 127.0.0.1, refuses other hosts and origins, and keeps its log in `~/.devcrew`.
 
 ## Quick start
@@ -92,6 +92,7 @@ Five roles are subagents in every editor; the sixth, the Coordinator, is the mai
 | --- | --- | --- | --- | --- | --- | --- |
 | Product Owner | `po` | balanced | What and why: cards, acceptance criteria, priorities, scope | no | *What* to build is open: a new feature, an idea, a vague request, a priority call | Cards in `todo` with acceptance criteria |
 | Tech Lead | `tech-lead` | strong | How: plans, reviews, architecture, performance, risk | no | *How* is open or risky: architecture, performance, data, saves, security, many files, a bug with an unknown cause; or a diff to review | A plan on the card, or review findings |
+| Designer | `designer` | strong | Look and feel: UI/UX, layouts, responsive rules, design tokens, game art and asset specs | design docs only | **Before** any screen, interface, layout or visual asset is built or changed: web and app UI, dashboards, game HUDs and menus, models, sprites, tilesets, animations | A design spec on the card (and in `docs/design/`), handed to `dev` |
 | Developer | `dev` | balanced | Implementation, tests, fixes | yes | Any code change beyond a line or two: a card, a bug, QA or review findings | The change, with tests run, in `review` |
 | Security Engineer | `security` | strong | Vulnerability scans and audits (code, dependencies, secrets, servers, CI), security reviews, secure practices | reports only | Anything about security: an audit or scan, a change to auth, permissions, input, secrets, dependencies or infrastructure | Findings by severity on the card, a card per fix for `dev`, and `VERDICT: pass` or `VERDICT: fail` (back to `dev`) |
 | QA Engineer | `qa` | strong | Verification against the acceptance criteria, regressions | no | Behaviour people see changed: after `dev`, before a release | `VERDICT: pass` (card done) or `VERDICT: fail` (back to `dev` with findings) |
@@ -166,6 +167,10 @@ You are the Game Designer of this team. ...
 
 Then run `devcrew sync`. `readonly: true` blocks file edits in Claude Code (`disallowedTools`) and in Grok Build (`readonly`); in Kiro, leave `write` out of `kiro_tools`.
 
+### Settings: edit the team from the dashboard
+
+The gear in the top bar opens **Settings**. Its **Roles** tab lists the roles of a project (pick it at the top) with their colour, short code, access and model level. Click a role to edit its title, short code, colour, description, model level, read-only access, Kiro tools and prompt, then **Save**. **+ New role** creates one, **Delete** removes one (the Coordinator can be edited, not deleted), and **Sync editors** runs `devcrew sync` for that project and lists the files it changed. Restart the editors afterwards. It writes exactly the files you would edit by hand, `.devcrew/roles/*.md`, and refuses ids, colours and tools that `devcrew sync` would not accept. Only the dashboard page itself can call it: the requests need a header other web pages cannot send.
+
 ## What `devcrew init` writes
 
 **Your folders are safe.** devcrew only adds its own files and merges its entries into shared ones. It never deletes a file or a folder in `.claude`, `.cursor` or `.kiro`, never touches your own agents, rules, commands, steering, specs or hooks, and keeps every setting, hook and MCP server you already have when it merges `settings.json` and the `mcp.json` files. A file of yours with the same name as one of devcrew's is skipped (and reported); with `--force` it is replaced, and yours is kept next to it as `.bak`. A JSON file it cannot read is left alone. Only `devcrew uninstall` deletes anything, and only what devcrew created (see [Uninstall](#uninstall)).
@@ -226,7 +231,7 @@ The dashboard runs where devcrew is installed, on `127.0.0.1:4747`. Editors on a
 - **WSL must be running** for a dashboard inside it to receive events.
 Linux and macOS need nothing extra.
 ## The dashboard
-It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)). devcrew does not start with the operating system: the dashboard starts when an editor opens a devcrew project or a hook fires. It only watches: no button starts, stops or messages an agent, and the **monitor only** badge in the top bar says so. The only changes it makes are to its own view: archive, restore or remove a project.
+It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)). devcrew does not start with the operating system: the dashboard starts when an editor opens a devcrew project or a hook fires. It only watches: no button starts, stops or messages an agent, and the **monitor only** badge in the top bar says so. Besides archiving, restoring or removing a project from its view, the only thing it changes is your team's role files, from **Settings > Roles** (see below).
 ![The dashboard](docs/dashboard.png)
 **Top bar.** One row that never wraps. **All** comes first and shows every project at once. Next to it, a chip for each project with a turn running (with the roles at work, such as `DEV×2`) or an agent waiting for you. Click a chip to filter the whole dashboard to that project; click it again or **All** to go back. When the bar gets narrow, the chips shrink to initials and then to one **N active** chip. On the right: a **waiting for you** alert, the usage bar, the **Motion** toggle, the connection state and the **monitor only** badge.
 **Projects.** The **Projects** button lists every project the dashboard knows, in four groups: **Active now**, **Idle**, **Watched** (folders seen through `devcrew watch`, with activity but no team or board) and **Archived**. Pick one to filter. The **⋯** menu of a project offers:

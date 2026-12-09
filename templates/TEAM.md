@@ -6,6 +6,7 @@ This project has a fixed team of agents. Each one is a subagent in Claude Code, 
 | --- | --- | --- | --- | --- |
 | Product Owner | `po` | What and why: cards, acceptance criteria, priorities, scope | no | balanced |
 | Tech Lead | `tech-lead` | How: plans, reviews, architecture, performance, risk | no | strong |
+| Designer | `designer` | Look and feel: UI/UX, layouts, responsive rules, design tokens, game art and asset specs | design docs only | strong |
 | Developer | `dev` | Implementation, tests, fixes | yes | balanced |
 | Security Engineer | `security` | Vulnerability scans and audits, security reviews, secure practices | reports only | strong |
 | QA Engineer | `qa` | Verification against acceptance criteria, regressions | no | strong |
@@ -25,6 +26,8 @@ Do not run the whole team by default. Pick the smallest set of roles that covers
 | A clear bug with a known cause | `dev`, then `qa` |
 | A bug whose cause is unknown, or that touches several systems | `tech-lead` to investigate, `dev`, then `qa` |
 | A small, well-defined feature | `dev`, then `qa` |
+| A new or changed screen, interface, layout or visual flow (web, app, dashboard, game UI) | `designer` first to define it, then `dev`, then `qa` |
+| Game art and assets: models, sprites, tilesets, animations | `designer` to plan and specify them, then `dev` |
 | A feature whose scope or "done" is unclear | `po` first, then the roles below as needed |
 | A change to architecture, performance, data, saves or many files | `tech-lead` to plan, `dev`, `tech-lead` to review, `qa` |
 | A change to auth, permissions, user input, secrets, dependencies or infrastructure | `dev`, then `security` to review, then `qa` |
@@ -37,6 +40,7 @@ Rules of thumb:
 
 - **Call the `po`** only when *what* to build is open: new features, unclear requests, priorities, scope.
 - **Call the `tech-lead`** only when *how* is open or risky. Skip it for changes that follow an obvious existing pattern.
+- **Call the `designer`** before any screen, interface or visual asset is built or changed. It hands a finished spec to `dev`; `dev` never designs the screen on the fly.
 - **Call the `qa`** whenever behaviour that people see changes. Skip it for refactors covered by tests, docs and pure tooling.
 - **Call the `dev`** for any change to code that is more than a line or two.
 - **Call the `security`** for anything about security: scans, audits, reviews of sensitive changes, secure practices. Do not run security work through generic subagents.

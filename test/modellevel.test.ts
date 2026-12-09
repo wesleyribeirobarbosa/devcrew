@@ -25,7 +25,7 @@ describe('model level', () => {
 
   it('templates recommend the expected levels', () => {
     const levels = Object.fromEntries(defaultRoles().map((r) => [r.id, r.modelLevel]));
-    expect(levels).toEqual({ po: 'balanced', 'tech-lead': 'strong', dev: 'balanced', security: 'strong', qa: 'strong', coordinator: undefined });
+    expect(levels).toEqual({ po: 'balanced', 'tech-lead': 'strong', designer: 'strong', dev: 'balanced', security: 'strong', qa: 'strong', coordinator: undefined });
     for (const r of defaultRoles()) {
       expect(r.prompt).toContain('## Model level');
       expect(r.prompt).toContain('go ahead anyway');

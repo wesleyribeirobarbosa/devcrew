@@ -11,13 +11,15 @@ import type { Tokens } from './usage.js';
 const START: Record<string, (c: Column) => Column> = {
   po: (c) => (c === 'todo' ? 'todo' : 'backlog'),
   'tech-lead': (c) => (c === 'doing' || c === 'review' || c === 'qa' ? 'review' : 'todo'),
+  // The designer plans before development: the card stays in todo, or goes back to it.
+  designer: (c) => (c === 'review' || c === 'qa' ? 'review' : 'todo'),
   dev: () => 'doing',
   // Security reviews a change that is built, or audits on its own card.
   security: (c) => (c === 'review' || c === 'qa' ? 'review' : 'doing'),
   qa: () => 'qa',
 };
 
-const NEW_STATUS: Record<string, Column> = { po: 'backlog', 'tech-lead': 'todo', dev: 'doing', security: 'doing', qa: 'qa' };
+const NEW_STATUS: Record<string, Column> = { po: 'backlog', 'tech-lead': 'todo', designer: 'todo', dev: 'doing', security: 'doing', qa: 'qa' };
 
 /** Editors' own subagents that only look around (no card for them): Explore, Plan, Kiro's context-gatherer… */
 const LOOKING = /explore|context|gather|guide|plan|search|research|statusline/i;

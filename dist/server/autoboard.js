@@ -8,12 +8,14 @@ import { clip, verdict } from './normalize.js';
 const START = {
     po: (c) => (c === 'todo' ? 'todo' : 'backlog'),
     'tech-lead': (c) => (c === 'doing' || c === 'review' || c === 'qa' ? 'review' : 'todo'),
+    // The designer plans before development: the card stays in todo, or goes back to it.
+    designer: (c) => (c === 'review' || c === 'qa' ? 'review' : 'todo'),
     dev: () => 'doing',
     // Security reviews a change that is built, or audits on its own card.
     security: (c) => (c === 'review' || c === 'qa' ? 'review' : 'doing'),
     qa: () => 'qa',
 };
-const NEW_STATUS = { po: 'backlog', 'tech-lead': 'todo', dev: 'doing', security: 'doing', qa: 'qa' };
+const NEW_STATUS = { po: 'backlog', 'tech-lead': 'todo', designer: 'todo', dev: 'doing', security: 'doing', qa: 'qa' };
 /** Editors' own subagents that only look around (no card for them): Explore, Plan, Kiro's context-gatherer… */
 const LOOKING = /explore|context|gather|guide|plan|search|research|statusline/i;
 export const CANCEL_WORDS = /\b(cancel(a|ar|e|led)?|esquece|deixa (pra|para) l[aá]|desist[ea]|abort(a|ar)?|para tudo|n[aã]o precisa mais|drop it|never ?mind|forget it)\b/i;
