@@ -98,6 +98,8 @@ function claude(env, d) {
     e.session = d.session_id ?? null;
     if (d.agent_type && d.agent_id)
         e.role = d.agent_type;
+    if (typeof d.agent_id === 'string' && d.agent_id)
+        e.agent = d.agent_id;
     const model = typeof d.model === 'string' ? d.model : d.model?.id;
     if (model)
         e.model = model;
@@ -174,6 +176,10 @@ function cursor(env, d) {
     const model = d.model_id || d.model;
     if (typeof model === 'string' && model)
         e.model = model;
+    // No Cursor payload seen so far names the subagent instance: use it only when one does.
+    const agentId = d.subagent_id ?? d.agent_id;
+    if (typeof agentId === 'string' && agentId)
+        e.agent = agentId;
     switch (d.hook_event_name) {
         case 'sessionStart':
             e.kind = 'session.start';
@@ -237,6 +243,12 @@ function cursor(env, d) {
     }
     return e;
 }
+/** Kiro's subagent tool call id, when its payload has one: pairs the subagent's start and stop. */
+function kiroAgentId(e, d) {
+    const id = d.tool_use_id ?? d.toolUseId;
+    if (typeof id === 'string' && id)
+        e.agent = id;
+}
 function kiro(env, d) {
     const e = base(env, 'kiro', d);
     e.project = d.cwd || env.cwd || null;
@@ -269,6 +281,7 @@ function kiro(env, d) {
             e.kind = 'subagent.start';
             e.role = agent;
             e.title = `${agent} started`;
+            kiroAgentId(e, d);
             const i = d.tool_input && typeof d.tool_input === 'object' ? d.tool_input : {};
             const task = i.prompt ?? i.task ?? i.query ?? i.instructions;
             if (task)
@@ -282,6 +295,7 @@ function kiro(env, d) {
                 e.role = agent;
                 e.tool = d.tool_name;
                 e.title = `${agent} finished`;
+                kiroAgentId(e, d);
                 reply(e, d.tool_response ?? d.tool_output ?? d.result ?? d.output);
                 break;
             }
@@ -340,6 +354,8 @@ function codex(env, d) {
     const agent = typeof d.agent_type === 'string' && d.agent_type ? d.agent_type : null;
     if (agent && d.agent_id)
         e.role = agent;
+    if (typeof d.agent_id === 'string' && d.agent_id)
+        e.agent = d.agent_id;
     switch (d.hook_event_name) {
         case 'SessionStart':
             e.kind = 'session.start';
@@ -461,6 +477,9 @@ function antigravity(env, d, state) {
     e.session = root || null;
     if (str(d.modelName))
         e.model = d.modelName;
+    // A subagent is its own conversation: that id is the instance.
+    if (isChild)
+        e.agent = own;
     const child = isChild ? state.child(own) : undefined;
     if (child?.role)
         e.role = child.role;

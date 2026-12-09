@@ -2,14 +2,14 @@
 
 *[Leia em português](README.pt-BR.md)*
 
-**A fixed dev team of agents (Product Owner, Tech Lead, Developer, Security Engineer, QA) for Claude Code, Cursor, Kiro, Codex and Antigravity, with a local dashboard that watches everything they do.**
+**A fixed dev team of agents (Product Owner, Tech Lead, Developer, Security Engineer, QA) for Claude Code, Grok Build (formerly Cursor), Kiro, Codex and Antigravity, with a local dashboard that watches everything they do.**
 
 [![CI](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml/badge.svg)](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wesleyribeirobarbosa/devcrew?color=ff5fa2)](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-05f5ff)
 ![License](https://img.shields.io/badge/license-MIT-b6ff3b)
 
-![devcrew demo: three projects at once, Claude Code, Cursor and Kiro working, cards moving through the board, QA rejecting and then passing a card](docs/demo.gif)
+![devcrew demo: three projects at once, Claude Code, Grok Build and Kiro working, cards moving through the board, QA rejecting and then passing a card](docs/demo.gif)
 
 <sub>A demo with made-up projects and events: three projects, three editors, cards created and moved by the roles, a QA rejection, a cancelled card, the plan-usage bar and the details of a card.</sub>
 
@@ -17,7 +17,7 @@ You write the roles once. devcrew turns them into subagents in all five editors,
 
 **devcrew never does the work.** It does not run agents, call models or edit code. Your editors do the work; devcrew sets them up, watches, and keeps the board in step.
 
-- **One team, every editor.** `po`, `tech-lead`, `dev`, `security` and `qa` become subagents in Claude Code (`.claude/agents`), Cursor (`.cursor/agents`), Kiro (`.kiro/agents`), Codex (`.codex/agents`) and Antigravity (`.agents/agents`), generated from the same files in `.devcrew/roles`.
+- **One team, every editor.** `po`, `tech-lead`, `dev`, `security` and `qa` become subagents in Claude Code (`.claude/agents`), Grok Build (`.cursor/agents`), Kiro (`.kiro/agents`), Codex (`.codex/agents`) and Antigravity (`.agents/agents`), generated from the same files in `.devcrew/roles`.
 - **A board that runs itself.** Calling a role creates the card, each role moves it, QA's verdict finishes or rejects it, and "cancel" drops it, all from the editors' hooks. Agents add criteria and findings through an MCP server, so the same card follows the work from one editor to another.
 - **A live dashboard.** Editor hooks send each prompt, tool call, file edit and subagent start/stop to `http://127.0.0.1:4747`. You see every project at once, which role is working, where, on what and with which model, and how close each editor is to its plan's limit. The main agent shows up as the **Coordinator**: it talks to you, calls the roles and keeps the board, and lights up when it works alone (a question, a quick look).
 - **The right roles, not all of them.** The team instructions tell the main agent to call only the roles a task needs: a typo needs nobody, a clear bug needs `dev` and `qa`, an unclear feature starts with the `po`.
@@ -37,7 +37,7 @@ cd your-project
 devcrew init
 ```
 
-Restart Claude Code, Cursor, Kiro, Codex and Antigravity (or reopen the project) so they load the new hooks, agents and MCP server. Then work as usual. Open the dashboard at http://127.0.0.1:4747.
+Restart Claude Code, Grok Build, Kiro, Codex and Antigravity (or reopen the project) so they load the new hooks, agents and MCP server. Then work as usual. Open the dashboard at http://127.0.0.1:4747.
 
 **The dashboard runs on its own.** Nobody needs to run `devcrew serve` or keep a terminal open: `devcrew init`, every editor (through the devcrew MCP server) and every hook start it in the background when it is not running, and events wait in a spool meanwhile. After an update, the first of them replaces the older version that is still running. Its log is `~/.devcrew/serve.log`; `devcrew status` and `devcrew stop` are there if you want them, and `DEVCREW_NO_AUTOSTART=1` turns starting on its own off. The main agent brings in the roles a task needs, or you name one:
 
@@ -54,7 +54,7 @@ To remove devcrew from every project and your machine, run `devcrew uninstall` (
 
 - **Not a Node.js project?** No problem. devcrew needs Node.js 20+ on your machine, not in the project: `init` only writes config files, so Python, Go, Rust, Unity or Godot repos work the same. Tell the roles your stack (for example "run `pytest` before handing over" in `dev.md` and `qa.md`).
 - **Editor opened on a folder of repos?** Works too. The hook finds devcrew projects inside the opened folder, and the dashboard files each event under the repo whose files it touches.
-- **Want to see every project, not only devcrew ones?** Run `devcrew watch`. Claude Code, Cursor, Codex and Antigravity activity in any folder then shows up on the dashboard (feed and sessions; the team and the board stay in devcrew projects). `watch` adds user-level hooks in `~/.claude/settings.json`, `~/.cursor/hooks.json`, `~/.codex/hooks.json` and `~/.gemini/config/hooks.json` (Codex asks you to review the new hook in `/hooks`). `devcrew watch --off` turns it off. Kiro has no user-level hooks, so Kiro is watched in projects with `devcrew init`.
+- **Want to see every project, not only devcrew ones?** Run `devcrew watch`. Claude Code, Grok Build, Codex and Antigravity activity in any folder then shows up on the dashboard (feed and sessions; the team and the board stay in devcrew projects). `watch` adds user-level hooks in `~/.claude/settings.json`, `~/.cursor/hooks.json`, `~/.codex/hooks.json` and `~/.gemini/config/hooks.json` (Codex asks you to review the new hook in `/hooks`). `devcrew watch --off` turns it off. Kiro has no user-level hooks, so Kiro is watched in projects with `devcrew init`.
 - **The editors run the hooks, so `node` must be on the PATH they see.** If you use nvm and start an editor from a desktop icon, install Node.js system-wide or start the editor from a terminal.
 
 ## How it works
@@ -66,7 +66,7 @@ flowchart LR
     board[("board.json")]
   end
   roles -- devcrew sync --> CC["Claude Code<br/>.claude/agents"]
-  roles -- devcrew sync --> CU["Cursor<br/>.cursor/agents"]
+  roles -- devcrew sync --> CU["Grok Build<br/>.cursor/agents"]
   roles -- devcrew sync --> KI["Kiro<br/>.kiro/agents"]
   roles -- devcrew sync --> CX["Codex<br/>.codex/agents"]
   roles -- devcrew sync --> AG["Antigravity<br/>.agents/agents"]
@@ -164,7 +164,7 @@ kiro_tools: ["read", "web", "@devcrew"]
 You are the Game Designer of this team. ...
 ```
 
-Then run `devcrew sync`. `readonly: true` blocks file edits in Claude Code (`disallowedTools`) and in Cursor (`readonly`); in Kiro, leave `write` out of `kiro_tools`.
+Then run `devcrew sync`. `readonly: true` blocks file edits in Claude Code (`disallowedTools`) and in Grok Build (`readonly`); in Kiro, leave `write` out of `kiro_tools`.
 
 ## What `devcrew init` writes
 
@@ -177,9 +177,9 @@ Then run `devcrew sync`. `readonly: true` blocks file edits in Claude Code (`dis
 | `.claude/settings.json` | Claude Code | Async hooks merged in; your settings and hooks stay. |
 | `.mcp.json` | Claude Code | Adds the `devcrew` server, keeps the others. |
 | `CLAUDE.md` | Claude Code | Adds `@.devcrew/TEAM.md` inside a marked block. |
-| `.cursor/agents/<role>.md`, `.cursor/rules/devcrew.mdc` | Cursor | Generated. |
-| `~/.cursor/hooks.json` | Cursor | One user-level hook for all projects. Recent Cursor versions only run project hooks in trusted folders; user hooks always run. The hook stays silent outside devcrew projects unless `devcrew watch` is on. |
-| `.cursor/mcp.json` | Cursor | Merged. |
+| `.cursor/agents/<role>.md`, `.cursor/rules/devcrew.mdc` | Grok Build | Generated. |
+| `~/.cursor/hooks.json` | Grok Build | One user-level hook for all projects. Recent Grok Build versions only run project hooks in trusted folders; user hooks always run. The hook stays silent outside devcrew projects unless `devcrew watch` is on. |
+| `.cursor/mcp.json` | Grok Build | Merged. |
 | `.kiro/agents/<role>.md`, `.kiro/hooks/devcrew.json`, `.kiro/steering/devcrew.md` | Kiro | Generated. |
 | `.kiro/settings/mcp.json` | Kiro | Merged. |
 | `.codex/agents/<role>.toml` | Codex | Generated: one custom agent per role. |
@@ -194,7 +194,7 @@ Generated files carry a `generated by devcrew` marker. A file without it is your
 
 ## Codex and Antigravity
 `devcrew init` and `devcrew sync` set up both by default (see [What `devcrew init` writes](#what-devcrew-init-writes)). What the dashboard gets from each editor:
-| | Claude Code | Cursor | Kiro | Codex | Antigravity |
+| | Claude Code | Grok Build | Kiro | Codex | Antigravity |
 | --- | --- | --- | --- | --- | --- |
 | Prompts, tool calls, file edits | yes | yes | yes | yes (`apply_patch` shows as a file edit) | yes |
 | Subagent start and stop, with QA and Security verdicts | yes | yes | yes | yes | yes (see below) |
@@ -226,48 +226,29 @@ The dashboard runs where devcrew is installed, on `127.0.0.1:4747`. Editors on a
 - **WSL must be running** for a dashboard inside it to receive events.
 Linux and macOS need nothing extra.
 ## The dashboard
-
-It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)). devcrew does not start with the operating system: the dashboard starts when an editor opens a devcrew project or a hook fires. It only watches: no button starts an agent or changes your code. From top to bottom:
-
-![The dashboard with three projects: the project bar, the team, the editor bar, the board and the live feed](docs/dashboard.png)
-
-**Project bar.** Every project the dashboard knows, each with its own colour. It opens on **All**: the team, the board and the feed mix every project. A project with a turn in progress glows, so you see at a glance where work is happening. A project where an agent is **waiting for your approval** pulses amber (Claude Code; see below). Click a project to filter everything to it; click it again (or **All**) to go back. Folders seen through `devcrew watch` have a dashed outline: feed and sessions only, no team or board.
-
-Done with a project for now? Hover it and click **⋯**:
-
-- **Archive** hides it from the main view and keeps its history. Archived projects sit under **Archived** at the end of the bar, where you can view, restore or remove them. When something runs in an archived project again, it comes back on its own.
-- **Remove from the dashboard** deletes its events and sessions from the dashboard (`~/.devcrew`). Its code, its board and its editor files are not touched. It shows up again the next time something runs in it.
-
-**Team.** One tile per role. A tile lights up while its role works and says where: the editor, the project and the card (*working in Cursor · shop-api on C-003*). While a turn runs, the role that has the session's card lights up too, even when the editor does not report the subagent while it works (Kiro). The Coordinator lights up while the main agent works alone. Idle roles show the cards they hold and when they were last seen.
-
-**Editor bar.** One compact line per editor used in the last 24 hours (editors you don't use stay hidden). It glows while that editor is running, shows the model in use and small bars for the plan's limits, turning amber at 70% and red at 90%. Click it for the details: each limit with its reset date, and the models that ran in the last 24 hours with their tokens (input, output, cache). Numbers more than 30 minutes old are dimmed and marked **⚠ 2h ago**: the real usage may be higher, and the details say why.
-
+It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)). devcrew does not start with the operating system: the dashboard starts when an editor opens a devcrew project or a hook fires. It only watches: no button starts, stops or messages an agent, and the **monitor only** badge in the top bar says so. The only changes it makes are to its own view: archive, restore or remove a project.
+> The screenshots and `docs/demo.gif` show the dashboard before 0.11. They will be regenerated (recorded with `?demo`).
+![The dashboard](docs/dashboard.png)
+**Top bar.** One row that never wraps. **All** comes first and shows every project at once. Next to it, a chip for each project with a turn running (with the roles at work, such as `DEV×2`) or an agent waiting for you. Click a chip to filter the whole dashboard to that project; click it again or **All** to go back. When the bar gets narrow, the chips shrink to initials and then to one **N active** chip. On the right: a **waiting for you** alert, the usage bar, the **Motion** toggle, the connection state and the **monitor only** badge.
+**Projects.** The **Projects** button lists every project the dashboard knows, in four groups: **Active now**, **Idle**, **Watched** (folders seen through `devcrew watch`, with activity but no team or board) and **Archived**. Pick one to filter. The **⋯** menu of a project offers:
+- **Archive**: hides it from the main view and keeps its history. It comes back on its own when something runs in it. **Restore** brings it back by hand.
+- **Remove from the dashboard**: deletes its events and sessions from `~/.devcrew` after you confirm. Its code, its board and its editor files are not touched. It shows up again the next time something runs in it.
+**Usage.** One entry per editor used in the last 24 hours, with its full name, a ring for its tightest plan limit and the percentage (amber at 70%, red at 90%). Click it for the usage menu: one row per editor with its state, the model in use and its limits. Click a row to open its details: each limit with its reset date, and the models of the last 24 hours with their tokens (input, output, cache). Numbers more than 30 minutes old are marked **stale**, and the details say why.
 | Editor | Plan limit | Models and tokens |
 | --- | --- | --- |
 | Claude Code | 5-hour window and week: saved by the Claude desktop app when it opens, when a limit is reached and when the 5-hour window resets (not continuously, so they can fall behind), or sent by `devcrew statusline` when you use Claude Code in a terminal (Pro and Max sign-ins). The freshest wins | Read from the session transcript, subagents included |
-| Cursor | Not on your machine: Cursor keeps plan usage on its servers (cursor.com/dashboard) | From the hooks, with tokens for each response |
-| Kiro | Credits used, limit and reset date, read from Kiro's own settings file | The model picked in Kiro. Kiro does not report tokens to its hooks, so Kiro cards and sessions show models only, with no token counts |
+| Grok Build | Not on your machine: Grok Build keeps plan usage on its servers (cursor.com/dashboard) | From the hooks, with tokens for each response |
+| Kiro | Credits used, limit and reset date, read from Kiro's own settings file | The model picked in Kiro. Kiro does not report tokens to its hooks, so Kiro shows models only |
 | Codex | The plan window (5 hours, week or 30 days) that Codex writes in its own session files | Tokens per model, read from those session files, subagents included |
 | Antigravity | None: Antigravity does not share plan limits, and the dashboard says so | Tokens per model, read from the conversation transcripts, subagents included |
-
 devcrew reads these from files the editors already keep. It never signs in anywhere and never sends them out.
-
-**Board.** The columns `backlog → todo → doing → review → qa → done`, filled and moved by the roles (see [The board runs itself](#the-board-runs-itself)). Each card shows:
-
-- the project tag (in **All**) and its colour on the left edge;
-- the id (`C-004`), and `↩ 1` when QA sent it back;
-- the role that has it, the number of acceptance criteria and comments;
-- the models that worked on it, and `⚡ 120k`: the tokens spent on it so far, by every role, from the moment a role picks it up until it is done;
-- a highlight for a few seconds after it moves. Cancelled cards sit struck through under `done`.
-
-Click a card for its details: description, acceptance criteria, the tokens spent on the card (input, output, cache, per model), the models with their tokens, **models per stage** (for each column the card went through: the roles that worked there and the models they used, with tokens, e.g. *doing · Developer · Opus 120k, Sonnet 3k* and *qa · QA · Sonnet 40k*; a column with nothing reported says *no model reported*; Cursor and Kiro often name a model without tokens, which then shows without a count), the full history (every move, who caused it and why) and the comments, such as QA's findings.
-
-![A card's details: QA sent it back once, then passed it](docs/card.png)
-
-**Waiting for you.** When a Claude Code agent asks for permission (a command, an edit, a tool) or asks you a question, its project pulses amber, the Claude Code line of the editor bar pulses with **⚠ approve**, the Live panel shows a **⚠ Waiting for you** row with the editor, the project and what it wants to run, and the browser tab title counts them. It calms down as soon as anything else happens in that session. Codex reports it too (its approval prompt shows as waiting). Cursor, Kiro and Antigravity do not report permission prompts to their hooks, so they cannot light it up.
-
-**Live.** On top, the recent sessions: editor, project, the latest request, the roles working in it, tool calls, tokens and the models used. A pulsing dot means a turn is running. Below, the feed: every prompt, tool call, file edit, role start and finish, and reply, newest first, with the role, the project and the model. When more than one editor is in use, filters let you see one at a time.
-
+**Team floor.** One desk per role of the projects in view, custom roles included, in their colours. A figure sits at the desk while the role works and leaves when it is done. Several instances of a role at once (two `dev` subagents in parallel) show as **×2**. When the board hands a card from one role to another, a figure walks the card to the next desk. **Motion** turns the walking off (saved in the browser); the system's reduced-motion setting turns it off too. Click a desk for the role's details: one row per instance with the project, the editor, the model (or *not reported by* the editor), the card it works on, what it is doing now and how long it has been running, plus the cards it holds while idle.
+**Board.** The columns `backlog → todo → doing → review → qa → done`, filled and moved by the roles (see [The board runs itself](#the-board-runs-itself)). Each card shows its project, id and title, the role that has it, `↩ 1` when it was sent back, the number of acceptance criteria and comments, and the tokens spent on it. A dot marks cards being worked on right now. **Done** shows the latest five; **Show all** shows the rest. Cancelled cards sit struck through under `done`.
+Click a card for its journey: a flow chart with one box per column it went through, arrows between them and return arrows labelled *QA rejected*, *Security found problems* or *Review sent it back*. Each box shows who worked there, the editors, the models, the tokens and the time spent. Click a box for every visit to that column: who moved the card there and why, who worked, the models with their tokens, the comments written there and how it left. Cards from before 0.11 have no per-visit record: a column visited once uses its stage totals, and a column visited several times shows its totals, marked *totals, recorded before 0.11*. Below the chart, collapsed sections hold the description, the acceptance criteria, the tokens by model, the comments and the raw history.
+**Activity.** **Live** shows the turns running now: editor, project, roles, what the agent is doing, and counts of commands, edits and errors. Click a row for its prompt, models and a timeline. A finished turn stays for 25 seconds, dimmed, then moves to **History**. When nothing runs, Live says so. **History** lists the finished turns (prompt, roles, duration, counts, tokens) and the recent milestones: prompts, roles starting and finishing, verdicts, card moves, errors and waits. **Raw log** shows every event. The pause button freezes the list; new events wait until you resume. A filter picks the editors shown. On a phone, **Board** and **Activity** are two tabs.
+**Waiting for you.** When a Claude Code agent asks for permission (a command, an edit, a tool) or asks you a question, its project chip turns amber, the top bar shows **waiting for you**, Activity shows a **Waiting for you** row with the editor, the project and what it wants to run, and the browser tab title counts them. It calms down as soon as anything else happens in that session. Codex reports it too. Grok Build, Kiro and Antigravity do not report permission prompts to their hooks.
+**Demo.** `http://127.0.0.1:4747/?demo` runs the dashboard on fake data generated in the page, with a small panel to drive it. It makes no calls to the server. Use it for screenshots and to try the interface.
+**Browsers.** Chrome 111+, Firefox 113+ and Safari 16.4+.
 ## Commands
 
 ```text
@@ -279,7 +260,7 @@ devcrew serve          Run the dashboard in this terminal (not needed: it starts
 devcrew serve --background  Start it in the background and return
 devcrew status         Is the dashboard running, which version, where
 devcrew stop           Stop it (the editors start it again when they need it)
-devcrew watch [--off]  Also show Claude Code, Cursor, Codex and Antigravity activity in every other project
+devcrew watch [--off]  Also show Claude Code, Grok Build, Codex and Antigravity activity in every other project
 devcrew statusline [--off]  Send Claude Code's plan limits (5-hour window, week) to the dashboard
 devcrew projects       List the projects the dashboard knows
 devcrew mcp            Run the board MCP server (editors start this themselves)
@@ -312,7 +293,7 @@ It first lists what it will remove and asks `Remove devcrew from everything list
 - deletes `~/.devcrew` (the dashboard log, the events and the project list);
 - runs `npm uninstall -g devcrew`. If that fails, it prints the command for you to run.
 
-Your own files stay: agents, rules, commands, specs, settings, hooks, MCP servers and your text in `CLAUDE.md`. A JSON file it cannot read is left alone and marked with `!`; then the last line says what is left to remove by hand and the command exits with code 1. `--yes` (or `-y`) skips the question, for scripts. `--keep-package` keeps the npm package installed. Restart Claude Code, Cursor, Kiro, Codex and Antigravity afterwards so they drop the hooks and the MCP server.
+Your own files stay: agents, rules, commands, specs, settings, hooks, MCP servers and your text in `CLAUDE.md`. A JSON file it cannot read is left alone and marked with `!`; then the last line says what is left to remove by hand and the command exits with code 1. `--yes` (or `-y`) skips the question, for scripts. `--keep-package` keeps the npm package installed. Restart Claude Code, Grok Build, Kiro, Codex and Antigravity afterwards so they drop the hooks and the MCP server.
 
 ## Privacy
 

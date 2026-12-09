@@ -15,7 +15,7 @@ import type { Changes } from './files.js';
 import { syncAll, update } from './update.js';
 
 
-const HELP = `devcrew ${VERSION}: a fixed dev team of agents (PO, Tech Lead, Dev, QA) for Claude Code, Cursor, Kiro, Codex and Antigravity, with a local dashboard.
+const HELP = `devcrew ${VERSION}: a fixed dev team of agents (PO, Tech Lead, Dev, QA) for Claude Code, Grok Build (formerly Cursor), Kiro, Codex and Antigravity, with a local dashboard.
 
 Usage
   devcrew init [dir]     Add the team to a project and set up every editor
@@ -28,7 +28,7 @@ Usage
   devcrew serve --background  Start it in the background and return
   devcrew status         Is the dashboard running, which version, where
   devcrew stop           Stop the dashboard (the editors start it again when they need it)
-  devcrew watch [--off]  Also show Claude Code, Cursor, Codex and Antigravity activity in every other project
+  devcrew watch [--off]  Also show Claude Code, Grok Build, Codex and Antigravity activity in every other project
   devcrew statusline [--off]  Show Claude Code's plan limits (5-hour window, week) on the dashboard
   devcrew projects       List the projects the dashboard knows
   devcrew mcp            Run the board MCP server (editors start this themselves)
@@ -79,8 +79,8 @@ function report(changes: Changes, text = { none: 'Everything is up to date.', sk
   if (skipped) console.log(`\n  ${skipped} file(s) skipped. ${text.skipped}`);
   for (const w of takeRoleWarnings()) console.log(`  ! ${w}`);
 }
-const EDITOR_NAMES: Record<string, string> = { claude: 'Claude Code', cursor: 'Cursor', kiro: 'Kiro', codex: 'Codex', antigravity: 'Antigravity' };
-/** "Claude Code, Cursor and Kiro": the editors in a list, in plain words. */
+const EDITOR_NAMES: Record<string, string> = { claude: 'Claude Code', cursor: 'Grok Build', kiro: 'Kiro', codex: 'Codex', antigravity: 'Antigravity' };
+/** "Claude Code, Grok Build and Kiro": the editors in a list, in plain words. */
 function editorList(chosen?: string[]): string {
   const names = (chosen?.length ? chosen : Object.keys(EDITOR_NAMES)).map((t) => EDITOR_NAMES[t] ?? t);
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
@@ -166,7 +166,7 @@ async function uninstall(dirs: string[], flags: Record<string, string | boolean>
     }
   }
   if (failed) process.exitCode = 1;
-  console.log(`\n${uninstallSummary(failed)} Restart Claude Code, Cursor, Kiro, Codex and Antigravity so they drop the hooks and the MCP server.`);
+  console.log(`\n${uninstallSummary(failed)} Restart Claude Code, Grok Build, Kiro, Codex and Antigravity so they drop the hooks and the MCP server.`);
 }
 
 /** After init and sync with Antigravity selected: what to expect from it. */
@@ -320,7 +320,7 @@ async function main() {
         console.log('devcrew watch\n');
         report(watchOn());
         console.log(`
-  The dashboard now shows Claude Code, Cursor, Codex and Antigravity activity in every project, not only
+  The dashboard now shows Claude Code, Grok Build, Codex and Antigravity activity in every project, not only
   the ones with a devcrew team. Restart the editors to load the hooks; Codex asks you to
   review the new user hook in /hooks first.
   Kiro has no user-level hooks: run \`devcrew init\` in a project to watch Kiro there.

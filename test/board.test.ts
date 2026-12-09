@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { writeFileSync } from 'node:fs';
-import { BoardError, addCardTokens, boardFile, commentCard, createCard, deleteCard, getCard, noteCardStage, readBoard, updateCard } from '../src/board.js';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { BoardError, addCardTokens, boardFile, commentCard, createCard, deleteCard, getCard, noteCardStage, readBoard, stageHas, updateCard } from '../src/board.js';
 import { tempDir } from './helpers.js';
 
 describe('board', () => {
@@ -52,4 +53,62 @@ describe('board', () => {
     expect(card.stages.doing).toEqual({ models: { opus: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0, turns: 1 }, sonnet: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 } }, roles: ['dev'] });
     expect(card.tokens.opus.input).toBe(10);
   });
+  it('keeps per-visit work: second visit separate, caps, last 40 moves, old boards', () => {
+    const p = tempDir();
+    createCard(p, { title: 'Visits', status: 'doing' });
+    noteCardStage(p, 'C-001', { role: 'dev', model: 'm1', editor: 'claude' });
+    addCardTokens(p, 'C-001', { m1: { input: 5 } }, 'claude');
+    updateCard(p, 'C-001', { status: 'qa' });
+    updateCard(p, 'C-001', { status: 'doing' });
+    let card = getCard(p, 'C-001');
+    expect(stageHas(card, { role: 'dev', model: 'm1', editor: 'claude' })).toBe(false);
+    noteCardStage(p, 'C-001', { role: 'dev', model: 'm1', editor: 'claude' });
+    card = getCard(p, 'C-001');
+    expect(stageHas(card, { role: 'dev', model: 'm1', editor: 'claude' })).toBe(true);
+    expect(card.history[0].work).toEqual({ roles: ['dev'], editors: ['claude'], models: { m1: { input: 5, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 } } });
+    expect(card.history[2].work).toEqual({ roles: ['dev'], editors: ['claude'], models: { m1: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 } } });
+    // Caps: 12 models, 10 roles, 5 editors per visit; a full list counts as known (no more writes).
+    for (let i = 0; i < 20; i++) noteCardStage(p, 'C-001', { role: `r${i}`, model: `x${i}`, editor: `e${i}` });
+    card = getCard(p, 'C-001');
+    const w = card.history.at(-1)!.work!;
+    expect(Object.keys(w.models)).toHaveLength(12);
+    expect(w.roles).toHaveLength(10);
+    expect(w.editors).toHaveLength(5);
+    expect(stageHas(card, { role: 'r19', model: 'x19', editor: 'e19' })).toBe(true);
+    expect(Object.keys(card.stages.doing!.models)).toHaveLength(21);
+    // After 60 moves only the last 40 entries keep their work.
+    for (let i = 0; i < 60; i++) {
+      updateCard(p, 'C-001', { status: i % 2 ? 'doing' : 'review' });
+      noteCardStage(p, 'C-001', { role: 'dev' });
+    }
+    card = getCard(p, 'C-001');
+    const kept = card.history.map((h) => !!h.work);
+    expect(kept.slice(0, -40).some(Boolean)).toBe(false);
+    expect(kept.slice(-40).every(Boolean)).toBe(true);
+    // Closed cards record nothing.
+    updateCard(p, 'C-001', { status: 'cancelled' });
+    noteCardStage(p, 'C-001', { role: 'qa', editor: 'cursor' });
+    addCardTokens(p, 'C-001', { m1: { input: 1 } }, 'cursor');
+    expect(getCard(p, 'C-001').history.at(-1)!.work).toBeUndefined();
+  });
+  it('loads a 0.10 board without work, and keeps work through a plain rewrite', () => {
+    const p = tempDir();
+    mkdirSync(dirname(boardFile(p)), { recursive: true });
+    writeFileSync(
+      boardFile(p),
+      JSON.stringify({ version: 1, next: 2, cards: [{ id: 'C-001', title: 'Old', description: '', acceptance: [], status: 'doing', assignee: 'dev', comments: [], history: [{ at: '2026-01-01T00:00:00.000Z', from: null, to: 'doing', by: 'dev', work: 'garbage' }], rejections: 0, session: null, tokens: {}, stages: { doing: { models: {}, roles: ['dev'] } }, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }] }),
+    );
+    expect(getCard(p, 'C-001').stages.doing!.roles).toEqual(['dev']);
+    noteCardStage(p, 'C-001', { role: 'dev', editor: 'kiro' });
+    expect(getCard(p, 'C-001').history[0].work).toEqual({ roles: ['dev'], editors: ['kiro'], models: {} });
+    // A writer that only spreads cards and passes history through (0.10) keeps work.
+    const b = JSON.parse(readFileSync(boardFile(p), 'utf8'));
+    b.cards = b.cards.map((c: any) => ({ ...c, title: 'Renamed', history: c.history }));
+    writeFileSync(boardFile(p), JSON.stringify(b));
+    commentCard(p, 'C-001', 'qa', 'hi');
+    const card = getCard(p, 'C-001');
+    expect(card.title).toBe('Renamed');
+    expect(card.history[0].work?.editors).toEqual(['kiro']);
+  });
 });
+

@@ -242,6 +242,22 @@ describe('Codex on the board', () => {
     expect(s).toMatchObject({ busy: false, active: [], tools: 5, source: 'codex' });
     expect(s.model).toBe('gpt-6-luna');
   });
+  it('keys the subagent instance by agent_id, with its last tool and the turn summary', () => {
+    const SUB = '01a25aab-2c88-7802-9edd-d533c68e425c';
+    const key = 'codex:01a25aab-14e7-7422-aeea-15dade66b8f8';
+    const out = replay(true, (d) => d.hook_event_name !== 'SubagentStop' && d.hook_event_name !== 'Stop').filter(Boolean) as any[];
+    expect(out.find((e) => e.kind === 'subagent.start')?.agent).toBe(SUB);
+    expect(out.filter((e) => e.tool === 'Bash').every((e) => e.agent === SUB)).toBe(true);
+    // The main agent's tools (no agent_id) are not the subagent's.
+    expect(out.filter((e) => e.tool?.startsWith('collaboration')).every((e) => !e.agent)).toBe(true);
+    const agents = store.sessions.get(key)!.agents;
+    expect(agents).toHaveLength(1);
+    expect(agents[0]).toMatchObject({ id: SUB, role: 'dev' });
+    expect(agents[0].last).toBeTruthy();
+    replay(true, (d) => d.hook_event_name === 'SubagentStop' || d.hook_event_name === 'Stop');
+    expect(store.sessions.get(key)!.agents).toEqual([]);
+    expect(store.turns.at(-1)).toMatchObject({ key, roles: ['dev'], runs: { dev: 1 } });
+  });
   it('QA after dev through Codex subagents closes the card', () => {
     const d = (data: any) => store.ingest({ tool: 'codex', data: { session_id: 'S', cwd: project, model: 'm', ...data } });
     d({ hook_event_name: 'UserPromptSubmit', prompt: 'Add a pause menu' });

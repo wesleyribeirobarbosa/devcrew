@@ -12,10 +12,21 @@ import { addTokens, agyLastModel, agySessionUsage, claudeSessionUsage, codexLast
 const MAX_EVENTS = 3000;
 const ROTATE_AT = 10 * 1024 * 1024;
 const IDLE_MS = 30 * 60 * 1000;
+const MAX_AGENTS = 20;
+const MAX_TURNS = 200;
+const MAX_MILESTONES = 20;
+const TOKEN_KEYS = ['input', 'output', 'cacheRead', 'cacheWrite', 'turns'];
 /** In-memory view of everything that happened, backed by ~/.devcrew/events.jsonl. */
 export class Store extends EventEmitter {
     events = [];
     sessions = new Map();
+    /** Finished turns, oldest first (the latest MAX_TURNS). */
+    turns = [];
+    open = new Map();
+    agentSeq = new Map();
+    /** The card each session was last seen working on, and its column then. */
+    cardSeen = new Map();
+    loading = false;
     file;
     constructor(dir = homeDir()) {
         super();
@@ -26,11 +37,17 @@ export class Store extends EventEmitter {
     load() {
         if (existsSync(this.file)) {
             const lines = readFileSync(this.file, 'utf8').trim().split('\n').slice(-MAX_EVENTS);
-            for (const line of lines) {
-                try {
-                    this.apply(JSON.parse(line));
+            this.loading = true;
+            try {
+                for (const line of lines) {
+                    try {
+                        this.apply(JSON.parse(line));
+                    }
+                    catch { }
                 }
-                catch { }
+            }
+            finally {
+                this.loading = false;
             }
         }
         const spool = join(homeDir(), 'spool.jsonl');
@@ -48,6 +65,7 @@ export class Store extends EventEmitter {
         for (const s of this.sessions.values()) {
             if (Date.now() - s.lastAt > IDLE_MS) {
                 s.active = [];
+                s.agents = [];
                 s.busy = false;
             }
         }
@@ -66,6 +84,14 @@ export class Store extends EventEmitter {
     /** A raw hook payload from an editor. Returns null when the event is dropped. */
     ingest(env) {
         const e = normalize(env, this.agy);
+        // Ids and role names come from hook payloads: keep them short and printable.
+        const tidy = (v) => (typeof v === 'string' ? v.replace(/[^\x20-\x7e]/g, '').slice(0, 128) : v);
+        if (e) {
+            if (e.agent)
+                e.agent = tidy(e.agent);
+            if (e.role)
+                e.role = tidy(e.role);
+        }
         // Paths arrive in the editor's OS form (C:\…, /mnt/c/…, \\wsl.localhost\…): from here on they are this machine's.
         const ctx = hostCtx({ hookDistro: env.host?.distro ?? null });
         if (e.project)
@@ -96,13 +122,21 @@ export class Store extends EventEmitter {
             if (m)
                 e.model = m;
         }
+        // At its start it may already be known: only the instance shows it (the event's model is the stop's, as before).
+        const startModel = e.source === 'claude' && e.kind === 'subagent.start' && typeof d.agent_transcript_path === 'string' ? safe(() => mainModel(d.agent_transcript_path)) : null;
         // Claude Code writes tokens and models to the session transcript: count them when a turn ends,
         // when a subagent starts or stops, and every 20 seconds while one runs. They are counted before
         // the event itself, so the tokens land on a card in the column it was in while they were spent.
         this.countClaudeUsage(e, d);
         this.countCodexUsage(e, d, ctx);
         this.countAgyUsage(e, d, ctx);
-        return this.add(relativize(e, ctx));
+        const out = this.add(relativize(e, ctx));
+        if (startModel && out.agent && out.session) {
+            const inst = this.sessions.get(`${out.source}:${out.session}`)?.agents.find((a) => a.id === out.agent);
+            if (inst && !inst.model)
+                inst.model = startModel;
+        }
+        return out;
     }
     codexSeen = new Map();
     codexDuplicate(data) {
@@ -260,11 +294,230 @@ export class Store extends EventEmitter {
         this.mains.set(project, { at: Date.now(), id });
         return id;
     }
+    /**
+     * Applies the event, lets listeners see it (the automatic board runs there, and may set the
+     * event's card), then writes it: the log line carries what the listeners added.
+     */
     add(e) {
         this.apply(e);
-        this.persist(e);
-        this.emit('event', e);
+        try {
+            this.emit('event', e);
+        }
+        finally {
+            this.persist(e);
+        }
         return e;
+    }
+    /** The card a session was last seen working on (and its column then). */
+    sessionCard(key) {
+        return this.cardSeen.get(key) ?? null;
+    }
+    /**
+     * The event's card is known (live: set after the automatic board ran; on replay: read from the
+     * log). Links it to the subagent that started and to the turn, and notes when it moved.
+     */
+    noteCard(e) {
+        if (!e.card || !e.session)
+            return;
+        const key = `${e.source}:${e.session}`;
+        const s = this.sessions.get(key);
+        if (!s)
+            return;
+        this.cardSeen.set(key, { id: e.card, ...(e.column ? { column: e.column } : {}) });
+        if (e.kind === 'subagent.start' && e.agent) {
+            const inst = s.agents.find((a) => a.id === e.agent);
+            if (inst)
+                inst.card = e.card;
+        }
+        const t = this.open.get(key);
+        if (!t)
+            return;
+        if (!t.turn.cards.includes(e.card) && t.turn.cards.length < 50)
+            t.turn.cards.push(e.card);
+        if (e.column && t.columns[e.card] !== e.column) {
+            const before = t.columns[e.card];
+            t.columns[e.card] = e.column;
+            this.milestone(t, { at: e.at, kind: 'card', title: before ? `${e.card} → ${e.column}` : `${e.card} in ${e.column}` });
+        }
+    }
+    milestone(t, m) {
+        const list = t.turn.milestones;
+        // The first ones and the latest: once full, the last slot holds the newest.
+        if (list.length < MAX_MILESTONES)
+            list.push(m);
+        else
+            list[MAX_MILESTONES - 1] = m;
+    }
+    openTurn(s, e) {
+        const turn = {
+            id: `${s.key}:${e.at}`,
+            key: s.key,
+            source: s.source,
+            project: s.project,
+            session: s.id,
+            prompt: (e.detail ?? e.title).slice(0, 200),
+            startedAt: e.at,
+            endedAt: e.at,
+            roles: [],
+            runs: {},
+            cards: [],
+            counts: { commands: 0, edits: 0, errors: 0 },
+            models: {},
+            milestones: [],
+        };
+        const t = { turn, models0: structuredClone(s.models), stopped: false, columns: {} };
+        this.open.set(s.key, t);
+        this.milestone(t, { at: e.at, kind: 'prompt', title: e.title.slice(0, 160) });
+    }
+    closeTurn(s, endedAt, unfinished = false) {
+        const t = this.open.get(s.key);
+        if (!t)
+            return;
+        this.open.delete(s.key);
+        const turn = t.turn;
+        turn.endedAt = endedAt;
+        turn.project = s.project ?? turn.project;
+        if (unfinished)
+            turn.unfinished = true;
+        if (!turn.roles.length && turn.project) {
+            const main = this.mainRole(turn.project);
+            if (main)
+                turn.roles.push(main);
+        }
+        for (const [model, now] of Object.entries(s.models)) {
+            const b = t.models0[model];
+            const d = noTokens();
+            let any = false;
+            for (const k of TOKEN_KEYS) {
+                d[k] = Math.max(0, (now[k] ?? 0) - (b?.[k] ?? 0));
+                if (d[k])
+                    any = true;
+            }
+            if (any)
+                turn.models[model] = d;
+        }
+        this.turns.push(turn);
+        if (this.turns.length > MAX_TURNS)
+            this.turns.splice(0, this.turns.length - MAX_TURNS);
+        if (!this.loading)
+            this.emit('turn', turn);
+    }
+    /** Follows the turn in progress: counts, roles and the moments worth telling. */
+    trackTurn(s, e) {
+        if (e.kind === 'prompt') {
+            if (this.open.has(s.key))
+                this.closeTurn(s, this.open.get(s.key).turn.endedAt, true);
+            this.openTurn(s, e);
+            return;
+        }
+        const t = this.open.get(s.key);
+        if (!t)
+            return;
+        const turn = t.turn;
+        if (e.kind !== 'usage')
+            turn.endedAt = Math.max(turn.endedAt, e.at);
+        switch (e.kind) {
+            case 'tool':
+                turn.counts.commands++;
+                break;
+            case 'file.edit':
+                turn.counts.edits++;
+                break;
+            case 'tool.error':
+                turn.counts.commands++;
+                turn.counts.errors++;
+                this.milestone(t, { at: e.at, kind: 'error', ...(e.role ? { role: e.role } : {}), title: e.title.slice(0, 160) });
+                break;
+            case 'waiting':
+                this.milestone(t, { at: e.at, kind: 'waiting', title: e.title.slice(0, 160) });
+                break;
+            case 'subagent.start':
+                if (e.role) {
+                    if (!turn.roles.includes(e.role) && turn.roles.length < 20)
+                        turn.roles.push(e.role);
+                    if (turn.roles.includes(e.role))
+                        turn.runs[e.role] = (turn.runs[e.role] ?? 0) + 1;
+                }
+                this.milestone(t, { at: e.at, kind: 'start', ...(e.role ? { role: e.role } : {}), title: e.title.slice(0, 160) });
+                break;
+            case 'subagent.stop':
+                // Editors that only report the end (older Kiro hooks): the role still worked in the turn.
+                if (e.role && !turn.roles.includes(e.role) && turn.roles.length < 20) {
+                    turn.roles.push(e.role);
+                    turn.runs[e.role] = 1;
+                }
+                this.milestone(t, { at: e.at, kind: 'finish', ...(e.role ? { role: e.role } : {}), title: (e.verdict ? `${e.title} · VERDICT: ${e.verdict}` : e.title).slice(0, 160), ...(e.verdict ? { verdict: e.verdict } : {}) });
+                if (t.stopped && !s.active.length)
+                    this.closeTurn(s, e.at);
+                break;
+            case 'stop':
+                this.milestone(t, { at: e.at, kind: 'stop', title: e.title.slice(0, 160) });
+                if (s.active.length)
+                    t.stopped = true;
+                else
+                    this.closeTurn(s, e.at);
+                break;
+            case 'session.end':
+                this.closeTurn(s, e.at);
+                break;
+        }
+    }
+    /** Starts, ends and follows the subagent instances of a session. */
+    trackAgents(s, e) {
+        switch (e.kind) {
+            case 'prompt':
+            case 'session.end':
+                s.agents = [];
+                return;
+            case 'subagent.start': {
+                if (!e.role)
+                    return;
+                if (!e.agent) {
+                    let n = this.agentSeq.get(s.key) ?? 0;
+                    do
+                        n++;
+                    while (s.agents.some((a) => a.id === `${e.role}#${n}`));
+                    this.agentSeq.set(s.key, n);
+                    e.agent = `${e.role}#${n}`;
+                }
+                s.agents = s.agents.filter((a) => a.id !== e.agent);
+                s.agents.push({ id: e.agent, role: e.role, startedAt: e.at, lastAt: e.at, ...(e.model ? { model: e.model } : {}), ...(e.card ? { card: e.card } : {}) });
+                if (s.agents.length > MAX_AGENTS)
+                    s.agents.splice(0, s.agents.length - MAX_AGENTS);
+                return;
+            }
+            case 'subagent.stop': {
+                // By its id; else the oldest of that role (made-up ids pair in order).
+                let i = e.agent ? s.agents.findIndex((a) => a.id === e.agent) : -1;
+                if (i === -1 && e.role)
+                    i = s.agents.findIndex((a) => a.role === e.role && (!e.agent || a.id.startsWith(`${a.role}#`)));
+                if (i !== -1) {
+                    e.agent ??= s.agents[i].id;
+                    s.agents.splice(i, 1);
+                }
+                return;
+            }
+            case 'stop':
+                if (!s.active.length)
+                    s.agents = [];
+                else
+                    s.agents = s.agents.filter((a) => e.at - a.lastAt <= IDLE_MS);
+                return;
+            case 'tool':
+            case 'tool.error':
+            case 'file.edit': {
+                // The instance that ran it: named by the event, else the only one running (editors without ids).
+                const named = !!e.agent;
+                const inst = named ? s.agents.find((a) => a.id === e.agent) : e.source !== 'codex' && e.source !== 'antigravity' && s.agents.length === 1 ? s.agents[0] : undefined;
+                if (!inst)
+                    return;
+                inst.last = e.title;
+                inst.lastAt = Math.max(inst.lastAt, e.at);
+                if (named && e.model)
+                    inst.model = e.model;
+                return;
+            }
+        }
     }
     persist(e) {
         try {
@@ -288,9 +541,11 @@ export class Store extends EventEmitter {
         const key = `${e.source}:${e.session}`;
         let s = this.sessions.get(key);
         if (!s) {
-            s = { key, source: e.source, id: e.session, project: e.project, startedAt: e.at, lastAt: e.at, ended: false, prompts: 0, tools: 0, edits: 0, errors: 0, last: '', prompt: '', busy: false, active: [], models: {}, model: null };
+            s = { key, source: e.source, id: e.session, project: e.project, startedAt: e.at, lastAt: e.at, ended: false, prompts: 0, tools: 0, edits: 0, errors: 0, last: '', prompt: '', busy: false, active: [], models: {}, model: null, agents: [] };
             this.sessions.set(key, s);
         }
+        // Sessions logged before instances existed.
+        s.agents ??= [];
         if (e.kind === 'usage' && e.models) {
             s.models = structuredClone(e.models);
             const top = Object.entries(e.models).sort((a, b) => b[1].turns - a[1].turns)[0];
@@ -298,6 +553,8 @@ export class Store extends EventEmitter {
                 s.model = e.current;
             else if (top && !s.model)
                 s.model = top[0];
+            if (e.card)
+                this.noteCard(e);
             return;
         }
         if (e.model) {
@@ -356,9 +613,17 @@ export class Store extends EventEmitter {
                 s.active = [];
                 break;
         }
+        this.trackAgents(s, e);
+        this.trackTurn(s, e);
+        // Replay: the card was written with the event.
+        if (e.card)
+            this.noteCard(e);
         if (this.sessions.size > 400) {
             const oldest = [...this.sessions.values()].sort((a, b) => a.lastAt - b.lastAt)[0];
             this.sessions.delete(oldest.key);
+            this.open.delete(oldest.key);
+            this.agentSeq.delete(oldest.key);
+            this.cardSeen.delete(oldest.key);
         }
     }
     /**
@@ -374,6 +639,10 @@ export class Store extends EventEmitter {
         for (const [key, p] of this.sessionProject)
             if (inside(p))
                 this.sessionProject.delete(key);
+        this.turns = this.turns.filter((t) => !inside(t.project));
+        for (const [key, t] of this.open)
+            if (inside(t.turn.project))
+                this.open.delete(key);
         try {
             if (existsSync(this.file)) {
                 const keep = readFileSync(this.file, 'utf8')
@@ -397,6 +666,10 @@ export class Store extends EventEmitter {
     }
     recentSessions(limit = 60) {
         return [...this.sessions.values()].sort((a, b) => b.lastAt - a.lastAt).slice(0, limit);
+    }
+    /** The latest finished turns, oldest first. */
+    recentTurns(limit = 80) {
+        return this.turns.slice(-limit);
     }
     recentEvents(limit = 400, project) {
         const list = project ? this.events.filter((e) => !!e.project && samePath(e.project, project)) : this.events;

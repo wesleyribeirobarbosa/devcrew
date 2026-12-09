@@ -526,7 +526,7 @@ export async function kiroLimits(): Promise<EditorLimits> {
 
 const cursorLimits: EditorLimits = {
   meters: [],
-  note: 'Cursor keeps its plan usage on its servers, not on this machine, so devcrew shows the tokens it sees in the hooks. Your plan usage is at cursor.com/dashboard.',
+  note: 'Grok Build keeps its plan usage on its servers, not on this machine, so devcrew shows the tokens it sees in the hooks. Your plan usage is at cursor.com/dashboard.',
 };
 
 const antigravityLimits: EditorLimits = {

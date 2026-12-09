@@ -6,59 +6,56 @@
     <title>devcrew</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/js/main.js"></script>
   </head>
   <body>
-    <header class="top">
+    <!-- 1. Top bar: one row, never wraps. Chips and gauges compact by measured width (fitTop in js/view.js). -->
+    <header class="top" id="top">
       <a class="brand" href="/" aria-label="devcrew">
-        <img src="/favicon.svg" alt="" width="22" height="22" />
-        <span>dev<b>crew</b></span>
+        <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0c0c14" /><rect x="6" y="6" width="9" height="9" rx="2" fill="#ffb22e" /><rect x="17" y="6" width="9" height="9" rx="2" fill="#8b5cff" /><rect x="6" y="17" width="9" height="9" rx="2" fill="#05f5ff" /><rect x="17" y="17" width="9" height="9" rx="2" fill="#b6ff3b" /></svg>
+        <span class="brand__name">dev<b>crew</b></span>
       </a>
-      <nav class="projects" id="projects" aria-label="Projects"></nav>
-      <div class="top__right">
-        <span class="badge-ro" title="devcrew only watches: it never runs agents or changes your code">monitor only</span>
-        <span class="conn" id="conn" title="Connection to the devcrew server"><i></i><span>connecting</span></span>
-      </div>
+      <nav class="chips" id="chips" aria-label="Projects with activity in progress"></nav>
+      <button type="button" class="tab" id="projects-tab" data-open="projects" data-k="projects-tab" aria-haspopup="dialog" aria-expanded="false"></button>
+      <span class="top__spacer" id="top-spacer"></span>
+      <button type="button" class="alert" id="alert" data-act="goto-waiting" data-k="alert" hidden></button>
+      <div class="gauges" id="gauges" role="group" aria-label="Plan usage per editor"></div>
+      <button type="button" class="motion" id="motion" data-act="motion" data-k="motion" aria-pressed="true" title="Turn the team floor animations on or off"><i></i><span>Motion</span></button>
+      <span class="conn" id="conn" title="Connection to the devcrew server"><i></i><span>connecting</span></span>
+      <span class="ro" id="ro" title="devcrew only watches: it never runs agents, sends them messages or changes your code"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /><circle cx="8" cy="8" r="2" fill="currentColor" /></svg><span class="ro__l">monitor only</span></span>
     </header>
 
-    <section class="team" id="team" aria-label="Team"></section>
+    <!-- 2. Team floor: one station per role. Walkers (handoffs) live in their own layer. -->
+    <section class="floor" id="floor" aria-label="Team">
+      <div class="floor__stations" id="stations"></div>
+      <div class="floor__layer" id="walkers" aria-hidden="true"></div>
+    </section>
 
-    <section class="usage-strip" id="usage" aria-label="Plan usage and models per editor"></section>
-
-    <main class="layout">
-      <section class="panel board-panel">
+    <!-- 3. Work area: board + activity. -->
+    <main class="work" id="work">
+      <div class="worktabs" id="worktabs" role="tablist" aria-label="Work area"></div>
+      <section class="panel board-panel" id="board-panel" aria-label="Board">
         <header class="panel__head">
           <h2>Board</h2>
           <span class="muted" id="board-meta"></span>
         </header>
+        <div class="colnav" id="colnav"></div>
         <div class="board" id="board"></div>
       </section>
-
-      <aside class="panel feed-panel">
-        <header class="panel__head">
-          <h2>Live</h2>
-          <div class="filters" id="filters"></div>
-        </header>
-        <div class="waiting-list" id="waiting"></div>
-        <div class="sessions" id="sessions"></div>
-        <ol class="feed" id="feed"></ol>
+      <aside class="panel activity" id="activity" aria-label="Activity">
+        <header class="panel__head" id="act-head"></header>
+        <div class="act__paused" id="act-paused"></div>
+        <div class="act__waiting" id="act-waiting"></div>
+        <div class="act__body" id="act-body"></div>
+        <footer class="act__foot" id="act-foot"></footer>
+        <button type="button" class="act__rail" id="act-rail" data-act="activity-toggle" data-k="act-rail"></button>
       </aside>
     </main>
 
-    <div class="menu" id="menu" role="menu" hidden></div>
-
-    <aside class="drawer" id="drawer" aria-hidden="true">
-      <div class="drawer__inner" id="drawer-body"></div>
-    </aside>
-
-    <template id="empty">
-      <div class="empty">
-        <h2>No projects yet</h2>
-        <p>Run this inside a project, then restart your editors:</p>
-        <pre><code>devcrew init</code></pre>
-        <p class="muted">Editors that already have devcrew hooks show up here as soon as they start a session.</p>
-      </div>
-    </template>
-
-    <script type="module" src="/app.js"></script>
+    <div id="pop-root"></div>
+    <div id="modal-root"></div>
+    <aside class="demo" id="demo" aria-label="Demo controls" hidden></aside>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div class="measure" id="measure" aria-hidden="true"></div>
   </body>
 </html>

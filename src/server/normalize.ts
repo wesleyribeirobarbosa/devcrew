@@ -50,6 +50,15 @@ export interface CrewEvent {
   refs?: string[];
   /** kind "subagent.stop": the role's last `VERDICT: pass|fail`, read from its full reply (the detail may be clipped). */
   verdict?: 'pass' | 'fail';
+  /**
+   * The subagent instance behind the event: the editor's own id when it gives one, else (start
+   * and stop only) a made-up `<role>#<n>` the store pairs in order.
+   */
+  agent?: string;
+  /** The board card (C-001…) the session works on, set once the automatic board has run. */
+  card?: string;
+  /** The column that card is in after the event. */
+  column?: string;
 }
 
 export interface HookEnvelope {
@@ -154,6 +163,7 @@ function claude(env: HookEnvelope, d: any): CrewEvent {
   e.project = env.projectDir || d.cwd || env.cwd || null;
   e.session = d.session_id ?? null;
   if (d.agent_type && d.agent_id) e.role = d.agent_type;
+  if (typeof d.agent_id === 'string' && d.agent_id) e.agent = d.agent_id;
   const model = typeof d.model === 'string' ? d.model : d.model?.id;
   if (model) e.model = model;
   switch (d.hook_event_name) {
@@ -226,6 +236,9 @@ function cursor(env: HookEnvelope, d: any): CrewEvent {
   e.session = d.conversation_id ?? d.session_id ?? null;
   const model = d.model_id || d.model;
   if (typeof model === 'string' && model) e.model = model;
+  // No Cursor payload seen so far names the subagent instance: use it only when one does.
+  const agentId = d.subagent_id ?? d.agent_id;
+  if (typeof agentId === 'string' && agentId) e.agent = agentId;
   switch (d.hook_event_name) {
     case 'sessionStart':
       e.kind = 'session.start';
@@ -287,6 +300,12 @@ function cursor(env: HookEnvelope, d: any): CrewEvent {
   return e;
 }
 
+/** Kiro's subagent tool call id, when its payload has one: pairs the subagent's start and stop. */
+function kiroAgentId(e: CrewEvent, d: any) {
+  const id = d.tool_use_id ?? d.toolUseId;
+  if (typeof id === 'string' && id) e.agent = id;
+}
+
 function kiro(env: HookEnvelope, d: any): CrewEvent {
   const e = base(env, 'kiro', d);
   e.project = d.cwd || env.cwd || null;
@@ -318,6 +337,7 @@ function kiro(env: HookEnvelope, d: any): CrewEvent {
       e.kind = 'subagent.start';
       e.role = agent;
       e.title = `${agent} started`;
+      kiroAgentId(e, d);
       const i = d.tool_input && typeof d.tool_input === 'object' ? d.tool_input : {};
       const task = i.prompt ?? i.task ?? i.query ?? i.instructions;
       if (task) e.detail = clipText(task, 2000);
@@ -330,6 +350,7 @@ function kiro(env: HookEnvelope, d: any): CrewEvent {
         e.role = agent;
         e.tool = d.tool_name;
         e.title = `${agent} finished`;
+        kiroAgentId(e, d);
         reply(e, d.tool_response ?? d.tool_output ?? d.result ?? d.output);
         break;
       }
@@ -383,6 +404,7 @@ function codex(env: HookEnvelope, d: any): CrewEvent {
   // Everything a subagent does carries its agent type (the custom agent's name): that is the role, no guessing.
   const agent = typeof d.agent_type === 'string' && d.agent_type ? d.agent_type : null;
   if (agent && d.agent_id) e.role = agent;
+  if (typeof d.agent_id === 'string' && d.agent_id) e.agent = d.agent_id;
   switch (d.hook_event_name) {
     case 'SessionStart':
       e.kind = 'session.start';
@@ -511,6 +533,8 @@ function antigravity(env: HookEnvelope, d: any, state: AgyState): CrewEvent {
   // One session per root conversation: the subagents' events join it.
   e.session = root || null;
   if (str(d.modelName)) e.model = d.modelName;
+  // A subagent is its own conversation: that id is the instance.
+  if (isChild) e.agent = own;
   const child = isChild ? state.child(own) : undefined;
   if (child?.role) e.role = child.role;
   const rootState = root ? state.root(root) : null;

@@ -134,7 +134,8 @@ export function uninstallTargets(dirs = [], cwd = process.cwd()) {
             found.add(resolve(p.path));
     for (const d of dirs)
         found.add(resolve(d));
-    if (existsSync(projectDir(resolve(cwd))))
+    // The current folder counts only when no folder is named, so `uninstall <dir>` never touches where you stand.
+    if (!dirs.length && existsSync(projectDir(resolve(cwd))))
         found.add(resolve(cwd));
     return [...found];
 }

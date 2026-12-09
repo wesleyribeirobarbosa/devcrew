@@ -30,7 +30,7 @@ export function parseRole(text: string, fallbackId: string): Role {
     name: String(data.name ?? id),
     title: String(data.title ?? id),
     short: String(data.short ?? id.slice(0, 3).toUpperCase()),
-    color: String(data.color ?? '#9a98a8'),
+    color: /^#[0-9a-fA-F]{3,8}$/.test(String(data.color ?? '')) ? String(data.color) : '#9a98a8',
     description: String(data.description ?? ''),
     readonly: data.readonly === true,
     main: data.main === true,

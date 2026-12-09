@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createCard, getCard, readBoard, updateCard } from '../src/board.js';
+import { statSync } from 'node:fs';
+import { boardFile, createCard, getCard, readBoard, updateCard } from '../src/board.js';
 import { init } from '../src/init.js';
 import { AutoBoard, verdict } from '../src/server/autoboard.js';
 import { Store } from '../src/server/store.js';
@@ -307,4 +308,56 @@ describe('automatic board', () => {
     run('k8');
     expect(getCard(project, 'C-002').stages.doing?.models).toHaveProperty('claude-sonnet-4.5');
   });
+
+  it('records each visit to a column on its own: QA rejection, then pass', () => {
+    const t = (input: number) => ({ input, output: 0, cacheRead: 0, cacheWrite: 0, turns: 1 });
+    let n = 0;
+    const usage = (models: Record<string, number>) =>
+      store.add({ id: `v${++n}`, at: Date.now(), source: 'claude', kind: 'usage', project, session: 's1', role: null, title: 'Usage', models: Object.fromEntries(Object.entries(models).map(([m, i]) => [m, t(i)])) });
+    prompt('Add a pause menu');
+    usage({ opus: 100 });
+    start('dev');
+    usage({ opus: 300 });
+    claude({ hook_event_name: 'SubagentStop', agent_id: 'dev', agent_type: 'dev', model: 'haiku', last_assistant_message: 'done' });
+    start('qa');
+    stop('qa', 'VERDICT: fail');
+    start('dev');
+    usage({ opus: 350, sonnet: 40 });
+    claude({ hook_event_name: 'SubagentStop', agent_id: 'dev', agent_type: 'dev', model: 'sonnet', last_assistant_message: 'fixed' });
+    start('qa');
+    stop('qa', 'VERDICT: pass');
+    let card = getCard(project, 'C-001');
+    expect(card.history.map((h) => h.to)).toEqual(['doing', 'review', 'qa', 'doing', 'review', 'qa', 'done']);
+    const [d1, , q1, d2, , q2, done] = card.history;
+    expect(d1.work).toMatchObject({ roles: ['dev'], editors: ['claude'] });
+    expect(Object.keys(d1.work!.models).sort()).toEqual(['haiku', 'opus']);
+    expect(d1.work!.models.opus.input).toBe(200);
+    expect(d2.work).toMatchObject({ roles: ['dev'], editors: ['claude'] });
+    expect(Object.keys(d2.work!.models).sort()).toEqual(['opus', 'sonnet']);
+    expect(d2.work!.models.opus.input).toBe(50);
+    expect(d2.work!.models.sonnet.input).toBe(40);
+    expect(q1.work?.roles).toEqual(['qa']);
+    expect(q2.work?.roles).toEqual(['qa']);
+    expect(done.work).toBeUndefined();
+    // Stages still merge both visits, as before.
+    expect(card.stages.doing!.models.opus.input).toBe(250);
+    // Nothing is recorded once the card is done.
+    usage({ opus: 900, sonnet: 40 });
+    card = getCard(project, 'C-001');
+    expect(card.history.at(-1)!.work).toBeUndefined();
+    expect(card.tokens.opus.input).toBe(250);
+  });
+
+  it('writes the board only when a visit learns something new', () => {
+    prompt('Add a pause menu');
+    start('dev');
+    const ino = () => statSync(boardFile(project)).ino;
+    const edit = () => claude({ hook_event_name: 'PostToolUse', agent_id: 'dev', agent_type: 'dev', tool_name: 'Edit', tool_input: { file_path: 'a.js' } });
+    edit();
+    const before = ino();
+    for (let i = 0; i < 5; i++) edit();
+    expect(ino()).toBe(before);
+    expect(getCard(project, 'C-001').history.at(-1)!.work).toMatchObject({ roles: ['dev'], editors: ['claude'] });
+  });
 });
+

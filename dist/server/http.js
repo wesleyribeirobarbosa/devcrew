@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, normalize as normPath } from 'node:path';
-import { COLUMNS, readBoard } from '../board.js';
+import { extname, join, normalize as normPath, sep } from 'node:path';
+import { COLUMNS, openCardOf, readBoard } from '../board.js';
 import { loadConfig } from '../config.js';
 import { VERSION, WEB_ROOT, projectDir } from '../paths.js';
 import { listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
@@ -21,6 +21,17 @@ const MIME = {
     '.png': 'image/png',
     '.ico': 'image/x-icon',
     '.woff2': 'font/woff2',
+    '.txt': 'text/plain; charset=utf-8',
+};
+/**
+ * The dashboard's pages: scripts, styles, fonts and data only from this server, no inline scripts
+ * and no framing. Inline styles stay allowed for the colour variables the views set per element.
+ */
+const STATIC_HEADERS = {
+    'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+    'x-frame-options': 'DENY',
 };
 class HttpError extends Error {
     status;
@@ -79,10 +90,69 @@ export function startServer(opts) {
     const limitTimer = setInterval(() => void refreshLimits(), 60_000);
     limitTimer.unref();
     const autoboard = new AutoBoard(store.sessions.values(), { kiroModel: () => limits.get().kiro.model });
+    /**
+     * Boards read for the events' card, kept while the file is the same one: every write renames a
+     * new file in (new inode), so a changed board is always read again.
+     */
+    const boards = new Map();
+    const cachedBoard = (project) => {
+        let sig;
+        try {
+            const st = statSync(join(projectDir(project), 'board.json'));
+            sig = `${st.ino}:${st.mtimeMs}:${st.size}`;
+        }
+        catch {
+            boards.delete(project);
+            return null;
+        }
+        const hit = boards.get(project);
+        if (hit?.sig === sig)
+            return hit.board;
+        try {
+            const board = readBoard(project);
+            boards.set(project, { sig, board });
+            if (boards.size > 200)
+                boards.delete(boards.keys().next().value);
+            return board;
+        }
+        catch {
+            return null;
+        }
+    };
+    /** Sets the card the event's session works on (after the automatic board ran), or the one it just closed. */
+    const cardOf = (e) => {
+        if (!e.session)
+            return;
+        const key = `${e.source}:${e.session}`;
+        const project = e.project ?? store.sessions.get(key)?.project;
+        const board = project ? cachedBoard(project) : null;
+        if (!board)
+            return;
+        let card = openCardOf(board, key);
+        if (!card) {
+            // Done or cancelled by this event: told once, with its new column.
+            const seen = store.sessionCard(key);
+            const prev = seen && board.cards.find((c) => c.id === seen.id);
+            if (prev && prev.status !== seen.column)
+                card = prev;
+        }
+        if (!card)
+            return;
+        e.card = card.id;
+        e.column = card.status;
+        store.noteCard(e);
+    };
+    store.on('turn', (t) => broadcast('turn', t));
     store.on('event', (e) => {
-        broadcast('crew', e);
-        if (e.session)
+        // The board moves first, so the event (sent and logged after this) carries its card.
+        if (e.session) {
             autoboard.handle(e, store.sessions.get(`${e.source}:${e.session}`));
+            try {
+                cardOf(e);
+            }
+            catch { }
+        }
+        broadcast('crew', e);
         // New projects join the dashboard on their first event: devcrew projects with their
         // team and board, other folders (seen through `devcrew watch`) with feed and sessions.
         const isNew = !!e.project && isProbeable(e.project) && existsSync(e.project) && !listProjects().some((p) => samePath(p.path, e.project));
@@ -137,10 +207,17 @@ export function startServer(opts) {
     }
     function serveStatic(res, pathname) {
         const rel = pathname === '/' ? 'index.html' : pathname.slice(1);
-        const file = normPath(join(WEB_ROOT, rel));
-        if (!file.startsWith(WEB_ROOT) || !existsSync(file) || !statSync(file).isFile())
+        let file;
+        try {
+            file = normPath(join(WEB_ROOT, decodeURIComponent(rel)));
+        }
+        catch {
+            return json(res, 400, { error: 'Bad path.' });
+        }
+        // Files under web/ only, subfolders included (js/, fonts/).
+        if (!file.startsWith(WEB_ROOT + sep) || !existsSync(file) || !statSync(file).isFile())
             return json(res, 404, { error: 'Not found.' });
-        res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+        res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache', ...STATIC_HEADERS });
         res.end(readFileSync(file));
     }
     const server = createServer(async (req, res) => {
@@ -202,6 +279,7 @@ export function startServer(opts) {
                     defaultRoles: loadRoles().map(({ prompt: _p, ...r }) => r),
                     sessions: store.recentSessions(),
                     events: store.recentEvents(500),
+                    turns: store.recentTurns(80),
                     columns: COLUMNS,
                     limits: limits.get(),
                 });

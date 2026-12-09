@@ -84,11 +84,12 @@ export class AutoBoard {
         const role = found ? found.id : e.role && !LOOKING.test(e.role) ? e.role : null;
         // Anything but the main agent may run its own model (an event without a role too: several ran).
         const model = this.modelOf(e, s, !found?.main);
-        if (!role && !model)
+        const editor = s?.source ?? (e.source === 'devcrew' ? null : e.source);
+        if (!role && !model && !editor)
             return;
         const card = cardForSession(project, key);
-        if (card && !stageHas(card, { role, model }))
-            noteCardStage(project, card.id, { role, model });
+        if (card && !stageHas(card, { role, model, editor }))
+            noteCardStage(project, card.id, { role, model, editor });
     }
     /** What a session spent since the last event, per model. Null when nothing. */
     spent(s) {
@@ -130,7 +131,7 @@ export class AutoBoard {
             if (spent && session) {
                 const card = cardForSession(project, session.key);
                 if (card)
-                    addCardTokens(project, card.id, spent);
+                    addCardTokens(project, card.id, spent, session.source);
             }
             if (!e.project)
                 return;
@@ -156,7 +157,7 @@ export class AutoBoard {
         const roles = this.roles(project);
         const role = findRole(roles, e.role);
         const team = role && !role.main ? role : null;
-        const where = { claude: 'Claude Code', cursor: 'Cursor', kiro: 'Kiro', codex: 'Codex', antigravity: 'Antigravity', devcrew: 'devcrew' }[e.source] ?? e.source;
+        const where = { claude: 'Claude Code', cursor: 'Grok Build', kiro: 'Kiro', codex: 'Codex', antigravity: 'Antigravity', devcrew: 'devcrew' }[e.source] ?? e.source;
         // Kiro spec tasks: one card per task.
         if (e.source === 'kiro' && (e.kind === 'task.start' || e.kind === 'task'))
             return this.kiroTask(project, e, key);

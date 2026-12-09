@@ -171,7 +171,9 @@ describe('devcrew uninstall', () => {
     const targets = uninstallTargets([given], here);
     expect(targets).toContain(a);
     expect(targets).toContain(given);
-    expect(targets).toContain(here);
+    // A folder named on the command line means: not the one you stand in.
+    expect(targets).not.toContain(here);
+    expect(uninstallTargets([], here)).toContain(here);
     expect(targets).not.toContain(watched);
   });
 

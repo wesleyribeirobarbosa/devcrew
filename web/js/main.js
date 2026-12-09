@@ -1,0 +1,272 @@
+/* devcrew dashboard: boot, server stream, render loop and interactions. No build step: native ES modules.
+   The dashboard only watches. Its only writes are to its own view: archive, restore and remove a project. */
+import { hooks, loadSnapshot, onProjects, pauseActivity, projectById, receive, resumeActivity, ui } from './model.js';
+import { $, extra, fitTop, invalidate, placePop, remeasure, renderActivity, renderAll, renderModal, renderPop, toast } from './view.js';
+import { handoff, motionOn, resetFloor } from './floor.js';
+
+const DEMO = new URLSearchParams(location.search).has('demo');
+const MOTION_KEY = 'devcrew.motion';
+hooks.invalidate = invalidate;
+hooks.handoff = handoff;
+try {
+  ui.motion = localStorage.getItem(MOTION_KEY) !== 'off';
+} catch {}
+/** Set by the demo module: the same project actions, on its fake data. */
+let demoActions = null;
+
+// ---------- server ----------
+async function api(method, path, body) {
+  const res = await fetch(path, body === undefined ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+/** A full snapshot: on load, after a reconnect and when the list of projects changes. */
+async function load() {
+  const snap = await api('GET', '/api/state');
+  loadSnapshot(snap);
+  // A pause keeps its moment across a snapshot: the new events are numbered again.
+  if (ui.actPaused) pauseActivity();
+  renderAll();
+}
+function setConn(cls, text) {
+  const conn = $('#conn');
+  conn.className = `conn ${cls}`;
+  conn.lastChild.textContent = text;
+}
+function connect() {
+  const es = new EventSource('/api/stream');
+  let first = true;
+  es.addEventListener('open', () => {
+    setConn('live', 'live');
+    // A reconnect after the server restarts: take a fresh snapshot (no walkers are replayed from it).
+    if (!first) load().catch(() => {});
+    first = false;
+  });
+  es.onerror = () => setConn('down', 'offline');
+  const on = (type, fn) => es.addEventListener(type, (m) => {
+    try {
+      fn(JSON.parse(m.data));
+    } catch (err) {
+      console.warn(`devcrew: bad ${type} message`, err);
+    }
+  });
+  on('crew', (e) => receive('crew', e));
+  on('board', (b) => receive('board', b));
+  on('limits', (l) => receive('limits', l));
+  on('turn', (t) => receive('turn', t));
+  on('projects', (list) => {
+    onProjects(list);
+    // New projects bring their board and roles: read them in a snapshot.
+    load().catch(() => invalidate());
+  });
+}
+
+// ---------- interactions (navigation only) ----------
+const focusables = (root) => [...root.querySelectorAll('button:not([disabled]), input, summary, [href], [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null);
+const refocus = (el) => (el?.isConnected ? el : el?.dataset?.k ? $(`[data-k="${CSS.escape(el.dataset.k)}"]`) : null)?.focus?.();
+function openPop(type, anchor) {
+  if (ui.pop === type && ui.popAnchor === anchor.dataset.k) return closePop();
+  if (!ui.pop) ui.opener.pop = anchor;
+  Object.assign(ui, { pop: type, popAnchor: anchor.dataset.k ?? null, popSection: anchor.dataset.section ?? null, projSearch: '', rowMenu: null, rowConfirm: null });
+  if (type === 'usage') ui.usageOpen = anchor.dataset.editor ?? null; // an editor of the bar opens its row; the "Usage" button opens them all collapsed
+  renderPop();
+  placePop();
+  ($('#proj-search') ?? $('#pop'))?.focus();
+  const target = ui.popSection ? $(`#psec-${ui.popSection}`) : type === 'usage' && ui.usageOpen ? $(`#ue-${ui.usageOpen}`) : null;
+  target?.scrollIntoView({ block: 'nearest' });
+  invalidate();
+}
+function closePop() {
+  if (!ui.pop) return;
+  ui.pop = null;
+  ui.rowMenu = null;
+  renderPop();
+  refocus(ui.opener.pop);
+  ui.opener.pop = null;
+}
+function openModal(m, opener) {
+  if (!ui.modal) ui.opener.modal = opener ?? document.activeElement;
+  if (ui.pop) (ui.pop = null), renderPop();
+  ui.modal = m;
+  renderModal();
+  invalidate();
+}
+function closeModal() {
+  if (!ui.modal) return;
+  ui.modal = null;
+  renderModal();
+  refocus(ui.opener.modal);
+  ui.opener.modal = null;
+}
+function selectProject(pid) {
+  ui.current = pid && pid !== ui.current ? pid : null;
+  resetFloor(); // another view of the floor: no walking in or out
+  ui.openSession = null;
+  closePop();
+  renderAll();
+}
+/** Archive, restore and remove go to the server; the confirm step for remove is in the popover. */
+async function projectAction(act, pid) {
+  if (demoActions) return demoActions(act, pid);
+  const p = projectById(pid);
+  if (act === 'cancel') ui.rowConfirm = null;
+  else if (act === 'remove') ui.rowConfirm = pid;
+  else if (p && ['remove-yes', 'archive', 'restore'].includes(act)) {
+    try {
+      if (act === 'remove-yes') await api('POST', `/api/projects/${encodeURIComponent(pid)}/remove`, {});
+      else await api('POST', `/api/projects/${encodeURIComponent(pid)}/archive`, { archived: act === 'archive' });
+      if (ui.current === pid && act !== 'restore') ui.current = null;
+      toast(act === 'remove-yes' ? `${p.name} removed from the dashboard` : act === 'archive' ? `${p.name} archived` : `${p.name} is back`);
+      ui.rowMenu = ui.rowConfirm = null;
+      await load();
+    } catch (e) {
+      toast(`Could not ${act === 'remove-yes' ? 'remove' : act} ${p.name}: ${e.message}`, true);
+    }
+  }
+  renderAll();
+}
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-close-pop],[data-close-modal],[data-open],[data-pid],[data-urow],[data-rowmenu],[data-pact],[data-role],[data-card],[data-node],[data-session],[data-turn],[data-sess],[data-act],[data-src],[data-tab],[data-colnav]');
+  if (!t) return;
+  const d = t.dataset;
+  if ('closePop' in d) return closePop();
+  if ('closeModal' in d) return closeModal();
+  if (d.open) return openPop(d.open, t);
+  if ('pid' in d) return selectProject(d.pid);
+  if (d.urow) {
+    ui.usageOpen = ui.usageOpen === d.urow ? null : d.urow; // one row open at a time
+    renderPop();
+    return void $(`#ue-${d.urow}`)?.scrollIntoView({ block: 'nearest' });
+  }
+  if (d.rowmenu) {
+    ui.rowMenu = ui.rowMenu === d.rowmenu ? null : d.rowmenu;
+    ui.rowConfirm = null;
+    return renderPop();
+  }
+  if (d.pact) return void projectAction(d.pact, d.target);
+  if (d.role) return openModal({ type: 'role', id: d.role }, t);
+  if (d.card) return openModal({ type: 'card', id: d.card, node: null, back: d.fromRole ? { type: 'role', id: d.fromRole } : null }, t);
+  if (d.node) {
+    ui.modal.node = ui.modal.node === d.node ? null : d.node;
+    renderModal();
+    return void $('#fdetail')?.scrollIntoView({ block: 'nearest', behavior: motionOn() ? 'smooth' : 'auto' });
+  }
+  if (d.session) {
+    ui.openSession = ui.openSession === d.session ? null : d.session;
+    return renderActivity();
+  }
+  if (d.turn) {
+    ui.openTurn = ui.openTurn === d.turn ? null : d.turn;
+    return renderActivity();
+  }
+  if (d.sess) return openModal({ type: 'session', id: d.sess }, t);
+  if (d.src) {
+    if (d.src === 'all') ui.srcOff.clear();
+    else if (!ui.srcOff.delete(d.src)) ui.srcOff.add(d.src);
+    return renderAll();
+  }
+  if (d.tab) {
+    ui.tab = d.tab;
+    return renderActivity();
+  }
+  if (d.colnav) return void $(`.col[data-col="${CSS.escape(d.colnav)}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: motionOn() ? 'smooth' : 'auto' });
+  const act = d.act;
+  if (act === 'motion') {
+    ui.motion = !ui.motion;
+    try {
+      localStorage.setItem(MOTION_KEY, ui.motion ? 'on' : 'off');
+    } catch {}
+  } else if (act === 'activity-toggle') ui.activityOpen = !ui.activityOpen;
+  else if (act === 'raw') ui.raw = !ui.raw;
+  else if (act === 'act-live') (ui.actMode = 'live'), resumeActivity();
+  else if (act === 'act-history') {
+    if (!ui.actPaused) pauseActivity(); // History reads a still picture; a pause made in Live keeps its moment
+    ui.actMode = 'history';
+  } else if (act === 'act-pause') ui.actPaused ? resumeActivity() : pauseActivity();
+  else if (act === 'act-shownew') pauseActivity();
+  else if (act === 'turns-all') ui.showAllTurns = !ui.showAllTurns;
+  else if (act === 'done-all') ui.showAllDone = !ui.showAllDone;
+  else if (act === 'modal-back') ui.modal = ui.modal?.back ?? null;
+  else if (act === 'goto-waiting') {
+    Object.assign(ui, { activityOpen: true, tab: 'activity', raw: false, actMode: 'live' });
+    resumeActivity();
+  }
+  renderAll();
+  if (act === 'activity-toggle') $(ui.activityOpen ? '[data-k="act-collapse"]' : '#act-rail')?.focus();
+  if (act === 'act-live' || act === 'act-history') (($('#act-body').scrollTop = 0), $(`[data-k="seg-${ui.actMode}"]`)?.focus({ preventScroll: true }));
+  if (act === 'goto-waiting') $('#act-body').scrollTop = 0;
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') {
+    if (ui.rowMenu) {
+      const k = `pmore-${ui.rowMenu}`;
+      ui.rowMenu = ui.rowConfirm = null;
+      renderPop();
+      $(`[data-k="${CSS.escape(k)}"]`)?.focus();
+    } else if (ui.pop) closePop();
+    else if (ui.modal) closeModal();
+    return;
+  }
+  // Keep Tab inside the open popover or modal.
+  const layer = ui.pop ? $('#pop') : ui.modal ? $('#modal-box') : null;
+  if (ev.key !== 'Tab' || !layer) return;
+  const list = focusables(layer);
+  if (!list.length) return ev.preventDefault();
+  const first = list[0];
+  const last = list.at(-1);
+  if (!layer.contains(document.activeElement)) (ev.preventDefault(), first.focus());
+  else if (ev.shiftKey && (document.activeElement === first || document.activeElement === layer)) (ev.preventDefault(), last.focus());
+  else if (!ev.shiftKey && document.activeElement === last) (ev.preventDefault(), first.focus());
+});
+document.addEventListener('input', (ev) => {
+  if (ev.target.id !== 'proj-search') return;
+  ui.projSearch = ev.target.value;
+  renderPop();
+});
+// <details> remember their state across re-renders (toggle does not bubble: listen in the capture phase).
+document.addEventListener(
+  'toggle',
+  (ev) => {
+    const d = ev.target;
+    const [set, key] = d.dataset?.sec ? [ui.openSecs, d.dataset.sec] : d.dataset?.group ? [ui.openGroups, d.dataset.group] : [];
+    if (!set) return;
+    if (d.open) set.add(key);
+    else set.delete(key);
+  },
+  true,
+);
+
+// ---------- boot ----------
+new ResizeObserver(() => {
+  fitTop();
+  placePop();
+}).observe($('#top'));
+// The bundled fonts change text widths: measure the top bar again once they are in.
+document.fonts?.ready.then(() => (remeasure(), invalidate()));
+window.addEventListener('resize', invalidate);
+window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', invalidate);
+setInterval(invalidate, 1000);
+
+if (DEMO) {
+  // Fake data for screenshots and UI checks: no /api call and no stream.
+  extra.title = 'devcrew · demo';
+  import('./demo.js').then((m) => {
+    demoActions = m.projectAction;
+    m.start();
+  });
+} else {
+  renderAll();
+  let told = false;
+  const boot = () =>
+    load()
+      .then(connect)
+      .catch((e) => {
+        setConn('down', 'offline');
+        if (!told) toast(`Could not reach the devcrew server: ${e.message}`, true);
+        told = true;
+        // Keep trying: the server may be starting.
+        setTimeout(boot, 5000);
+      });
+  boot();
+}

@@ -184,6 +184,25 @@ describe('Antigravity on the board', () => {
     expect(s).toMatchObject({ busy: false, active: [], source: 'antigravity', prompts: 1, edits: 1 });
     expect(s.model).toBe('gemini-4-hydrogen-high');
   });
+  it('keys the subagent instance by its own conversation id', () => {
+    const out = replay().filter(Boolean) as any[];
+    expect(out.find((e) => e.kind === 'subagent.start')?.agent).toBe(CHILD);
+    expect(out.find((e) => e.kind === 'file.edit')?.agent).toBe(CHILD);
+    expect(out.find((e) => e.kind === 'subagent.stop')?.agent).toBe(CHILD);
+    expect(out.filter((e) => e.tool === 'invoke_subagent').every((e) => !e.agent)).toBe(true);
+    const s = store.sessions.get(`antigravity:${ROOT}`)!;
+    expect(s.agents).toEqual([]);
+    expect(store.turns).toHaveLength(1);
+    expect(store.turns[0]).toMatchObject({ roles: ['dev'], counts: { edits: 1 } });
+  });
+  it('tracks the running instance until it stops', () => {
+    const lines = hookLines();
+    const stop = lines.findIndex((d) => d.hookEventName === 'Stop' && d.conversationId === CHILD && d.fullyIdle === true);
+    for (const d of lines.slice(0, stop)) store.ingest({ tool: 'antigravity', data: relocate(d, project) });
+    const s = store.sessions.get(`antigravity:${ROOT}`)!;
+    expect(s.agents).toMatchObject([{ id: CHILD, role: 'dev' }]);
+    expect(s.agents[0].last).toBeTruthy();
+  });
   it('the Stop that is not fully idle changes nothing', () => {
     const out = replay();
     // up to the root's first Stop (fullyIdle false): the card is in doing and the session is busy

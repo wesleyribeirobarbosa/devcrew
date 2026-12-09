@@ -15,6 +15,35 @@ const stageOf = (card) => {
     st.roles ??= [];
     return st;
 };
+/** History entries that keep their `work`, and the most each visit lists. */
+export const WORK_KEEP = 40;
+export const WORK_CAPS = { models: 12, roles: 10, editors: 5 };
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** The card's current visit (its last move, when it entered the column the card is in), for open cards only. */
+function visitOf(card) {
+    if (!OPEN.includes(card.status))
+        return null;
+    const last = card.history.at(-1);
+    if (!last || last.to !== card.status)
+        return null;
+    const w = (last.work = isObj(last.work) ? last.work : { roles: [], editors: [], models: {} });
+    if (!Array.isArray(w.roles))
+        w.roles = [];
+    if (!Array.isArray(w.editors))
+        w.editors = [];
+    if (!isObj(w.models))
+        w.models = {};
+    return w;
+}
+/** Only the last WORK_KEEP moves keep what happened in them. */
+function trimWork(card) {
+    for (let i = 0; i < card.history.length - WORK_KEEP; i++)
+        delete card.history[i].work;
+}
+const pushCapped = (list, v, cap) => {
+    if (!list.includes(v) && list.length < cap)
+        list.push(v);
+};
 /** Who owns an open column when nobody says: every open card always has a role. */
 export const COLUMN_OWNER = { backlog: 'po', todo: 'tech-lead', doing: 'dev', review: 'tech-lead', qa: 'qa' };
 /** The last role that moved a card, from its history (for closed cards without an assignee). */
@@ -35,8 +64,11 @@ function ensureAssignee(card) {
 /** Cards from before a role was renamed (intern) read as the role it is now (coordinator). */
 function renamedRoles(card) {
     card.assignee = canonicalRole(card.assignee);
-    for (const h of card.history)
+    for (const h of card.history) {
         h.by = canonicalRole(h.by);
+        if (isObj(h.work) && Array.isArray(h.work.roles))
+            h.work.roles = [...new Set(h.work.roles.map((r) => canonicalRole(r)))];
+    }
     for (const c of card.comments)
         c.author = canonicalRole(c.author);
     for (const st of Object.values(card.stages))
@@ -54,6 +86,51 @@ export function boardFile(project) {
 export function emptyBoard() {
     return { version: 1, next: 1, cards: [] };
 }
+const str = (v, d = '') => (typeof v === 'string' ? v : d);
+const isRec = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const numMap = (v) => {
+    if (!isRec(v))
+        return {};
+    const out = {};
+    for (const [k, x] of Object.entries(v)) {
+        if (!isRec(x))
+            continue;
+        const t = {};
+        for (const [f, n] of Object.entries(x))
+            if (typeof n === 'number' && Number.isFinite(n))
+                t[f] = n;
+            else if (Array.isArray(n))
+                t[f] = n.filter((s) => typeof s === 'string');
+            else if (isRec(n))
+                t[f] = numMap(n);
+        out[k] = t;
+    }
+    return out;
+};
+/** A card read from disk, with every field forced to its expected type (a cloned repo's board is untrusted). */
+function cleanCard(c) {
+    const history = (Array.isArray(c.history) ? c.history : []).filter(isRec).map((h) => {
+        const e = { at: str(h.at), from: typeof h.from === 'string' ? h.from : null, to: str(h.to), by: str(h.by) };
+        if (typeof h.note === 'string')
+            e.note = h.note;
+        if (isRec(h.work))
+            e.work = { roles: (Array.isArray(h.work.roles) ? h.work.roles : []).filter((s) => typeof s === 'string'), editors: (Array.isArray(h.work.editors) ? h.work.editors : []).filter((s) => typeof s === 'string'), models: numMap(h.work.models) };
+        return e;
+    });
+    const comments = (Array.isArray(c.comments) ? c.comments : []).filter(isRec).map((m) => ({ id: str(m.id), author: str(m.author), text: str(m.text), at: str(m.at) }));
+    const rej = Number(c.rejections);
+    return {
+        ...c,
+        id: str(c.id), title: str(c.title), description: str(c.description), status: str(c.status, 'backlog'),
+        assignee: typeof c.assignee === 'string' ? c.assignee : null,
+        createdAt: str(c.createdAt), updatedAt: str(c.updatedAt),
+        history, comments,
+        acceptance: (Array.isArray(c.acceptance) ? c.acceptance : []).filter((s) => typeof s === 'string'),
+        rejections: Number.isFinite(rej) && rej > 0 ? Math.floor(rej) : 0,
+        session: typeof c.session === 'string' ? c.session : null,
+        tokens: numMap(c.tokens), stages: numMap(c.stages),
+    };
+}
 export function readBoard(project) {
     const file = boardFile(project);
     if (!existsSync(file))
@@ -62,7 +139,7 @@ export function readBoard(project) {
         const parsed = JSON.parse(readFileSync(file, 'utf8'));
         if (!Array.isArray(parsed.cards))
             return emptyBoard();
-        const cards = parsed.cards.map((c) => ({ ...c, history: c.history ?? [], rejections: c.rejections ?? 0, session: c.session ?? null, tokens: c.tokens ?? {}, stages: c.stages ?? {}, comments: c.comments ?? [], acceptance: c.acceptance ?? [] }));
+        const cards = parsed.cards.filter((c) => c && typeof c === 'object').map((c) => cleanCard(c));
         for (const c of cards) {
             renamedRoles(c);
             ensureAssignee(c);
@@ -165,6 +242,7 @@ export function updateCard(project, id, patch, by = 'agent', note) {
         if (moved) {
             card.history.push({ at: now(), from: card.status, to: patch.status, by, ...(note ? { note } : {}) });
             card.status = patch.status;
+            trimWork(card);
         }
         if (patch.reject)
             card.rejections += 1;
@@ -181,30 +259,43 @@ export function updateCard(project, id, patch, by = 'agent', note) {
     });
 }
 /**
- * Adds tokens to a card, and to the column it is in now. It does not count as an update: the
- * card keeps its place and its date.
+ * Adds tokens to a card, to the column it is in now and to its current visit there (with the
+ * editor that spent them). It does not count as an update: the card keeps its place and its date.
  */
-export function addCardTokens(project, id, delta) {
+export function addCardTokens(project, id, delta, editor) {
     return mutateBoard(project, (b) => {
         const card = find(b, id);
         const stage = stageOf(card);
+        const visit = visitOf(card);
         for (const [model, t] of Object.entries(delta)) {
             const accs = [(card.tokens[model] ??= noTokens()), ...(stage ? [(stage.models[model] ??= noTokens())] : [])];
+            if (visit && (visit.models[model] || Object.keys(visit.models).length < WORK_CAPS.models))
+                accs.push((visit.models[model] ??= noTokens()));
             for (const acc of accs)
                 for (const k of ['input', 'output', 'cacheRead', 'cacheWrite', 'turns'])
                     acc[k] += t[k] ?? 0;
         }
+        if (visit && editor)
+            pushCapped(visit.editors, editor, WORK_CAPS.editors);
         return card;
     });
 }
-/** True when the card's current column already lists this role and model. */
+/**
+ * True when the card's current column, and its current visit there, already list this role,
+ * model and editor (or the visit's list is full): nothing new to write.
+ */
 export function stageHas(card, note) {
     if (!OPEN.includes(card.status))
         return true;
     const st = card.stages?.[card.status];
-    return (!note.role || !!st?.roles?.includes(note.role)) && (!note.model || !!st?.models?.[note.model]);
+    const last = card.history?.at(-1);
+    const w = last && last.to === card.status ? (isObj(last.work) ? last.work : {}) : null;
+    const inList = (list, v, cap) => Array.isArray(list) && (list.includes(v) || list.length >= cap);
+    const visitHas = (k, v) => !v || !w || inList(w[k], v, WORK_CAPS[k]);
+    const visitModel = !note.model || !w || (isObj(w.models) && (!!w.models[note.model] || Object.keys(w.models).length >= WORK_CAPS.models));
+    return (!note.role || !!st?.roles?.includes(note.role)) && (!note.model || !!st?.models?.[note.model]) && visitHas('roles', note.role) && visitModel && visitHas('editors', note.editor);
 }
-/** Notes a role that worked, or a model used (without tokens), in the card's current column. Not an update either. */
+/** Notes a role that worked, a model used (without tokens) or the editor, in the card's current column and visit. Not an update either. */
 export function noteCardStage(project, id, note) {
     return mutateBoard(project, (b) => {
         const card = find(b, id);
@@ -215,6 +306,15 @@ export function noteCardStage(project, id, note) {
             stage.roles.push(note.role);
         if (note.model)
             stage.models[note.model] ??= noTokens();
+        const visit = visitOf(card);
+        if (visit) {
+            if (note.role)
+                pushCapped(visit.roles, note.role, WORK_CAPS.roles);
+            if (note.editor)
+                pushCapped(visit.editors, note.editor, WORK_CAPS.editors);
+            if (note.model && (visit.models[note.model] || Object.keys(visit.models).length < WORK_CAPS.models))
+                visit.models[note.model] ??= noTokens();
+        }
         return card;
     });
 }
@@ -239,7 +339,11 @@ export function getCard(project, id) {
 }
 /** The open card an editor session is working on, if any. */
 export function cardForSession(project, session) {
-    const open = readBoard(project).cards.filter((c) => c.session === session && OPEN.includes(c.status));
+    return openCardOf(readBoard(project), session);
+}
+/** The open card of a session in a board already read: the one updated last. */
+export function openCardOf(board, session) {
+    const open = board.cards.filter((c) => c.session === session && OPEN.includes(c.status));
     return open.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
 }
 export function findCard(project, id) {

@@ -79,4 +79,16 @@ describe('normalize', () => {
     });
     expect(normalize({ tool: 'kiro', data: { hook_event_name: 'PreToolUse', session_id: 'k', tool_name: 'fs_write', tool_input: { path: '/k/a' } } }).kind).toBe('other');
   });
+  it('names the subagent instance only when the editor gives an id', () => {
+    const n = (tool: string, data: any) => normalize({ tool, data });
+    expect(n('claude', { hook_event_name: 'SubagentStart', session_id: 's', agent_id: 'a1', agent_type: 'dev' }).agent).toBe('a1');
+    expect(n('claude', { hook_event_name: 'PostToolUse', session_id: 's', tool_name: 'Read', tool_input: {} }).agent).toBeUndefined();
+    expect(n('cursor', { hook_event_name: 'subagentStart', conversation_id: 'c', subagent_type: 'qa' }).agent).toBeUndefined();
+    expect(n('cursor', { hook_event_name: 'subagentStart', conversation_id: 'c', subagent_type: 'qa', subagent_id: 'x' }).agent).toBe('x');
+    expect(n('kiro', { hook_event_name: 'PreToolUse', session_id: 'k', tool_name: 'invoke_sub_agent', tool_input: { name: 'dev' } }).agent).toBeUndefined();
+    expect(n('kiro', { hook_event_name: 'PostToolUse', session_id: 'k', tool_use_id: 't1', tool_name: 'invoke_sub_agent', tool_input: { name: 'dev' } })).toMatchObject({ kind: 'subagent.stop', agent: 't1' });
+    expect(n('kiro', { hook_event_name: 'PostToolUse', session_id: 'k', tool_use_id: 't2', tool_name: 'Read', tool_input: {} }).agent).toBeUndefined();
+    expect(n('codex', { hook_event_name: 'SubagentStop', session_id: 'x', agent_id: 'cx', agent_type: 'dev' }).agent).toBe('cx');
+  });
 });
+

@@ -1,7 +1,7 @@
 {
   "name": "devcrew",
-  "version": "0.10.0",
-  "description": "A fixed dev team of agents (PO, Tech Lead, Dev, Security, QA, Coordinator) for Claude Code, Cursor, Kiro, Codex and Antigravity, with a self-moving board and a local dashboard that watches everything they do.",
+  "version": "0.11.0",
+  "description": "A fixed dev team of agents (PO, Tech Lead, Dev, Security, QA, Coordinator) for Claude Code, Grok Build (formerly Cursor), Kiro, Codex and Antigravity, with a self-moving board and a local dashboard that watches everything they do.",
   "keywords": [
     "claude-code",
     "cursor",

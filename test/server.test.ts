@@ -21,6 +21,58 @@ beforeAll(async () => {
   port = Number(new URL(server.url).port);
 });
 afterAll(() => server.close());
+describe('events with their card, instances and finished turns', () => {
+  it('logs and sends each event with its card, lists instances and sends the finished turn', async () => {
+    const ctrl = new AbortController();
+    const stream = await call('/api/stream', { signal: ctrl.signal });
+    const reader = stream.body!.getReader();
+    let text = '';
+    const pump = (async () => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          text += new TextDecoder().decode(value);
+        }
+      } catch {}
+    })();
+    const c = (data: Record<string, unknown>) => post('/api/hook', { tool: 'claude', projectDir: project, data: { session_id: 'turn1', cwd: project, ...data } });
+    await c({ hook_event_name: 'UserPromptSubmit', prompt: 'Make the menu faster' });
+    await c({ hook_event_name: 'SubagentStart', agent_id: 'dev-a', agent_type: 'dev' });
+    await c({ hook_event_name: 'SubagentStart', agent_id: 'dev-b', agent_type: 'dev' });
+    await c({ hook_event_name: 'PostToolUse', agent_id: 'dev-a', agent_type: 'dev', tool_name: 'Edit', tool_input: { file_path: 'menu.js' } });
+    let state = await (await call('/api/state')).json();
+    const sess = state.sessions.find((x: any) => x.key === 'claude:turn1');
+    expect(sess.agents.map((a: any) => [a.id, a.card, a.last ?? null])).toEqual([
+      ['dev-a', 'C-001', 'Edit menu.js'],
+      ['dev-b', 'C-001', null],
+    ]);
+    await c({ hook_event_name: 'SubagentStop', agent_id: 'dev-a', agent_type: 'dev', last_assistant_message: 'done' });
+    await c({ hook_event_name: 'SubagentStop', agent_id: 'dev-b', agent_type: 'dev', last_assistant_message: 'done' });
+    await c({ hook_event_name: 'SubagentStart', agent_id: 'qa-a', agent_type: 'qa' });
+    await c({ hook_event_name: 'SubagentStop', agent_id: 'qa-a', agent_type: 'qa', last_assistant_message: 'ok\nVERDICT: pass' });
+    await c({ hook_event_name: 'Stop' });
+    for (let i = 0; i < 40 && !text.includes('event: turn'); i++) await new Promise((r) => setTimeout(r, 25));
+    ctrl.abort();
+    await pump;
+    const logged = readFileSync(join(home, 'events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.session === 'turn1');
+    // The start that creates the card already carries it; the verdict that closes it says so once.
+    expect(logged.find((e) => e.kind === 'subagent.start').card).toBe('C-001');
+    expect(logged.filter((e) => e.kind === 'subagent.start' || e.kind === 'file.edit').every((e) => e.card === 'C-001')).toBe(true);
+    expect(logged.find((e) => e.kind === 'subagent.stop' && e.agent === 'qa-a')).toMatchObject({ card: 'C-001', column: 'done' });
+    expect(logged.find((e) => e.kind === 'stop').card).toBeUndefined();
+    const sent = text.split('\n\n').filter((m) => m.startsWith('event: crew')).map((m) => JSON.parse(m.slice(m.indexOf('data: ') + 6))).filter((e) => e.session === 'turn1');
+    expect(sent.find((e) => e.kind === 'file.edit')).toMatchObject({ card: 'C-001', agent: 'dev-a' });
+    const turnMsg = text.split('\n\n').find((m) => m.startsWith('event: turn'));
+    expect(turnMsg).toBeTruthy();
+    const turn = JSON.parse(turnMsg!.slice(turnMsg!.indexOf('data: ') + 6));
+    expect(turn).toMatchObject({ key: 'claude:turn1', roles: ['dev', 'qa'], runs: { dev: 2, qa: 1 }, cards: ['C-001'], counts: { commands: 0, edits: 1, errors: 0 } });
+    expect(turn.milestones.some((m: any) => m.kind === 'card' && m.title === 'C-001 → done')).toBe(true);
+    state = await (await call('/api/state')).json();
+    expect(state.turns.at(-1)).toMatchObject({ key: 'claude:turn1' });
+    expect(state.sessions.find((x: any) => x.key === 'claude:turn1').agents).toEqual([]);
+  });
+});
 
 const call = (path: string, init: RequestInit = {}) => fetch(`${server.url}${path}`, init);
 const post = (path: string, body: unknown) => call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -41,10 +93,44 @@ function hook(tool: string, data: unknown, env: Record<string, string> = {}): Pr
 
 describe('server', () => {
   it('serves the dashboard and the state', async () => {
-    expect((await call('/')).headers.get('content-type')).toMatch(/text\/html/);
+    const page = await call('/');
+    expect(page.headers.get('content-type')).toMatch(/text\/html/);
+    expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
+    expect(page.headers.get('x-content-type-options')).toBe('nosniff');
     const state = await (await call('/api/state')).json();
     expect(state.projects.map((p: any) => p.path)).toEqual([project]);
     expect(state.defaultRoles.map((r: any) => r.id)).toEqual(['po', 'tech-lead', 'dev', 'security', 'qa', 'coordinator']);
+  });
+
+  it('serves every asset the dashboard references, with its content type', async () => {
+    const types: Record<string, RegExp> = { '.js': /^text\/javascript/, '.css': /^text\/css/, '.woff2': /^font\/woff2/, '.svg': /^image\/svg\+xml/, '.txt': /^text\/plain/ };
+    const html = await (await call('/')).text();
+    // No inline scripts: the page loads one module, which imports the rest.
+    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
+    expect(html).not.toContain('app.js');
+    const seen = new Set<string>();
+    const queue = [...html.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1]);
+    while (queue.length) {
+      const url = queue.shift()!;
+      if (seen.has(url) || url === '/') continue;
+      seen.add(url);
+      const res = await call(url);
+      const ext = url.slice(url.lastIndexOf('.'));
+      expect(res.status, url).toBe(200);
+      expect(res.headers.get('content-type'), url).toMatch(types[ext]);
+      if (ext === '.js') {
+        const code = await res.text();
+        const dir = url.slice(0, url.lastIndexOf('/') + 1);
+        for (const m of code.matchAll(/(?:import|from)\s*\(?\s*'(\.\/[^']+)'/g)) queue.push(dir + m[1].slice(2));
+      }
+      if (ext === '.css') for (const m of (await res.text()).matchAll(/url\('?(\/[^')]+)'?\)/g)) queue.push(m[1]);
+    }
+    for (const want of ['/js/main.js', '/js/model.js', '/js/view.js', '/js/floor.js', '/js/demo.js', '/style.css', '/favicon.svg', '/fonts/space-grotesk-latin-400-normal.woff2', '/fonts/jetbrains-mono-latin-700-normal.woff2']) expect(seen, want).toContain(want);
+    expect((await call('/fonts/LICENSE-space-grotesk.txt')).status).toBe(200);
+    expect((await call('/fonts/LICENSE-jetbrains-mono.txt')).status).toBe(200);
+    expect((await call('/app.js')).status).toBe(404);
+    expect((await call('/js/../../package.json')).status).toBe(404);
+    expect((await call('/%2e%2e/package.json')).status).toBe(404);
   });
 
   it('turns hook calls from each editor into events and sessions', async () => {

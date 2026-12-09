@@ -80,6 +80,6 @@ export async function update(checkOnly) {
     const r = global
         ? spawnSync('devcrew', ['sync', '--all'], { stdio: 'inherit', shell })
         : spawnSync(process.execPath, [CLI_PATH, 'sync', '--all'], { stdio: 'inherit' });
-    console.log('\nRestart Claude Code, Cursor, Kiro, Codex and Antigravity so they load the new hooks and agents.');
+    console.log('\nRestart Claude Code, Grok Build, Kiro, Codex and Antigravity so they load the new hooks and agents.');
     return r.status === 0 ? 0 : 1;
 }
