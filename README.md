@@ -227,7 +227,6 @@ The dashboard runs where devcrew is installed, on `127.0.0.1:4747`. Editors on a
 Linux and macOS need nothing extra.
 ## The dashboard
 It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)). devcrew does not start with the operating system: the dashboard starts when an editor opens a devcrew project or a hook fires. It only watches: no button starts, stops or messages an agent, and the **monitor only** badge in the top bar says so. The only changes it makes are to its own view: archive, restore or remove a project.
-> The screenshots and `docs/demo.gif` show the dashboard before 0.11. They will be regenerated (recorded with `?demo`).
 ![The dashboard](docs/dashboard.png)
 **Top bar.** One row that never wraps. **All** comes first and shows every project at once. Next to it, a chip for each project with a turn running (with the roles at work, such as `DEV×2`) or an agent waiting for you. Click a chip to filter the whole dashboard to that project; click it again or **All** to go back. When the bar gets narrow, the chips shrink to initials and then to one **N active** chip. On the right: a **waiting for you** alert, the usage bar, the **Motion** toggle, the connection state and the **monitor only** badge.
 **Projects.** The **Projects** button lists every project the dashboard knows, in four groups: **Active now**, **Idle**, **Watched** (folders seen through `devcrew watch`, with activity but no team or board) and **Archived**. Pick one to filter. The **⋯** menu of a project offers:
