@@ -2,6 +2,9 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.12.3] - 2026-12-09
+- **Release pipeline:** publishing a tag always attaches `devcrew.tgz` even if a GitHub release for that tag already exists (the failure mode that left v0.12.2 without an installable asset and broke `devcrew update`). The release job now runs the same typecheck, `dist/` freshness, unit tests and CLI smoke checks as CI, then verifies the tarball is on the release before finishing. CI also runs on version tags.
+
 ## [0.12.2] - 2026-12-09
 - **Board session when work moves editors:** a card started in Kiro (or another editor) is claimed by the session that continues it — by card id in the prompt, by the sole other open card on adopt, or when a team role starts — so the dashboard shows the editor you are in now.
 

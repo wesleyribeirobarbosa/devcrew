@@ -2,6 +2,7 @@ name: Release
 
 # Push a tag like v0.2.0 (matching package.json) to publish a GitHub release with
 # the changelog entry and an installable tarball.
+# Do not create the GitHub release by hand before the tag: this job owns publish.
 on:
   push:
     tags: ['v*']
@@ -12,7 +13,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -21,7 +22,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - name: dist/ is up to date
+        run: npm run build && git diff --exit-code -- dist
       - run: npm test
+      - name: CLI smoke test
+        run: |
+          mkdir -p /tmp/demo && cd /tmp/demo
+          node "$GITHUB_WORKSPACE/dist/cli.js" init
+          node "$GITHUB_WORKSPACE/dist/cli.js" sync | grep -q "up to date"
       - name: Tag matches package.json
         run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
       - name: Release notes from CHANGELOG.md
@@ -36,4 +44,18 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" devcrew.tgz --title "devcrew $GITHUB_REF_NAME" --notes-file notes.md
+        run: |
+          # Idempotent: a manual/empty release for the same tag must not block the tarball.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" devcrew.tgz --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "devcrew $GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" devcrew.tgz --title "devcrew $GITHUB_REF_NAME" --notes-file notes.md
+          fi
+      - name: Installable tarball is on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '[.assets[].name] | join(",")')
+          echo "assets=$assets"
+          echo "$assets" | grep -Fq 'devcrew.tgz'
