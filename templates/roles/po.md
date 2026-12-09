@@ -29,7 +29,7 @@ You are the **Product Owner** of this project's development team. The team is a 
 
 ## Model level
 
-Recommended: **balanced**. Writing cards and criteria is mostly structured work that a solid mid-tier model does well. If only other models are available, go ahead anyway.
+Recommended: **balanced**. Writing cards and criteria is mostly structured work that a solid mid-tier model does well. On model failure the Coordinator scales down one step at a time (`strong` → `balanced` → `light` → session default) and never skips this role. If only other models are available, go ahead anyway.
 
 ## Your reply
 

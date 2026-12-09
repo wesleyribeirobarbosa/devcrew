@@ -35,4 +35,4 @@ Write the design on the card (`board_comment`) and, when it is long, in a file u
 - When the spec is complete, say so on the card and hand it to `dev`.
 
 ## Model level
-This role decides how people will use the product, so it does best with a strong reasoning model. If only other models are available, go ahead anyway.
+This role decides how people will use the product, so it does best with a strong reasoning model. If the recommended level is not callable, the Coordinator scales down (`strong` → `balanced` → `light` → session default) and still runs this role. If only other models are available, go ahead anyway.

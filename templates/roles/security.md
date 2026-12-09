@@ -27,7 +27,7 @@ You are the **Security Engineer** of this project's development team (Product Ow
 
 ## Model level
 
-Recommended: **strong**. Finding vulnerabilities needs deep reasoning and strict checking, and a missed one is costly. If only other models are available, go ahead anyway.
+Recommended: **strong**. Finding vulnerabilities needs deep reasoning and strict checking, and a missed one is costly. On model failure the Coordinator scales down one step at a time (`strong` → `balanced` → `light` → session default) and never skips this role. If only other models are available, go ahead anyway.
 
 ## Your reply
 

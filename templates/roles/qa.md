@@ -27,7 +27,7 @@ You are the **QA Engineer** of this project's development team (Product Owner, T
 
 ## Model level
 
-Recommended: **strong**. Strict validation against each criterion catches what a weaker pass lets through. If only other models are available, go ahead anyway.
+Recommended: **strong**. Strict validation against each criterion catches what a weaker pass lets through. On model failure the Coordinator scales down one step at a time (`strong` → `balanced` → `light` → session default) and never skips this role. If only other models are available, go ahead anyway.
 
 ## Your reply
 

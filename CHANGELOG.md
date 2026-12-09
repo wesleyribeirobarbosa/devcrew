@@ -2,6 +2,9 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.12.4] - 2026-12-09
+- **Model scale-down on role calls:** `TEAM.md` tells the Coordinator to pick the best available model match first, then on quota or availability failure scale down one step at a time (`strong` → `balanced` → `light` → omit the model, session default) and retry the same role instead of cancelling it. Role templates and the README (EN and pt-BR) spell out the ladder so missing strong models never block Tech Lead, Security, QA or Designer; devcrew still never forces a model or writes model names into generated agent files.
+
 ## [0.12.3] - 2026-12-09
 - **Release pipeline:** publishing a tag always attaches `devcrew.tgz` even if a GitHub release for that tag already exists (the failure mode that left v0.12.2 without an installable asset and broke `devcrew update`). The release job now runs the same typecheck, `dist/` freshness, unit tests and CLI smoke checks as CI, then verifies the tarball is on the release before finishing. CI also runs on version tags.
 

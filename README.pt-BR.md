@@ -102,7 +102,15 @@ O Coordinator não é um subagente: é como o painel mostra o agente principal, 
 
 ### Modelos e créditos
 
-Cada papel recomenda um nível de modelo: `strong` (o mais capaz disponível; raciocínio profundo, validação rigorosa), `balanced` (intermediário sólido; a maior parte do trabalho de execução) ou `light` (rápido e barato; trabalho mecânico). O devcrew nunca força um modelo, e nada quebra se você não tiver o recomendado: o papel roda com o que você tem. A ferramenta do Claude Code para chamar papéis aceita um modelo por chamada, então lá o Coordinator passa o mais próximo. Onde a ferramenta não tem essa opção (Kiro), o nível é só uma sugestão. Os papéis do Codex não levam a chave `model` e os arquivos do Antigravity descartam o `model`, então esses editores ficam com o modelo que você escolheu; os níveis continuam sendo só sugestão. O "Models per stage" do painel mostra o que foi realmente usado.
+Cada papel recomenda um nível de modelo: `strong` (o mais capaz disponível; raciocínio profundo, validação rigorosa), `balanced` (intermediário sólido; a maior parte do trabalho de execução) ou `light` (rápido e barato; trabalho mecânico). Os níveis são só orientação: o **devcrew nunca força um modelo**, não grava nomes de modelo nos agents gerados, e a falta de um modelo “strong” **não pode** impedir Tech Lead, Security, QA ou Designer.
+
+**Redução de degrau quando o modelo recomendado não está disponível.** Onde o editor deixa o Coordinator escolher um modelo por chamada de papel (Claude Code, Grok Build/Cursor), ele:
+
+1. Escolhe o melhor entre os modelos que você realmente tem para aquele nível.
+2. Se a chamada falhar (cota, limite do plano, indisponibilidade ou escolha não suportada), reduz um degrau e tenta de novo o **mesmo** papel: `strong` → `balanced` → `light` → omitir o modelo (padrão da sessão).
+3. Continua descendo até a chamada funcionar. Nunca cancela nem pula o papel por causa do modelo, e nunca espera você escolher um.
+
+Onde a ferramenta não tem opção de modelo (Kiro), ou o editor manda no modelo (Codex sem chave `model` nos papéis; Antigravity descarta `model`), o nível continua só sugestão e vale o modelo da sessão. O "Models per stage" do painel mostra o que foi realmente usado.
 
 ### Quem é chamado
 

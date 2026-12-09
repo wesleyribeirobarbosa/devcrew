@@ -102,7 +102,15 @@ The Coordinator is not a subagent: it is how the dashboard shows the main agent,
 
 ### Models and credits
 
-Each role recommends a model level: `strong` (most capable available; deep reasoning, strict validation), `balanced` (solid mid-tier; most execution work) or `light` (fast and cheap; mechanical work). devcrew never forces a model, and nothing breaks if you do not have the recommended one: the role runs on what you have. Claude Code's tool for calling roles takes a model per call, so the Coordinator passes the closest match there. Where the tool has no such option (Kiro), the level is only advice. Codex roles carry no `model` key and Antigravity files drop `model`, so those editors keep the model you picked; the levels stay advice there too. The dashboard's "Models per stage" shows what was actually used.
+Each role recommends a model level: `strong` (most capable available; deep reasoning, strict validation), `balanced` (solid mid-tier; most execution work) or `light` (fast and cheap; mechanical work). Levels are advice only: **devcrew never forces a model**, never writes model names into generated agent files, and a missing “strong” model must not block Tech Lead, Security, QA or Designer.
+
+**Scale-down when the recommended model is missing.** Where the editor lets the Coordinator pick a model per role call (Claude Code, Grok Build/Cursor), it:
+
+1. Picks the best match among the models you actually have for that level.
+2. If the call fails (quota, plan limits, availability, or an unsupported choice), scales down one step and retries the **same** role: `strong` → `balanced` → `light` → omit the model (session default).
+3. Keeps stepping down until the call succeeds. It never cancels or skips the role for model reasons, and never waits for you to pick a model.
+
+Where the tool has no model option (Kiro), or the editor owns the model itself (Codex has no `model` key on roles; Antigravity drops `model`), the level stays advice and the session model is used. The dashboard's "Models per stage" shows what was actually used.
 
 ### Who gets called
 

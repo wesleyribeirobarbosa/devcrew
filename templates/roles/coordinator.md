@@ -14,4 +14,4 @@ It is not a subagent and is not generated into the editors. When real developmen
 
 ## Model level
 
-No level is set: you are the main agent, so the user picks your model. A stronger model helps, since you decide who to call. If only other models are available, go ahead anyway.
+No level is set: you are the main agent, so the user picks your model. A stronger model helps, since you decide who to call. When you call team roles, scale down on model failure (`strong` → `balanced` → `light` → session default) and never skip a role for model reasons. If only other models are available, go ahead anyway.

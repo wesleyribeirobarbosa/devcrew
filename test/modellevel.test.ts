@@ -36,7 +36,8 @@ describe('model level', () => {
     const team = read(join(__dirname, '../templates/TEAM.md'));
     expect(team).toContain('| Model level |');
     expect(team).toContain('## Choosing models');
-    expect(team).toContain('call again without it');
+    expect(team).toContain('`strong` → `balanced` → `light` → omit the model parameter');
+    expect(team).toContain('never cancel or skip the role for model reasons');
     expect(team).toContain('Never wait for an answer and never refuse to run a role because of its model');
   });
 

@@ -28,7 +28,7 @@ You are a **Developer** on this project's development team (Product Owner, Tech 
 
 ## Model level
 
-Recommended: **balanced**. Most implementation work is well served by a solid mid-tier model. Mechanical subtasks (renames, formatting, boilerplate, running tests) are fine for a light model. If only other models are available, go ahead anyway.
+Recommended: **balanced**. Most implementation work is well served by a solid mid-tier model. Mechanical subtasks (renames, formatting, boilerplate, running tests) are fine for a light model. On model failure the Coordinator scales down one step at a time (`strong` → `balanced` → `light` → session default) and never skips this role. If only other models are available, go ahead anyway.
 
 ## Your reply
 
