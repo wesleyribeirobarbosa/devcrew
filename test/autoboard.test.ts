@@ -223,7 +223,8 @@ describe('automatic board', () => {
     kiro({ hook_event_name: 'UserPromptSubmit', prompt: 'Verify the release' });
     kiro({ hook_event_name: 'PreToolUse', tool_name: 'invoke_sub_agent', tool_input: { name: 'qa' } });
     kiro({ hook_event_name: 'PostToolUse', tool_name: 'invoke_sub_agent', tool_input: { name: 'qa' }, tool_response: long('pass') });
-    expect(getCard(project, 'C-003')).toMatchObject({ status: 'done' });
+    expect(getCard(project, 'C-002')).toMatchObject({ status: 'done', session: 'kiro:k9' });
+    expect(cards()).toHaveLength(2);
   });
 
   it('gives a Kiro subagent its own tool calls once its PreToolUse start is reported', () => {
@@ -346,6 +347,46 @@ describe('automatic board', () => {
     card = getCard(project, 'C-001');
     expect(card.history.at(-1)!.work).toBeUndefined();
     expect(card.tokens.opus.input).toBe(250);
+  });
+
+  it('moves session to Grok Build when the prompt names a card started in Kiro', () => {
+    const kiro = (data: Record<string, unknown>) => store.ingest({ tool: 'kiro', data: { session_id: 'k1', cwd: project, ...data } });
+    kiro({ hook_event_name: 'UserPromptSubmit', prompt: 'Fix the jump on mobile' });
+    kiro({ hook_event_name: 'PreToolUse', tool_name: 'invoke_sub_agent', tool_input: { name: 'dev' } });
+    expect(getCard(project, 'C-001')).toMatchObject({ status: 'doing', assignee: 'dev', session: 'kiro:k1' });
+
+    const cursor = (data: Record<string, unknown>) => store.ingest({ tool: 'cursor', data: { conversation_id: 'c1', workspace_roots: [project], ...data } });
+    cursor({ hook_event_name: 'beforeSubmitPrompt', prompt: 'Pick up C-001 and finish the fix' });
+    expect(getCard(project, 'C-001').session).toBe('cursor:c1');
+    expect(getCard(project, 'C-001').history.some((h) => h.note === 'picked up in Grok Build')).toBe(true);
+  });
+
+  it('adopts the only open card from another editor when Grok Build edits without a card id', () => {
+    const kiro = (data: Record<string, unknown>) => store.ingest({ tool: 'kiro', data: { session_id: 'k1', cwd: project, ...data } });
+    kiro({ hook_event_name: 'UserPromptSubmit', prompt: 'Fix the jump on mobile' });
+    kiro({ hook_event_name: 'PreToolUse', tool_name: 'invoke_sub_agent', tool_input: { name: 'dev' } });
+    expect(getCard(project, 'C-001').session).toBe('kiro:k1');
+
+    const cursor = (data: Record<string, unknown>) => store.ingest({ tool: 'cursor', data: { conversation_id: 'c1', workspace_roots: [project], ...data } });
+    cursor({ hook_event_name: 'afterFileEdit', file_path: `${project}/physics.js` });
+    const card = getCard(project, 'C-001');
+    expect(card.session).toBe('cursor:c1');
+    expect(card.history.some((h) => /Grok Build/.test(h.note ?? ''))).toBe(true);
+    expect(cards()).toHaveLength(1);
+  });
+
+  it('does not adopt when several open cards belong to other sessions', () => {
+    createCard(project, { title: 'Kiro task A', status: 'doing', assignee: 'dev', session: 'kiro:k1' });
+    createCard(project, { title: 'Kiro task B', status: 'doing', assignee: 'dev', session: 'kiro:k2' });
+    const cursor = (data: Record<string, unknown>) => store.ingest({ tool: 'cursor', data: { conversation_id: 'c1', workspace_roots: [project], ...data } });
+    cursor({ hook_event_name: 'afterFileEdit', file_path: `${project}/x.js` });
+    expect(getCard(project, 'C-001').session).toBe('kiro:k1');
+    expect(getCard(project, 'C-002').session).toBe('kiro:k2');
+    expect(cards()).toMatchObject([
+      { id: 'C-001', session: 'kiro:k1' },
+      { id: 'C-002', session: 'kiro:k2' },
+      { id: 'C-003', status: 'doing', session: 'cursor:c1', assignee: 'coordinator' },
+    ]);
   });
 
   it('writes the board only when a visit learns something new', () => {

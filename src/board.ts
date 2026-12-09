@@ -314,7 +314,12 @@ export function updateCard(project: string, id: string, patch: CardPatch, by = '
     // Moved to another open column without saying who has it now: that column's owner.
     else if (moved && COLUMN_OWNER[card.status]) card.assignee = COLUMN_OWNER[card.status]!;
     ensureAssignee(card);
-    if (patch.session !== undefined) card.session = patch.session;
+    if (patch.session !== undefined) {
+      if (patch.session !== card.session) {
+        if (note && !moved) card.history.push({ at: now(), from: card.status, to: card.status, by, note });
+        card.session = patch.session;
+      }
+    }
     card.updatedAt = now();
     return card;
   });

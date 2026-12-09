@@ -2,6 +2,9 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.12.2] - 2026-12-09
+- **Board session when work moves editors:** a card started in Kiro (or another editor) is claimed by the session that continues it — by card id in the prompt, by the sole other open card on adopt, or when a team role starts — so the dashboard shows the editor you are in now.
+
 ## [0.12.1] - 2026-12-09
 - The Settings button in the top bar is a gear with a *Settings* label (the label hides on narrow screens).
 

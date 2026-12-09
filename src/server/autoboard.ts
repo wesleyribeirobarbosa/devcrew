@@ -130,6 +130,53 @@ export class AutoBoard {
     return roles;
   }
 
+  private editorLabel(source: string): string {
+    return ({ claude: 'Claude Code', cursor: 'Grok Build', kiro: 'Kiro', codex: 'Codex', antigravity: 'Antigravity', devcrew: 'devcrew' } as Record<string, string>)[source] ?? source;
+  }
+
+  /** Attach an open card to this editor session when work continues in another tool. */
+  private claimOpen(project: string, card: Card, key: string, where: string): Card {
+    if (card.session === key) return card;
+    return updateCard(project, card.id, { session: key }, 'devcrew', `picked up in ${where}`);
+  }
+
+  private linkCardRefs(project: string, key: string, refs: string[] | undefined, where: string): Card | null {
+    for (const id of refs ?? []) {
+      const c = findCard(project, id);
+      if (c && OPEN.includes(c.status)) return this.claimOpen(project, c, key, where);
+    }
+    return null;
+  }
+
+  /** Sole open card from another editor (or with no session): safe to pick up here. */
+  private adoptable(project: string, key: string, where: string): Card | null {
+    if (cardForSession(project, key)) return null;
+    const editor = key.includes(':') ? key.slice(0, key.indexOf(':')) : key;
+    const candidates = readBoard(project).cards.filter((c) => {
+      if (!OPEN.includes(c.status) || c.session === key) return false;
+      if (!c.session) return true;
+      const owner = c.session.includes(':') ? c.session.slice(0, c.session.indexOf(':')) : c.session;
+      return owner !== editor;
+    });
+    if (candidates.length !== 1) return null;
+    return this.claimOpen(project, candidates[0]!, key, where);
+  }
+
+  private resolveOpen(project: string, key: string, e: CrewEvent, where: string): Card | null {
+    return cardForSession(project, key) ?? this.linkCardRefs(project, key, e.refs, where) ?? this.adoptable(project, key, where);
+  }
+
+  /** Link refs and adopt before stage notes, so the dashboard shows the editor that is working now. */
+  private ensureClaimed(project: string, key: string, e: CrewEvent): void {
+    const where = this.editorLabel(e.source);
+    if (cardForSession(project, key)) {
+      this.linkCardRefs(project, key, e.refs, where);
+      return;
+    }
+    if (this.linkCardRefs(project, key, e.refs, where)) return;
+    this.adoptable(project, key, where);
+  }
+
   handle(e: CrewEvent, session: Session | undefined): void {
     const spent = session ? this.spent(session) : null;
     const project = e.project ?? session?.project;
@@ -147,6 +194,7 @@ export class AutoBoard {
         // An older Kiro hook (no PreToolUse) reports a subagent once, when it is done: it started too.
         if (!this.kiroStarted(key, e) && e.kind === 'subagent.stop') this.apply(project, { ...e, kind: 'subagent.start', source: 'devcrew' as const }, session, key);
       }
+      if (key && (e.kind === 'prompt' || e.kind === 'tool' || e.kind === 'file.edit')) this.ensureClaimed(project, key, e);
       // A role's work counts in the column the card was in while it worked; a start, in the one it moves to.
       if (key && e.kind !== 'subagent.start') this.noteStage(project, key, e, session);
       this.apply(project, e, session);
@@ -161,23 +209,13 @@ export class AutoBoard {
     const roles = this.roles(project);
     const role = findRole(roles, e.role);
     const team = role && !role.main ? role : null;
-    const where = ({ claude: 'Claude Code', cursor: 'Grok Build', kiro: 'Kiro', codex: 'Codex', antigravity: 'Antigravity', devcrew: 'devcrew' } as Record<string, string>)[e.source] ?? e.source;
+    const where = this.editorLabel(e.source);
 
     // Kiro spec tasks: one card per task.
     if (e.source === 'kiro' && (e.kind === 'task.start' || e.kind === 'task')) return this.kiroTask(project, e, key);
     if (!key) return;
 
     const current = () => cardForSession(project, key);
-    const linkRefs = () => {
-      for (const id of e.refs ?? []) {
-        const c = findCard(project, id);
-        if (c && OPEN.includes(c.status) && c.session !== key) {
-          updateCard(project, c.id, { session: key }, 'devcrew', `picked up in ${where}`);
-          return c;
-        }
-      }
-      return null;
-    };
 
     const mainRole = roles.find((r) => r.main)?.id ?? null;
 
@@ -187,7 +225,7 @@ export class AutoBoard {
      */
     const work = (note: string) => {
       this.worked.add(key);
-      const card = current() ?? linkRefs();
+      const card = this.resolveOpen(project, key, e, where);
       if (!card) {
         const title = clip(s?.prompt || s?.last || e.title || 'Work', 90);
         createCard(
@@ -198,6 +236,7 @@ export class AutoBoard {
         );
         return;
       }
+      this.claimOpen(project, card, key, where);
       // Planned or handed-back work the main agent picks up again.
       if (card.status !== 'doing' && (card.status === 'backlog' || card.status === 'todo' || ((card.status === 'review' || card.status === 'qa') && (!card.assignee || canonicalRole(card.assignee) === mainRole))))
         updateCard(project, card.id, { status: 'doing', assignee: mainRole }, 'devcrew', note);
@@ -211,11 +250,9 @@ export class AutoBoard {
           updateCard(project, open.id, { status: 'cancelled' }, 'human', `cancelled: "${clip(e.detail ?? e.title, 120)}"`);
           return;
         }
-        linkRefs();
         return;
       }
       case 'tool':
-        if (e.tool && /board_/.test(e.tool)) linkRefs();
         return;
       case 'file.edit':
         if (mainWorking) work(`work started in ${where}`);
@@ -226,7 +263,7 @@ export class AutoBoard {
           if (e.role && !findRole(roles, e.role)?.main && !LOOKING.test(e.role)) work(`${e.role} started in ${where}`);
           return;
         }
-        const card: Card | null = current() ?? linkRefs();
+        const card: Card | null = this.resolveOpen(project, key, e, where);
         if (!card) {
           const title = clip(s?.prompt || s?.last || e.detail || `${team.title} work`, 90);
           createCard(
@@ -238,6 +275,7 @@ export class AutoBoard {
           return;
         }
         const to = (START[team.id] ?? (() => 'doing'))(card.status);
+        this.claimOpen(project, card, key, where);
         updateCard(project, card.id, { status: to, assignee: team.id, session: key }, 'devcrew', `${team.title} started in ${where}`);
         return;
       }
