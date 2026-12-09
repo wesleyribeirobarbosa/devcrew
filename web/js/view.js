@@ -338,15 +338,27 @@ export function renderTeam() {
 
 // ----- board -----
 const COL_SHORT = { backlog: 'Back', todo: 'Todo', doing: 'Doing', review: 'Rev', qa: 'QA', done: 'Done' };
+/** How long an open card has sat without any role touching it, or '' when it is recent. */
+const STALL_MS = 30 * 60 * 1000;
+function stalledFor(c, live) {
+  if (live || c.status === 'done' || c.status === 'cancelled') return '';
+  const t = Date.parse(c.updatedAt || c.history?.at(-1)?.at || '');
+  if (!Number.isFinite(t)) return '';
+  const ms = Date.now() - t;
+  if (ms < STALL_MS) return '';
+  const h = ms / 3.6e6;
+  return h < 1 ? `${Math.round(ms / 6e4)}m` : h < 48 ? `${Math.floor(h)}h` : `${Math.floor(h / 24)}d`;
+}
 function cardHtml(c, active) {
   const live = active.has(c.key);
+  const stalled = stalledFor(c, live);
   const tok = cardTokens(c);
   const who = roleById(c.assignee);
   const cls = ['card', c.status === 'cancelled' && 'cancelled', live && 'active', (ui.moved[c.key] ?? 0) > Date.now() && 'moved'].filter(Boolean).join(' ');
   return `<button type="button" class="${cls}" data-card="${esc(c.key)}" data-k="card-${esc(c.key)}" style="--p:${projectColor(c.pid)};--c:${esc(who?.color ?? 'var(--muted)')}">
     <span class="card__id">${ui.current ? '' : `<span class="card__proj">${esc(projectById(c.pid)?.name)}</span>`}<span>${esc(c.id)}</span>${live ? '<i class="card__live" title="Being worked on right now"></i>' : ''}</span>
     <span class="card__title">${esc(c.title)}</span>
-    <span class="card__meta">${c.status === 'cancelled' ? '<span class="tag tag--cancel">cancelled</span>' : c.assignee ? rchip(c.assignee) : ''}${c.rejections ? `<span class="cnt cnt--rej" title="Sent back ${Number(c.rejections)}×">${ICON.back}${Number(c.rejections)}</span>` : ''}${c.acceptance?.length ? `<span class="cnt" title="${Number(c.acceptance.length) === 1 ? '1 acceptance criterion' : `${Number(c.acceptance.length)} acceptance criteria`}">${ICON.check}${Number(c.acceptance.length)}</span>` : ''}${c.comments?.length ? `<span class="cnt" title="${plural(c.comments.length, 'comment')}">${ICON.comment}${Number(c.comments.length)}</span>` : ''}${tok ? `<span class="cnt cnt--tok" title="Tokens spent on this card so far (every role)">${fmtTokens(tok)}<small>tok</small></span>` : ''}</span>
+    <span class="card__meta">${c.status === 'cancelled' ? '<span class="tag tag--cancel">cancelled</span>' : c.assignee ? (live || c.status === 'done' ? rchip(c.assignee) : `<span class="rchip--held" title="With ${esc(roleById(c.assignee)?.title ?? c.assignee)}: nobody is working on it right now">with ${rchip(c.assignee)}</span>`) : ''}${stalled ? `<span class="cnt cnt--stall" title="No role has touched this card for ${esc(stalled)}">stalled · ${esc(stalled)}</span>` : ''}${c.rejections ? `<span class="cnt cnt--rej" title="Sent back ${Number(c.rejections)}×">${ICON.back}${Number(c.rejections)}</span>` : ''}${c.acceptance?.length ? `<span class="cnt" title="${Number(c.acceptance.length) === 1 ? '1 acceptance criterion' : `${Number(c.acceptance.length)} acceptance criteria`}">${ICON.check}${Number(c.acceptance.length)}</span>` : ''}${c.comments?.length ? `<span class="cnt" title="${plural(c.comments.length, 'comment')}">${ICON.comment}${Number(c.comments.length)}</span>` : ''}${tok ? `<span class="cnt cnt--tok" title="Tokens spent on this card so far (every role)">${fmtTokens(tok)}<small>tok</small></span>` : ''}</span>
   </button>`;
 }
 const EMPTY = `<div class="empty"><h3>No projects yet</h3><p>Run this inside a project, then restart your editors:</p><pre><code>devcrew init</code></pre><p class="muted">Editors that already have devcrew hooks show up here as soon as they start a session.</p></div>`;

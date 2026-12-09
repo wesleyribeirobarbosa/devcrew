@@ -798,3 +798,8 @@ code, pre { font-family: var(--mono); }
   .top { gap: 6px; padding: 0 8px; }
   .pchip--sum { padding: 0 8px; gap: 6px; }
 }
+
+/* A role holding a card without working on it: outlined and muted. Filled only while it works. */
+.rchip--held { display: inline-flex; align-items: center; gap: 4px; font: 400 10px var(--mono); color: var(--dim); }
+.rchip--held .rchip { background: transparent; opacity: .7; }
+.cnt--stall { color: var(--amber); opacity: .85; }
