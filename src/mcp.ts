@@ -2,9 +2,29 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { BoardError, COLUMNS, type Card, commentCard, createCard, getCard, readBoard, updateCard } from './board.js';
+import { samePath, toHostPath } from './pathmap.js';
+import { findProject, listProjects } from './registry.js';
 import { loadRoles } from './roles.js';
 
 const column = z.enum(COLUMNS);
+/**
+ * Antigravity has no per-project MCP file, so its devcrew server is global and starts outside any
+ * project. Every tool takes this optional argument; it is used only when the server's own project
+ * (DEVCREW_PROJECT or the working directory) is not a devcrew project.
+ */
+const projectArg = z
+  .string()
+  .optional()
+  .describe('Absolute path of your workspace (any OS form). Pass your workspace path when the server was not started inside the project; ignored when it was.');
+/** The project a tool call works on: the server's own when it is a devcrew project, else the one the call names. */
+export function pickProject(base: string, arg?: string): string {
+  if (!arg || !arg.trim() || findProject(base)) return base;
+  const host = toHostPath(arg.trim());
+  // Only a project devcrew already knows: never a folder the caller merely names (the board would create .devcrew in it).
+  const known = listProjects().find((p) => samePath(p.path, host))?.path ?? findProject(host);
+  if (!known) throw new BoardError(`${arg.trim()} is not a devcrew project`);
+  return known;
+}
 
 function text(value: unknown) {
   return { content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] };
@@ -31,7 +51,7 @@ export function createMcpServer(project: string, role?: string): McpServer {
     { name: 'devcrew', version: '1.0.0' },
     {
       instructions:
-        'The devcrew board is the shared backlog of this project\'s agent team (po, tech-lead, dev, qa). Read cards before working on them, and record decisions, plans, results and findings as comments.',
+        'The devcrew board is the shared backlog of this project\'s agent team (po, tech-lead, dev, qa). Read cards before working on them, and record decisions, plans, results and findings as comments. Every tool takes an optional `project` (your workspace path): pass it when this server was not started inside the project.',
     },
   );
   const author = role || 'agent';
@@ -41,11 +61,11 @@ export function createMcpServer(project: string, role?: string): McpServer {
     {
       title: 'List cards',
       description: 'List the cards on the team board, optionally only one column. Columns: ' + COLUMNS.join(', ') + '.',
-      inputSchema: { status: column.optional().describe('Only cards in this column') },
+      inputSchema: { status: column.optional().describe('Only cards in this column'), project: projectArg },
       annotations: { readOnlyHint: true },
     },
-    safely(({ status }: { status?: (typeof COLUMNS)[number] }) => {
-      const cards = readBoard(project).cards.filter((c) => !status || c.status === status);
+    safely(({ status, project: at }: { status?: (typeof COLUMNS)[number]; project?: string }) => {
+      const cards = readBoard(pickProject(project, at)).cards.filter((c) => !status || c.status === status);
       return cards.length ? cards.map(summary) : 'The board has no cards' + (status ? ` in ${status}.` : '.');
     }),
   );
@@ -55,10 +75,10 @@ export function createMcpServer(project: string, role?: string): McpServer {
     {
       title: 'Read a card',
       description: 'Read one card with its description, acceptance criteria and all comments.',
-      inputSchema: { id: z.string().describe('Card id, for example C-001') },
+      inputSchema: { id: z.string().describe('Card id, for example C-001'), project: projectArg },
       annotations: { readOnlyHint: true },
     },
-    safely(({ id }: { id: string }) => getCard(project, id)),
+    safely(({ id, project: at }: { id: string; project?: string }) => getCard(pickProject(project, at), id)),
   );
 
   server.registerTool(
@@ -72,10 +92,11 @@ export function createMcpServer(project: string, role?: string): McpServer {
         acceptance: z.array(z.string()).optional().describe('Acceptance criteria, one checkable statement each'),
         status: column.optional(),
         assignee: z.string().optional().describe('Role id: po, tech-lead, dev, security or qa. When left out, the column owner: backlog po, todo tech-lead, doing dev, review tech-lead, qa qa'),
+        project: projectArg,
       },
     },
-    safely((args: { title: string; description?: string; acceptance?: string[]; status?: (typeof COLUMNS)[number]; assignee?: string }) =>
-      createCard(project, args, author),
+    safely(({ project: at, ...args }: { title: string; description?: string; acceptance?: string[]; status?: (typeof COLUMNS)[number]; assignee?: string; project?: string }) =>
+      createCard(pickProject(project, at), args, author),
     ),
   );
 
@@ -91,10 +112,11 @@ export function createMcpServer(project: string, role?: string): McpServer {
         title: z.string().optional(),
         description: z.string().optional(),
         acceptance: z.array(z.string()).optional(),
+        project: projectArg,
       },
     },
-    safely(({ id, ...patch }: { id: string; status?: (typeof COLUMNS)[number]; assignee?: string | null; title?: string; description?: string; acceptance?: string[] }) =>
-      summary(updateCard(project, id, patch, author)),
+    safely(({ id, project: at, ...patch }: { id: string; status?: (typeof COLUMNS)[number]; assignee?: string | null; title?: string; description?: string; acceptance?: string[]; project?: string }) =>
+      summary(updateCard(pickProject(project, at), id, patch, author)),
     ),
   );
 
@@ -103,10 +125,10 @@ export function createMcpServer(project: string, role?: string): McpServer {
     {
       title: 'Comment on a card',
       description: 'Add a comment to a card: a plan, a decision, what was changed and how it was verified, or QA findings.',
-      inputSchema: { id: z.string(), text: z.string().min(1) },
+      inputSchema: { id: z.string(), text: z.string().min(1), project: projectArg },
     },
-    safely(({ id, text: body }: { id: string; text: string }) => {
-      const card = commentCard(project, id, author, body);
+    safely(({ id, text: body, project: at }: { id: string; text: string; project?: string }) => {
+      const card = commentCard(pickProject(project, at), id, author, body);
       return `Comment added to ${card.id} (${card.comments.length} comments).`;
     }),
   );
@@ -116,10 +138,10 @@ export function createMcpServer(project: string, role?: string): McpServer {
     {
       title: 'Team roles',
       description: 'The roles on this project\'s team and what each one owns.',
-      inputSchema: {},
+      inputSchema: { project: projectArg },
       annotations: { readOnlyHint: true },
     },
-    safely(() => loadRoles(project).map((r) => ({ id: r.id, title: r.title, description: r.description, modelLevel: r.modelLevel ?? null }))),
+    safely(({ project: at }: { project?: string }) => loadRoles(pickProject(project, at)).map((r) => ({ id: r.id, title: r.title, description: r.description, modelLevel: r.modelLevel ?? null }))),
   );
 
   return server;

@@ -158,7 +158,7 @@ export class AutoBoard {
     const roles = this.roles(project);
     const role = findRole(roles, e.role);
     const team = role && !role.main ? role : null;
-    const where = { claude: 'Claude Code', cursor: 'Cursor', kiro: 'Kiro', devcrew: 'devcrew' }[e.source];
+    const where = ({ claude: 'Claude Code', cursor: 'Cursor', kiro: 'Kiro', codex: 'Codex', antigravity: 'Antigravity', devcrew: 'devcrew' } as Record<string, string>)[e.source] ?? e.source;
 
     // Kiro spec tasks: one card per task.
     if (e.source === 'kiro' && (e.kind === 'task.start' || e.kind === 'task')) return this.kiroTask(project, e, key);

@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { syncAntigravity } from './adapters/antigravity.js';
 import { syncClaude } from './adapters/claude.js';
+import { syncCodex } from './adapters/codex.js';
 import { syncCursor } from './adapters/cursor.js';
 import { syncKiro } from './adapters/kiro.js';
 import { boardFile, emptyBoard } from './board.js';
@@ -12,7 +14,7 @@ import { CLI_PATH, TEMPLATES, projectDir } from './paths.js';
 import { registerProject } from './registry.js';
 import { installUserHook } from './watch.js';
 import { loadRoles, subagentRoles } from './roles.js';
-export const TOOLS = ['claude', 'cursor', 'kiro'];
+export const TOOLS = ['claude', 'cursor', 'kiro', 'codex', 'antigravity'];
 export function defaultMcpLaunch() {
     try {
         execFileSync(process.platform === 'win32' ? 'where' : 'which', ['devcrew'], { stdio: 'ignore' });
@@ -212,5 +214,9 @@ export function sync(dir, opts = {}, changes = new Changes(resolve(dir))) {
         syncCursor(project, roles, team, mcp, changes, force, userHook);
     if (tools.includes('kiro'))
         syncKiro(project, roles, team, mcp, changes, force);
+    if (tools.includes('codex'))
+        syncCodex(project, roles, team, mcp, changes, force);
+    if (tools.includes('antigravity'))
+        syncAntigravity(project, roles, team, mcp, changes, force);
     return changes;
 }

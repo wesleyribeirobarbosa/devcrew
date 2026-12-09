@@ -7,5 +7,8 @@ const base = mkdtempSync(join(tmpdir(), 'devcrew-test-'));
 process.env.DEVCREW_HOME ??= join(base, 'devcrew');
 process.env.DEVCREW_CURSOR_HOME ??= join(base, 'cursor');
 process.env.DEVCREW_CLAUDE_HOME ??= join(base, 'claude');
+process.env.DEVCREW_CODEX_HOME ??= join(base, 'codex');
 process.env.DEVCREW_EDITORS_DIR ??= join(base, 'editors');
+// Antigravity's global files (and, as long as this is set, only these: never a Windows profile under /mnt/c).
+process.env.DEVCREW_GEMINI_HOME ??= join(base, 'gemini');
 process.env.DEVCREW_NO_AUTOSTART = "1";

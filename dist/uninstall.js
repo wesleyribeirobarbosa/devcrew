@@ -7,9 +7,11 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, parse, resolve } from 'node:path';
+import { geminiHooksFile, geminiSymlinked, geminiTargets, removeAgyHooks, removeGeminiMcp } from './adapters/antigravity.js';
 import { removeClaudeHooks } from './adapters/claude.js';
+import { codexHome, codexHooksEmpty, removeCodexHooks } from './adapters/codex.js';
 import { cursorHome, removeCursorHooks } from './adapters/cursor.js';
-import { Changes, MARKER, mergeJson, removeBlock, removeOwned } from './files.js';
+import { Changes, MARKER, isDevcrewMcpEntry, mergeJson, removeBlock, removeOwned, removeTomlBlock } from './files.js';
 import { PACKAGE_ROOT, homeDir, projectDir } from './paths.js';
 import { listProjects, unregisterProject } from './registry.js';
 import { statuslineOff, watchOff } from './watch.js';
@@ -23,6 +25,8 @@ const cursorEmpty = (d) => {
 function removeMcpServer(d) {
     if (!d?.mcpServers || typeof d.mcpServers !== 'object')
         return;
+    if (!isDevcrewMcpEntry(d.mcpServers.devcrew))
+        return;
     delete d.mcpServers.devcrew;
     if (isEmpty(d.mcpServers))
         delete d.mcpServers;
@@ -33,7 +37,10 @@ function unmergeJson(changes, file, fn, empty = isEmpty) {
         return;
     mergeJson(changes, file, fn, { empty, invalid: INVALID });
 }
-const AGENT_DIRS = [join('.claude', 'agents'), join('.cursor', 'agents'), join('.kiro', 'agents')];
+/** Antigravity's subagents are markdown files, checked for the marker like the others. */
+const AGY_AGENTS = join('.agents', 'agents');
+const AGENT_DIRS = [join('.claude', 'agents'), join('.cursor', 'agents'), join('.kiro', 'agents'), AGY_AGENTS];
+const CODEX_AGENTS = join('.codex', 'agents');
 /** Folders devcrew may have created, deepest first. Each goes only when it is empty. */
 const OWN_FOLDERS = [
     join('.claude', 'agents'),
@@ -46,6 +53,11 @@ const OWN_FOLDERS = [
     join('.kiro', 'steering'),
     join('.kiro', 'settings'),
     '.kiro',
+    join('.codex', 'agents'),
+    '.codex',
+    join('.agents', 'agents'),
+    join('.agents', 'rules'),
+    '.agents',
 ];
 /** Removes devcrew from one project and keeps everything of yours. */
 export function removeProject(dir) {
@@ -69,14 +81,33 @@ export function removeProject(dir) {
             catch { }
         }
     }
+    // Codex agents are TOML files.
+    const codexAgents = join(project, CODEX_AGENTS);
+    if (existsSync(codexAgents) && statSync(codexAgents).isDirectory()) {
+        for (const e of readdirSync(codexAgents, { withFileTypes: true })) {
+            if (!e.isFile() || !e.name.endsWith('.toml'))
+                continue;
+            const file = join(codexAgents, e.name);
+            try {
+                if (readFileSync(file, 'utf8').includes(MARKER))
+                    removeOwned(changes, file);
+            }
+            catch { }
+        }
+    }
     removeOwned(changes, join(project, '.cursor', 'rules', 'devcrew.mdc'));
     removeOwned(changes, join(project, '.kiro', 'hooks', 'devcrew.json'));
     removeOwned(changes, join(project, '.kiro', 'steering', 'devcrew.md'));
     unmergeJson(changes, join(project, '.claude', 'settings.json'), removeClaudeHooks);
     unmergeJson(changes, join(project, '.cursor', 'hooks.json'), removeCursorHooks, cursorEmpty);
+    unmergeJson(changes, join(project, '.codex', 'hooks.json'), removeCodexHooks, codexHooksEmpty);
+    removeTomlBlock(changes, join(project, '.codex', 'config.toml'));
+    unmergeJson(changes, join(project, '.agents', 'hooks.json'), removeAgyHooks);
+    removeOwned(changes, join(project, '.agents', 'rules', 'devcrew.md'));
     for (const rel of ['.mcp.json', join('.cursor', 'mcp.json'), join('.kiro', 'settings', 'mcp.json')])
         unmergeJson(changes, join(project, rel), removeMcpServer);
     removeBlock(changes, join(project, 'CLAUDE.md'));
+    removeBlock(changes, join(project, 'AGENTS.md'));
     for (const rel of OWN_FOLDERS) {
         const folder = join(project, rel);
         try {
@@ -121,6 +152,17 @@ export function removeUserLevel() {
     // The status line first: its previous value is kept in ~/.devcrew.
     changes.list.push(...dedupeChanges([...statuslineOff().list, ...watchOff().list]));
     unmergeJson(changes, join(cursorHome(), 'hooks.json'), removeCursorHooks, cursorEmpty);
+    unmergeJson(changes, join(codexHome(), 'hooks.json'), removeCodexHooks, codexHooksEmpty);
+    // Antigravity: the user-level hook and the global MCP entry, in every profile devcrew wrote to (Windows ones from WSL too).
+    const targets = geminiTargets({ command: 'devcrew', args: ['mcp'] });
+    for (const t of targets) {
+        const hooks = geminiHooksFile(t.home);
+        if (existsSync(hooks) && geminiSymlinked(hooks))
+            changes.add(hooks, 'skipped', 'is (or sits in) a symlink, left alone');
+        else
+            unmergeJson(changes, hooks, removeAgyHooks);
+    }
+    removeGeminiMcp(changes, targets);
     const home = homeDir();
     if (existsSync(home)) {
         if (!safeToDelete(home))

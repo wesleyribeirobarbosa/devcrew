@@ -40,12 +40,27 @@ export function parseRole(text: string, fallbackId: string): Role {
   };
 }
 
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** A role id or agent name becomes a file name in every editor's folder, so it may not carry a path or control characters. */
+export const validRoleName = (v: string) => SAFE_NAME.test(v) && !v.includes('..');
+/** Why roles were skipped since the last call (`init` and `sync` print them). */
+const warnings: string[] = [];
+export function takeRoleWarnings(): string[] {
+  return warnings.splice(0);
+}
 function readRolesFrom(dir: string): Role[] {
   if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => f.endsWith('.md'))
-    .sort()
-    .map((f) => parseRole(readFileSync(join(dir, f), 'utf8'), f.replace(/\.md$/, '')));
+  const out: Role[] = [];
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.md')).sort()) {
+    const role = parseRole(readFileSync(join(dir, f), 'utf8'), f.replace(/\.md$/, ''));
+    if (!validRoleName(role.id) || !validRoleName(role.name)) {
+      const msg = `Role file ${f} skipped: its id and name must match ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ and not contain "..".`;
+      if (!warnings.includes(msg)) warnings.push(msg);
+      continue;
+    }
+    out.push(role);
+  }
+  return out;
 }
 
 export const ROLE_ORDER = ['po', 'tech-lead', 'dev', 'security', 'qa', 'coordinator'];

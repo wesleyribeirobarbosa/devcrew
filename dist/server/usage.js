@@ -2,9 +2,13 @@
  * Which models each editor uses and how close each one is to its plan's limit. Everything is
  * read from files the editors already keep on this machine; devcrew never logs in anywhere.
  */
-import { copyFileSync, existsSync, readFileSync, openSync, readSync, closeSync, readdirSync, statSync, unlinkSync, mkdtempSync, rmdirSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, openSync, readSync, closeSync, readdirSync, realpathSync, statSync, unlinkSync, mkdtempSync, rmdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative, isAbsolute } from 'node:path';
+import { codexHome } from '../adapters/codex.js';
+import { geminiHome } from '../adapters/antigravity.js';
+import { hostCtx, isProbeable } from '../pathmap.js';
+import { currentWindowsHome } from '../spool.js';
 export const noTokens = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 });
 export function addTokens(a, b) {
     a.input += b.input ?? 0;
@@ -14,8 +18,86 @@ export function addTokens(a, b) {
     a.turns += b.turns ?? 0;
     return a;
 }
+// ---------- shared: which transcripts may be read, and how ----------
+const MAX_CHUNK = 8 * 1024 * 1024;
+const MAX_PER_CALL = 64 * 1024 * 1024;
+const MAX_STATES = 500;
+/** Keeps a per-file state map small: the oldest entries go first. */
+function keep(map, key, value) {
+    map.delete(key);
+    map.set(key, value);
+    while (map.size > MAX_STATES)
+        map.delete(map.keys().next().value);
+    return value;
+}
+const real = (p) => {
+    try {
+        return realpathSync(p);
+    }
+    catch {
+        return null;
+    }
+};
+/** The folders a Codex or Antigravity transcript may live in: both editors' homes and, in WSL, the current Windows user's. */
+export function transcriptRoots(ctx = hostCtx()) {
+    const roots = [codexHome(), geminiHome()];
+    const win = currentWindowsHome(ctx);
+    if (win)
+        roots.push(join(win, '.codex'), join(win, '.gemini'));
+    return roots.map(real).filter((r) => !!r);
+}
+/** The folders a Claude Code transcript may live in: the Claude home and, in WSL, the current Windows user's `.claude`. */
+export function claudeRoots(ctx = hostCtx()) {
+    const roots = [process.env.DEVCREW_CLAUDE_HOME || join(homedir(), '.claude')];
+    const win = currentWindowsHome(ctx);
+    if (win)
+        roots.push(join(win, '.claude'));
+    return roots.map(real).filter((r) => !!r);
+}
+/** The real path of a transcript when it is a `.jsonl` file inside an allowed root, else null. */
+export function allowedTranscript(path, ctx = hostCtx(), roots = transcriptRoots(ctx)) {
+    if (typeof path !== 'string' || !path.endsWith('.jsonl') || !isProbeable(path, ctx))
+        return null;
+    const file = real(path);
+    if (!file || !file.endsWith('.jsonl'))
+        return null;
+    for (const root of roots) {
+        const rel = relative(root, file);
+        if (rel && !rel.startsWith('..') && !isAbsolute(rel))
+            return file;
+    }
+    return null;
+}
+/** Reads what is new in a file in chunks of at most 8 MB (never sized by the file) and hands over each complete line. */
+function pump(file, f, size, each) {
+    const fd = openSync(file, 'r');
+    try {
+        let budget = MAX_PER_CALL;
+        while (f.offset < size && budget > 0) {
+            const len = Math.min(size - f.offset, MAX_CHUNK);
+            const buf = Buffer.alloc(len);
+            const n = readSync(fd, buf, 0, len, f.offset);
+            if (n <= 0)
+                break;
+            f.offset += n;
+            budget -= n;
+            const all = Buffer.concat([f.rest, buf.subarray(0, n)]);
+            const cut = all.lastIndexOf(10) + 1;
+            f.rest = all.length - cut > MAX_CHUNK ? Buffer.alloc(0) : all.subarray(cut);
+            for (const line of all.subarray(0, cut).toString('utf8').split('\n'))
+                each(line);
+        }
+        f.size = size;
+    }
+    finally {
+        closeSync(fd);
+    }
+}
 const files = new Map();
-function readNew(path) {
+function readNew(given) {
+    const path = typeof given === 'string' ? allowedTranscript(given, hostCtx(), claudeRoots()) : null;
+    if (!path)
+        return null;
     let st;
     try {
         st = statSync(path);
@@ -25,40 +107,28 @@ function readNew(path) {
     }
     let f = files.get(path);
     if (!f || st.size < f.size) {
-        f = { size: 0, offset: 0, rest: '', byId: new Map(), last: null };
-        files.set(path, f);
+        f = { size: 0, offset: 0, rest: Buffer.alloc(0), byId: new Map(), last: null };
+        keep(files, path, f);
     }
     if (st.size === f.offset)
         return f;
-    const fd = openSync(path, 'r');
-    try {
-        const buf = Buffer.alloc(st.size - f.offset);
-        readSync(fd, buf, 0, buf.length, f.offset);
-        f.offset = st.size;
-        f.size = st.size;
-        const lines = (f.rest + buf.toString('utf8')).split('\n');
-        f.rest = lines.pop() ?? '';
-        for (const line of lines) {
-            if (!line.includes('"usage"'))
-                continue;
-            try {
-                const d = JSON.parse(line);
-                const m = d.message;
-                if (!m?.usage || !m.model || m.model === '<synthetic>')
-                    continue;
-                const u = m.usage;
-                f.last = m.model;
-                f.byId.set(m.id ?? d.uuid, {
-                    model: m.model,
-                    t: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, turns: 1 },
-                });
-            }
-            catch { }
+    pump(path, f, st.size, (line) => {
+        if (!line.includes('"usage"'))
+            return;
+        try {
+            const d = JSON.parse(line);
+            const m = d.message;
+            if (!m?.usage || !m.model || m.model === '<synthetic>')
+                return;
+            const u = m.usage;
+            f.last = m.model;
+            f.byId.set(m.id ?? d.uuid, {
+                model: m.model,
+                t: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, turns: 1 },
+            });
         }
-    }
-    finally {
-        closeSync(fd);
-    }
+        catch { }
+    });
     return f;
 }
 function totals(states) {
@@ -74,7 +144,10 @@ function totals(states) {
 /** Tokens per model for a Claude Code session: its transcript plus its subagents' transcripts. */
 export function claudeSessionUsage(transcript) {
     const states = [readNew(transcript)];
-    const sub = join(dirname(transcript), basename(transcript, '.jsonl'), 'subagents');
+    const own = allowedTranscript(transcript, hostCtx(), claudeRoots());
+    if (!own)
+        return totals(states);
+    const sub = join(dirname(own), basename(own, '.jsonl'), 'subagents');
     try {
         for (const name of readdirSync(sub))
             if (name.endsWith('.jsonl'))
@@ -92,6 +165,168 @@ export function mainModel(transcript) {
     const t = totals([readNew(transcript)]);
     const best = Object.entries(t).sort((a, b) => b[1].turns - a[1].turns)[0];
     return best?.[0] ?? null;
+}
+const codexFiles = new Map();
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+function codexRaw(u) {
+    return { input: num(u?.input_tokens), cached: num(u?.cached_input_tokens), cacheWrite: num(u?.cache_write_input_tokens), output: num(u?.output_tokens), total: num(u?.total_tokens) };
+}
+/** Codex counts cached and cache-written tokens inside input_tokens; devcrew's input is what is left. */
+function codexTokens(d) {
+    return { input: Math.max(0, d.input - d.cached - d.cacheWrite), output: d.output, cacheRead: d.cached, cacheWrite: d.cacheWrite, turns: 1 };
+}
+let codexRate = null;
+let codexRateChanged = false;
+/** One rate-limit window as a meter: 300 minutes is the 5-hour window, 10080 the week, 43200 30 days. */
+function codexMeter(w) {
+    if (!w || typeof w.used_percent !== 'number')
+        return null;
+    const min = num(w.window_minutes);
+    const label = min === 300 ? '5-hour window' : min === 10080 ? 'Week' : min === 43200 ? '30 days' : min && min % 1440 === 0 ? `${min / 1440} days` : min && min % 60 === 0 ? `${min / 60}-hour window` : min ? `${min}-minute window` : 'Plan';
+    return { label, percent: w.used_percent, resetsAt: typeof w.resets_at === 'number' ? new Date(w.resets_at * 1000).toISOString() : null };
+}
+function noteCodexRate(r, at) {
+    const meters = [codexMeter(r?.primary), codexMeter(r?.secondary)].filter((m) => !!m);
+    if (!meters.length || (codexRate && at < codexRate.at))
+        return;
+    if (!codexRate || JSON.stringify(codexRate.meters) !== JSON.stringify(meters))
+        codexRateChanged = true;
+    codexRate = { at, meters };
+}
+/** True once after the plan limits Codex wrote to its files changed (the dashboard then sends them to the browsers). */
+export function takeCodexLimitsChanged() {
+    const changed = codexRateChanged;
+    codexRateChanged = false;
+    return changed;
+}
+function readCodex(given, ctx) {
+    const path = allowedTranscript(given, ctx);
+    if (!path)
+        return null;
+    let st;
+    try {
+        st = statSync(path);
+    }
+    catch {
+        return null;
+    }
+    let f = codexFiles.get(path);
+    if (!f || st.size < f.size) {
+        f = { size: 0, offset: 0, rest: Buffer.alloc(0), model: null, prev: null, byModel: {} };
+        keep(codexFiles, path, f);
+    }
+    if (st.size === f.offset)
+        return f;
+    pump(path, f, st.size, (line) => {
+        const turn = line.includes('"turn_context"');
+        if (!turn && !line.includes('"token_count"'))
+            return;
+        try {
+            const d = JSON.parse(line);
+            if (d.type === 'turn_context' && typeof d.payload?.model === 'string' && d.payload.model)
+                f.model = d.payload.model;
+            else if (d.type === 'event_msg' && d.payload?.type === 'token_count') {
+                const at = Date.parse(d.timestamp);
+                if (d.payload.rate_limits)
+                    noteCodexRate(d.payload.rate_limits, Number.isFinite(at) ? at : Date.now());
+                const total = d.payload.info?.total_token_usage;
+                if (!total)
+                    return;
+                const cur = codexRaw(total);
+                const p = f.prev;
+                // The counters only grow; a smaller one means a restart of the count, so it all counts again.
+                const same = p && cur.total === p.total;
+                if (same)
+                    return;
+                const delta = p && cur.total >= p.total ? { input: cur.input - p.input, cached: cur.cached - p.cached, cacheWrite: cur.cacheWrite - p.cacheWrite, output: cur.output - p.output, total: cur.total - p.total } : cur;
+                f.prev = cur;
+                addTokens((f.byModel[f.model ?? 'unknown'] ??= noTokens()), codexTokens(delta));
+            }
+        }
+        catch { }
+    });
+    return f;
+}
+/** Tokens per model for a Codex session: its rollout file plus its subagents' rollout files (paths in this machine's form). */
+export function codexSessionUsage(paths, ctx) {
+    const out = {};
+    for (const path of paths) {
+        const f = readCodex(path, ctx);
+        if (f)
+            for (const [model, t] of Object.entries(f.byModel))
+                addTokens((out[model] ??= noTokens()), t);
+    }
+    return out;
+}
+/** The model of a rollout file's last turn. */
+export function codexLastModel(path, ctx) {
+    return readCodex(path, ctx)?.model ?? null;
+}
+const agyFiles = new Map();
+/** The transcript file to read: the one named, else its sibling (`transcript_full.jsonl` / `transcript.jsonl`). */
+function agyResolve(path, ctx = hostCtx()) {
+    if (typeof path !== 'string')
+        return null;
+    const full = 'transcript_full.jsonl';
+    const plain = 'transcript.jsonl';
+    const dir = dirname(path);
+    const name = basename(path);
+    const candidates = [path, ...(name === full ? [join(dir, plain)] : name === plain ? [join(dir, full)] : [])];
+    return candidates.find((p) => isProbeable(p, ctx) && existsSync(p)) ?? null;
+}
+function readAgy(path, ctx) {
+    const resolved = agyResolve(path, ctx);
+    const file = resolved && allowedTranscript(resolved, ctx);
+    if (!file)
+        return null;
+    let st;
+    try {
+        st = statSync(file);
+    }
+    catch {
+        return null;
+    }
+    let f = agyFiles.get(file);
+    if (!f || st.size < f.size) {
+        f = { size: 0, offset: 0, rest: Buffer.alloc(0), steps: new Map(), model: null };
+        keep(agyFiles, file, f);
+    }
+    if (st.size === f.offset)
+        return f;
+    pump(file, f, st.size, (line) => {
+        if (!line.includes('PLANNER_RESPONSE'))
+            return;
+        try {
+            const d = JSON.parse(line);
+            if (d?.type !== 'PLANNER_RESPONSE' || typeof d.model !== 'string' || !d.model)
+                return;
+            f.model = d.model;
+            const key = typeof d.step_index === 'number' ? d.step_index : `line${f.steps.size}`;
+            f.steps.set(key, { model: d.model, t: { input: num(d.input_tokens), output: num(d.output_tokens), cacheRead: num(d.cache_read_tokens), cacheWrite: 0, turns: 1 } });
+        }
+        catch { }
+    });
+    return f;
+}
+/** Tokens per model for an Antigravity session: the root's transcript plus its subagents' (paths in this machine's form). */
+export function agySessionUsage(paths, ctx) {
+    const out = {};
+    // One transcript per conversation folder, even when both file names are known.
+    const byDir = new Map();
+    for (const p of paths)
+        if (!byDir.has(dirname(p)))
+            byDir.set(dirname(p), p);
+    for (const path of byDir.values()) {
+        const f = readAgy(path, ctx);
+        if (f)
+            for (const { model, t } of f.steps.values())
+                addTokens((out[model] ??= noTokens()), t);
+    }
+    return out;
+}
+/** The model of a transcript's last planner step. */
+export function agyLastModel(path, ctx) {
+    return readAgy(path, ctx)?.model ?? null;
 }
 // ---------- Claude Code plan limits (from the status line) ----------
 let claudeLimits = { meters: [] };
@@ -269,6 +504,10 @@ const cursorLimits = {
     meters: [],
     note: 'Cursor keeps its plan usage on its servers, not on this machine, so devcrew shows the tokens it sees in the hooks. Your plan usage is at cursor.com/dashboard.',
 };
+const antigravityLimits = {
+    meters: [],
+    note: 'Antigravity does not share plan limits. devcrew shows the models and tokens it reads from the conversation transcripts.',
+};
 /** Plan limits per editor. Kiro is read at most once a minute. */
 export class Limits {
     kiro = { meters: [] };
@@ -299,6 +538,9 @@ export class Limits {
         let claude = line && (!app || (line.updatedAt ?? 0) >= (app.updatedAt ?? 0)) ? line : app ? { ...app, model: claudeLimits.model ?? null } : { ...claudeLimits };
         if (!claude.meters.length)
             claude = { ...claude, note: 'No plan usage yet. The Claude desktop app saves it as you use it; in a terminal, run `devcrew statusline` once.' };
-        return { claude, cursor: cursorLimits, kiro: this.kiro };
+        const codex = codexRate
+            ? { meters: codexRate.meters, updatedAt: codexRate.at, source: 'rollout', note: 'Plan limits from Codex session files, updated as Codex works.' }
+            : { meters: [], note: 'No plan usage yet. devcrew reads it from Codex session files once a Codex session has run.' };
+        return { claude, cursor: cursorLimits, kiro: this.kiro, codex, antigravity: antigravityLimits };
     }
 }

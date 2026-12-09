@@ -2,7 +2,7 @@
 
 *[Leia em português](README.pt-BR.md)*
 
-**A fixed dev team of agents (Product Owner, Tech Lead, Developer, QA) for Claude Code, Cursor and Kiro, with a local dashboard that watches everything they do.**
+**A fixed dev team of agents (Product Owner, Tech Lead, Developer, Security Engineer, QA) for Claude Code, Cursor, Kiro, Codex and Antigravity, with a local dashboard that watches everything they do.**
 
 [![CI](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml/badge.svg)](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wesleyribeirobarbosa/devcrew?color=ff5fa2)](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest)
@@ -13,12 +13,12 @@
 
 <sub>A demo with made-up projects and events: three projects, three editors, cards created and moved by the roles, a QA rejection, a cancelled card, the plan-usage bar and the details of a card.</sub>
 
-You write the roles once. devcrew turns them into subagents in all three editors, teaches them when each role is worth calling, gives them one shared board, and runs a local dashboard that shows what every agent is doing, in every editor, as it happens.
+You write the roles once. devcrew turns them into subagents in all five editors, teaches them when each role is worth calling, gives them one shared board, and runs a local dashboard that shows what every agent is doing, in every editor, as it happens.
 
 **devcrew never does the work.** It does not run agents, call models or edit code. Your editors do the work; devcrew sets them up, watches, and keeps the board in step.
 
-- **One team, every editor.** `po`, `tech-lead`, `dev` and `qa` become subagents in Claude Code (`.claude/agents`), Cursor (`.cursor/agents`) and Kiro (`.kiro/agents`), generated from the same files in `.devcrew/roles`.
-- **A board that runs itself.** Calling a role creates the card, each role moves it, QA's verdict finishes or rejects it, and "cancel" drops it, all from the editors' hooks. Agents add criteria and findings through an MCP server, so the same card follows the work from Cursor to Claude Code to Kiro.
+- **One team, every editor.** `po`, `tech-lead`, `dev`, `security` and `qa` become subagents in Claude Code (`.claude/agents`), Cursor (`.cursor/agents`), Kiro (`.kiro/agents`), Codex (`.codex/agents`) and Antigravity (`.agents/agents`), generated from the same files in `.devcrew/roles`.
+- **A board that runs itself.** Calling a role creates the card, each role moves it, QA's verdict finishes or rejects it, and "cancel" drops it, all from the editors' hooks. Agents add criteria and findings through an MCP server, so the same card follows the work from one editor to another.
 - **A live dashboard.** Editor hooks send each prompt, tool call, file edit and subagent start/stop to `http://127.0.0.1:4747`. You see every project at once, which role is working, where, on what and with which model, and how close each editor is to its plan's limit. The main agent shows up as the **Coordinator**: it talks to you, calls the roles and keeps the board, and lights up when it works alone (a question, a quick look).
 - **The right roles, not all of them.** The team instructions tell the main agent to call only the roles a task needs: a typo needs nobody, a clear bug needs `dev` and `qa`, an unclear feature starts with the `po`.
 - **Monitor only.** The dashboard has no buttons that start agents or change your code. Its only buttons tidy its own view: archive a project or remove it from the dashboard.
@@ -37,7 +37,7 @@ cd your-project
 devcrew init
 ```
 
-Restart Claude Code, Cursor and Kiro (or reopen the project) so they load the new hooks, agents and MCP server. Then work as usual. Open the dashboard at http://127.0.0.1:4747.
+Restart Claude Code, Cursor, Kiro, Codex and Antigravity (or reopen the project) so they load the new hooks, agents and MCP server. Then work as usual. Open the dashboard at http://127.0.0.1:4747.
 
 **The dashboard runs on its own.** Nobody needs to run `devcrew serve` or keep a terminal open: `devcrew init`, every editor (through the devcrew MCP server) and every hook start it in the background when it is not running, and events wait in a spool meanwhile. After an update, the first of them replaces the older version that is still running. Its log is `~/.devcrew/serve.log`; `devcrew status` and `devcrew stop` are there if you want them, and `DEVCREW_NO_AUTOSTART=1` turns starting on its own off. The main agent brings in the roles a task needs, or you name one:
 
@@ -54,8 +54,8 @@ To remove devcrew from every project and your machine, run `devcrew uninstall` (
 
 - **Not a Node.js project?** No problem. devcrew needs Node.js 20+ on your machine, not in the project: `init` only writes config files, so Python, Go, Rust, Unity or Godot repos work the same. Tell the roles your stack (for example "run `pytest` before handing over" in `dev.md` and `qa.md`).
 - **Editor opened on a folder of repos?** Works too. The hook finds devcrew projects inside the opened folder, and the dashboard files each event under the repo whose files it touches.
-- **Want to see every project, not only devcrew ones?** Run `devcrew watch`. Claude Code and Cursor activity in any folder then shows up on the dashboard (feed and sessions; the team and the board stay in devcrew projects). `devcrew watch --off` turns it off. Kiro has no user-level hooks, so Kiro is watched in projects with `devcrew init`.
-- **The editors run the hooks, so `node` must be on the PATH they see.** If you use nvm and start Cursor or Kiro from a desktop icon, install Node.js system-wide or start the editor from a terminal.
+- **Want to see every project, not only devcrew ones?** Run `devcrew watch`. Claude Code, Cursor, Codex and Antigravity activity in any folder then shows up on the dashboard (feed and sessions; the team and the board stay in devcrew projects). `watch` adds user-level hooks in `~/.claude/settings.json`, `~/.cursor/hooks.json`, `~/.codex/hooks.json` and `~/.gemini/config/hooks.json` (Codex asks you to review the new hook in `/hooks`). `devcrew watch --off` turns it off. Kiro has no user-level hooks, so Kiro is watched in projects with `devcrew init`.
+- **The editors run the hooks, so `node` must be on the PATH they see.** If you use nvm and start an editor from a desktop icon, install Node.js system-wide or start the editor from a terminal.
 
 ## How it works
 
@@ -68,8 +68,10 @@ flowchart LR
   roles -- devcrew sync --> CC["Claude Code<br/>.claude/agents"]
   roles -- devcrew sync --> CU["Cursor<br/>.cursor/agents"]
   roles -- devcrew sync --> KI["Kiro<br/>.kiro/agents"]
-  CC & CU & KI -- "MCP: board_*" --> board
-  CC & CU & KI -- "hooks → .devcrew/hook.mjs" --> S["devcrew serve<br/>127.0.0.1:4747"]
+  roles -- devcrew sync --> CX["Codex<br/>.codex/agents"]
+  roles -- devcrew sync --> AG["Antigravity<br/>.agents/agents"]
+  CC & CU & KI & CX & AG -- "MCP: board_*" --> board
+  CC & CU & KI & CX & AG -- "hooks → .devcrew/hook.mjs" --> S["devcrew serve<br/>127.0.0.1:4747"]
   S -- "moves cards (auto)" --> board
   S <--> UI["Dashboard"]
 ```
@@ -99,7 +101,7 @@ The Coordinator is not a subagent: it is how the dashboard shows the main agent,
 
 ### Models and credits
 
-Each role recommends a model level: `strong` (most capable available; deep reasoning, strict validation), `balanced` (solid mid-tier; most execution work) or `light` (fast and cheap; mechanical work). devcrew never forces a model, and nothing breaks if you do not have the recommended one: the role runs on what you have. Claude Code's tool for calling roles takes a model per call, so the Coordinator passes the closest match there. Where the tool has no such option (Kiro), the level is only advice. The dashboard's "Models per stage" shows what was actually used.
+Each role recommends a model level: `strong` (most capable available; deep reasoning, strict validation), `balanced` (solid mid-tier; most execution work) or `light` (fast and cheap; mechanical work). devcrew never forces a model, and nothing breaks if you do not have the recommended one: the role runs on what you have. Claude Code's tool for calling roles takes a model per call, so the Coordinator passes the closest match there. Where the tool has no such option (Kiro), the level is only advice. Codex roles carry no `model` key and Antigravity files drop `model`, so those editors keep the model you picked; the levels stay advice there too. The dashboard's "Models per stage" shows what was actually used.
 
 ### Who gets called
 
@@ -180,9 +182,49 @@ Then run `devcrew sync`. `readonly: true` blocks file edits in Claude Code (`dis
 | `.cursor/mcp.json` | Cursor | Merged. |
 | `.kiro/agents/<role>.md`, `.kiro/hooks/devcrew.json`, `.kiro/steering/devcrew.md` | Kiro | Generated. |
 | `.kiro/settings/mcp.json` | Kiro | Merged. |
+| `.codex/agents/<role>.toml` | Codex | Generated: one custom agent per role. |
+| `.codex/hooks.json` | Codex | Hooks merged in; your own hooks stay. |
+| `.codex/config.toml` | Codex | The devcrew MCP server, inside a `# devcrew:start` / `# devcrew:end` section. The rest of the file is never touched. |
+| `AGENTS.md` | Codex and Antigravity | The team instructions, in one marked block shared by both. Your text stays. |
+| `.agents/agents/<role>.md` | Antigravity | Generated: one subagent per role. |
+| `.agents/hooks.json` | Antigravity | Hooks added under the key `devcrew`; your own hooks stay. |
+| `~/.gemini/config/mcp_config.json` | Antigravity | Antigravity has only a global MCP config, so devcrew adds one `devcrew` entry there. |
 
-Generated files carry a `generated by devcrew` marker. A file without it is yours: devcrew skips it and tells you, unless you pass `--force`. Running `init` or `sync` again is safe, and it changes nothing when nothing changed. Use `--tools claude,cursor` to set up only some editors.
+Generated files carry a `generated by devcrew` marker. A file without it is yours: devcrew skips it and tells you, unless you pass `--force`. Running `init` or `sync` again is safe, and it changes nothing when nothing changed. Use `--tools claude,cursor` to set up only some editors (`claude`, `cursor`, `kiro`, `codex`, `antigravity`). `devcrew uninstall` removes exactly these files, blocks and entries, and nothing else. See [Codex and Antigravity](#codex-and-antigravity) and [Windows, WSL, Linux and macOS](#windows-wsl-linux-and-macos).
 
+## Codex and Antigravity
+`devcrew init` and `devcrew sync` set up both by default (see [What `devcrew init` writes](#what-devcrew-init-writes)). What the dashboard gets from each editor:
+| | Claude Code | Cursor | Kiro | Codex | Antigravity |
+| --- | --- | --- | --- | --- | --- |
+| Prompts, tool calls, file edits | yes | yes | yes | yes (`apply_patch` shows as a file edit) | yes |
+| Subagent start and stop, with QA and Security verdicts | yes | yes | yes | yes | yes (see below) |
+| Models | yes | yes | yes | yes | yes |
+| Tokens | yes | yes | no | yes, from Codex's session files | yes, from the conversation transcripts |
+| Plan limits | yes | no | yes | yes | no |
+| Waiting for approval | yes | no | no | yes | no |
+| Session end | yes | yes | yes | yes | no: sessions end when idle |
+**Codex.**
+- Codex loads project hooks and config only in trusted projects. Trust the project when Codex asks, then review the devcrew hooks in `/hooks`.
+- The hook runs as `node .devcrew/hook.mjs codex`, a relative path, so start Codex at the project root.
+- Codex has no per-agent read-only mode. Read-only roles get an instruction not to modify files, and nothing enforces it.
+- Role files have no `model` key, so Codex keeps the model you chose.
+- The approval prompt shows as "waiting for approval" on the dashboard. The hook prints nothing, so Codex asks as usual.
+**Antigravity** (IDE, App and CLI).
+- devcrew never registers a `PreToolUse` hook for it: Antigravity blocks a tool call when that hook answers without a decision.
+- It has no approval event and no session-end event.
+- It has only a global MCP config. devcrew adds one `devcrew` entry to `~/.gemini/config/mcp_config.json` (`DEVCREW_GEMINI_HOME` changes the folder) and uninstall removes it. Because that server is global, the board tools accept an optional `project` argument (your workspace path), used only when the server did not start inside a devcrew project.
+- Subagents run as separate conversations. devcrew takes their role from `invoke_subagent` and their final reply, including the QA or Security verdict, from their last `send_message` to the main agent.
+- Role files drop `model`. Read-only roles get no write tools.
+- It reports no plan limits. The dashboard shows models and tokens only.
+## Windows, WSL, Linux and macOS
+The dashboard runs where devcrew is installed, on `127.0.0.1:4747`. Editors on another OS can report to it.
+- **Windows editor, devcrew in WSL.** Windows reaches WSL on `127.0.0.1:4747`, and the other way around. Inside WSL, `devcrew serve` and `devcrew status` print the URL Windows can use.
+- **Paths.** Paths in another OS's form (`C:\Users\x`, `/mnt/c/...`, `\\wsl.localhost\<distro>\...`) are translated to the form of the machine that runs the dashboard. A project seen in two forms is one project.
+- **`node`.** The hook needs `node` on the PATH of the editor's own OS. A Windows editor needs Node.js installed on Windows.
+- **`devcrew` for MCP.** The editor starts the MCP server with the `devcrew` command, so devcrew must also be installed on the editor's OS: on Windows, run `npm install -g` there too. From WSL, devcrew also writes a `wsl.exe` MCP entry into the Windows Antigravity profiles that have a `.gemini` folder, so Windows Antigravity can use the WSL install.
+- **Offline hooks.** When a Windows hook cannot reach the dashboard, it keeps the events in a spool in the Windows home. A dashboard in WSL picks them up from there.
+- **WSL must be running** for a dashboard inside it to receive events.
+Linux and macOS need nothing extra.
 ## The dashboard
 
 It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)). devcrew does not start with the operating system: the dashboard starts when an editor opens a devcrew project or a hook fires. It only watches: no button starts an agent or changes your code. From top to bottom:
@@ -205,6 +247,8 @@ Done with a project for now? Hover it and click **⋯**:
 | Claude Code | 5-hour window and week: saved by the Claude desktop app when it opens, when a limit is reached and when the 5-hour window resets (not continuously, so they can fall behind), or sent by `devcrew statusline` when you use Claude Code in a terminal (Pro and Max sign-ins). The freshest wins | Read from the session transcript, subagents included |
 | Cursor | Not on your machine: Cursor keeps plan usage on its servers (cursor.com/dashboard) | From the hooks, with tokens for each response |
 | Kiro | Credits used, limit and reset date, read from Kiro's own settings file | The model picked in Kiro. Kiro does not report tokens to its hooks, so Kiro cards and sessions show models only, with no token counts |
+| Codex | The plan window (5 hours, week or 30 days) that Codex writes in its own session files | Tokens per model, read from those session files, subagents included |
+| Antigravity | None: Antigravity does not share plan limits, and the dashboard says so | Tokens per model, read from the conversation transcripts, subagents included |
 
 devcrew reads these from files the editors already keep. It never signs in anywhere and never sends them out.
 
@@ -220,7 +264,7 @@ Click a card for its details: description, acceptance criteria, the tokens spent
 
 ![A card's details: QA sent it back once, then passed it](docs/card.png)
 
-**Waiting for you.** When a Claude Code agent asks for permission (a command, an edit, a tool) or asks you a question, its project pulses amber, the Claude Code line of the editor bar pulses with **⚠ approve**, the Live panel shows a **⚠ Waiting for you** row with the editor, the project and what it wants to run, and the browser tab title counts them. It calms down as soon as anything else happens in that session. Cursor and Kiro do not report permission prompts to their hooks, so they cannot light it up.
+**Waiting for you.** When a Claude Code agent asks for permission (a command, an edit, a tool) or asks you a question, its project pulses amber, the Claude Code line of the editor bar pulses with **⚠ approve**, the Live panel shows a **⚠ Waiting for you** row with the editor, the project and what it wants to run, and the browser tab title counts them. It calms down as soon as anything else happens in that session. Codex reports it too (its approval prompt shows as waiting). Cursor, Kiro and Antigravity do not report permission prompts to their hooks, so they cannot light it up.
 
 **Live.** On top, the recent sessions: editor, project, the latest request, the roles working in it, tool calls, tokens and the models used. A pulsing dot means a turn is running. Below, the feed: every prompt, tool call, file edit, role start and finish, and reply, newest first, with the role, the project and the model. When more than one editor is in use, filters let you see one at a time.
 
@@ -235,13 +279,13 @@ devcrew serve          Run the dashboard in this terminal (not needed: it starts
 devcrew serve --background  Start it in the background and return
 devcrew status         Is the dashboard running, which version, where
 devcrew stop           Stop it (the editors start it again when they need it)
-devcrew watch [--off]  Also show Claude Code and Cursor activity in every other project
+devcrew watch [--off]  Also show Claude Code, Cursor, Codex and Antigravity activity in every other project
 devcrew statusline [--off]  Send Claude Code's plan limits (5-hour window, week) to the dashboard
 devcrew projects       List the projects the dashboard knows
 devcrew mcp            Run the board MCP server (editors start this themselves)
 devcrew uninstall [dir...]  Remove devcrew from every project, your user folder and npm (asks first)
 
---tools claude,cursor,kiro   Only these editors (default: all three)
+--tools claude,cursor,kiro,codex,antigravity   Only these editors (default: all five)
 --force                      Overwrite agent files that devcrew did not create
 --port <n>                   Dashboard port (default 4747, or DEVCREW_PORT)
 --open                       Open the dashboard in the browser
@@ -262,17 +306,17 @@ devcrew uninstall
 It first lists what it will remove and asks `Remove devcrew from everything listed above? [y/N]`. Nothing changes unless you answer `y`. Then it:
 
 - stops the dashboard;
-- cleans every project the dashboard knows, the current folder if it has a `.devcrew/`, and any folder you name (`devcrew uninstall ../other-repo`): it deletes the agents, rules, steering and Kiro hooks that carry the `generated by devcrew` marker, takes devcrew's hooks out of `.claude/settings.json`, the `devcrew` server out of the `mcp.json` files and its block out of `CLAUDE.md`, and removes the `.claude`, `.cursor` and `.kiro` folders only when they are left empty;
+- cleans every project the dashboard knows, the current folder if it has a `.devcrew/`, and any folder you name (`devcrew uninstall ../other-repo`): it deletes the agents, rules, steering and Kiro hooks that carry the `generated by devcrew` marker, takes devcrew's hooks out of `.claude/settings.json`, the `devcrew` server out of the `mcp.json` files and its block out of `CLAUDE.md` and `AGENTS.md`, and removes the `.claude`, `.cursor`, `.kiro`, `.codex` and `.agents` folders only when they are left empty;
 - deletes each project's `.devcrew/` folder, **including the board (`board.json`), your roles and `TEAM.md`**. Commit it or copy it first if you want to keep it;
-- takes devcrew's hooks and status line out of `~/.claude/settings.json` (your previous status line comes back) and its hooks out of `~/.cursor/hooks.json`;
+- takes devcrew's hooks and status line out of `~/.claude/settings.json` (your previous status line comes back) its hooks out of `~/.cursor/hooks.json`, `~/.codex/hooks.json` and `~/.gemini/config/hooks.json`, and its `devcrew` entry out of Antigravity's global `~/.gemini/config/mcp_config.json` (from WSL, also out of your Windows profiles);
 - deletes `~/.devcrew` (the dashboard log, the events and the project list);
 - runs `npm uninstall -g devcrew`. If that fails, it prints the command for you to run.
 
-Your own files stay: agents, rules, commands, specs, settings, hooks, MCP servers and your text in `CLAUDE.md`. A JSON file it cannot read is left alone and marked with `!`; then the last line says what is left to remove by hand and the command exits with code 1. `--yes` (or `-y`) skips the question, for scripts. `--keep-package` keeps the npm package installed. Restart Claude Code, Cursor and Kiro afterwards so they drop the hooks and the MCP server.
+Your own files stay: agents, rules, commands, specs, settings, hooks, MCP servers and your text in `CLAUDE.md`. A JSON file it cannot read is left alone and marked with `!`; then the last line says what is left to remove by hand and the command exits with code 1. `--yes` (or `-y`) skips the question, for scripts. `--keep-package` keeps the npm package installed. Restart Claude Code, Cursor, Kiro, Codex and Antigravity afterwards so they drop the hooks and the MCP server.
 
 ## Privacy
 
-Hook events (prompts, tool names, commands, file paths and short summaries) from devcrew projects (or from every project, with `devcrew watch`) go only to the server on your machine and are stored in `~/.devcrew/events.jsonl`. The log rotates at 10 MB. devcrew makes no network calls of its own and never calls a model.
+Hook events (prompts, tool names, commands, file paths and short summaries) from devcrew projects (or from every project, with `devcrew watch`), in any of the five editors, go only to the server on your machine and are stored in `~/.devcrew/events.jsonl`. The log rotates at 10 MB. devcrew makes no network calls of its own and never calls a model.
 
 ## Releases
 
@@ -296,7 +340,7 @@ npm test
 npm run build && node dist/cli.js serve
 ```
 
-The repository keeps the compiled `dist/`, so commit it with your changes; CI fails when it is out of date. The dashboard is plain HTML, CSS and JS in `web/`, with no build step. The server, CLI and MCP server are TypeScript in `src/`. Templates for new projects are in `templates/`.
+The repository keeps the compiled `dist/`, so commit it with your changes; CI fails when it is out of date. The dashboard is plain HTML, CSS and JS in `web/`, with no build step. The server, CLI and MCP server are TypeScript in `src/`, with one adapter per editor in `src/adapters/`. Templates for new projects are in `templates/`.
 
 ## License
 

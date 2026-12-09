@@ -1,14 +1,18 @@
 #!/usr/bin/env node
+import { takeRoleWarnings } from './roles.js';
 import { exec } from 'node:child_process';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { AGY_NOTE, geminiHome } from './adapters/antigravity.js';
+import { CODEX_SUBFOLDER_NOTE, codexHome } from './adapters/codex.js';
 import { TOOLS, init, sync } from './init.js';
 import { runMcp } from './mcp.js';
 import { compareVersions, ensureServer, serverInfo, serverLog, stopServer, writeLauncher } from './daemon.js';
 import { PACKAGE_ROOT, VERSION, defaultPort, homeDir } from './paths.js';
+import { wslHint } from './pathmap.js';
 import { findProject, listProjects } from './registry.js';
 import { syncAll, update } from './update.js';
-const HELP = `devcrew ${VERSION}: a fixed dev team of agents (PO, Tech Lead, Dev, QA) for Claude Code, Cursor and Kiro, with a local dashboard.
+const HELP = `devcrew ${VERSION}: a fixed dev team of agents (PO, Tech Lead, Dev, QA) for Claude Code, Cursor, Kiro, Codex and Antigravity, with a local dashboard.
 
 Usage
   devcrew init [dir]     Add the team to a project and set up every editor
@@ -21,7 +25,7 @@ Usage
   devcrew serve --background  Start it in the background and return
   devcrew status         Is the dashboard running, which version, where
   devcrew stop           Stop the dashboard (the editors start it again when they need it)
-  devcrew watch [--off]  Also show Claude Code and Cursor activity in every other project
+  devcrew watch [--off]  Also show Claude Code, Cursor, Codex and Antigravity activity in every other project
   devcrew statusline [--off]  Show Claude Code's plan limits (5-hour window, week) on the dashboard
   devcrew projects       List the projects the dashboard knows
   devcrew mcp            Run the board MCP server (editors start this themselves)
@@ -29,7 +33,7 @@ Usage
                          Asks first. --yes skips the question, --keep-package keeps the npm package
 
 Options
-  --tools claude,cursor,kiro   Only these editors (default: all three)
+  --tools claude,cursor,kiro,codex,antigravity   Only these editors (default: all five)
   --force                      Overwrite agent files that devcrew did not create
   --port <n>                   Dashboard port (default 4747, or DEVCREW_PORT)
   --open                       Open the dashboard in the browser
@@ -78,6 +82,14 @@ function report(changes, text = { none: 'Everything is up to date.', skipped: 'R
     const skipped = changes.list.filter((c) => c.result === 'skipped').length;
     if (skipped)
         console.log(`\n  ${skipped} file(s) skipped. ${text.skipped}`);
+    for (const w of takeRoleWarnings())
+        console.log(`  ! ${w}`);
+}
+const EDITOR_NAMES = { claude: 'Claude Code', cursor: 'Cursor', kiro: 'Kiro', codex: 'Codex', antigravity: 'Antigravity' };
+/** "Claude Code, Cursor and Kiro": the editors in a list, in plain words. */
+function editorList(chosen) {
+    const names = (chosen?.length ? chosen : Object.keys(EDITOR_NAMES)).map((t) => EDITOR_NAMES[t] ?? t);
+    return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 }
 async function ask(question) {
     const { createInterface } = await import('node:readline/promises');
@@ -103,14 +115,14 @@ async function uninstall(dirs, flags) {
     console.log('devcrew uninstall\n\nThis removes:');
     if (projects.length) {
         console.log('\n  In each project: the files devcrew generated, its entries in your settings and MCP files,');
-        console.log('  its block in CLAUDE.md, and the whole .devcrew/ folder with board.json (every card), roles and TEAM.md.');
+        console.log('  its block in CLAUDE.md and AGENTS.md, and the whole .devcrew/ folder with board.json (every card), roles and TEAM.md.');
         for (const p of projects)
             console.log(`    ${p}`);
     }
     else
         console.log('\n  No devcrew projects found. To clean a folder anyway: devcrew uninstall <dir>');
     console.log(`\n  For your user: devcrew's hooks and status line in ${join(claudeHome(), 'settings.json')},`);
-    console.log(`  its hooks in ${join(cursorHome(), 'hooks.json')}, and ${homeDir()} (dashboard log, events, project list).`);
+    console.log(`  its hooks in ${join(cursorHome(), 'hooks.json')}, ${join(codexHome(), 'hooks.json')} and ${join(geminiHome(), 'config', 'hooks.json')},\n  its devcrew entry in Antigravity's global ${join(geminiHome(), 'config', 'mcp_config.json')} (and in your Windows profiles from WSL), and ${homeDir()} (dashboard log, events, project list).`);
     if (keepPackage)
         console.log('\n  The npm package stays (--keep-package).');
     else if (global)
@@ -171,7 +183,22 @@ async function uninstall(dirs, flags) {
     }
     if (failed)
         process.exitCode = 1;
-    console.log(`\n${uninstallSummary(failed)} Restart Claude Code, Cursor and Kiro so they drop the hooks and the MCP server.`);
+    console.log(`\n${uninstallSummary(failed)} Restart Claude Code, Cursor, Kiro, Codex and Antigravity so they drop the hooks and the MCP server.`);
+}
+/** After init and sync with Antigravity selected: what to expect from it. */
+function antigravityHint(chosen) {
+    if (chosen && !chosen.includes('antigravity'))
+        return;
+    console.log(`\n  ${AGY_NOTE}`);
+}
+/** After init and sync with Codex selected: what Codex needs before it loads the project's hooks. */
+function codexHint(chosen) {
+    if (chosen && !chosen.includes('codex'))
+        return;
+    console.log(`
+  Codex loads project hooks and config only in trusted projects: trust this project when Codex
+  asks, then review the devcrew hooks in /hooks (Settings > Hooks in the desktop app).
+  ${CODEX_SUBFOLDER_NOTE}`);
 }
 /** After init and sync: the dashboard is up (started or updated in the background). */
 async function dashboardLine() {
@@ -202,9 +229,12 @@ async function main() {
         case 'init': {
             const dir = resolve(rest[0] ?? '.');
             console.log(`devcrew init ${dir}\n`);
-            report(init(dir, { tools: tools(flags.tools), force: !!flags.force }));
+            const chosen = tools(flags.tools);
+            report(init(dir, { tools: chosen, force: !!flags.force }));
+            codexHint(chosen);
+            antigravityHint(chosen);
             console.log(`
-  The team is ready: po, tech-lead, dev, security and qa are subagents in Claude Code, Cursor and Kiro,
+  The team is ready: po, tech-lead, dev, security and qa are subagents in ${editorList(chosen)},
   and the board moves on its own as they work.
   Edit .devcrew/roles/*.md to shape them, then run \`devcrew sync\`.
   Restart your editors so they load the hooks. The dashboard runs in the background on its own.`);
@@ -225,12 +255,17 @@ async function main() {
                     console.log(`${failed} project(s) failed.`);
                     process.exitCode = 1;
                 }
+                codexHint(undefined);
+                antigravityHint(undefined);
                 await dashboardLine();
                 return;
             }
             const dir = findProject(resolve(rest[0] ?? '.')) ?? resolve(rest[0] ?? '.');
             console.log(`devcrew sync ${dir}\n`);
-            report(sync(dir, { tools: tools(flags.tools), force: !!flags.force }));
+            const chosen = tools(flags.tools);
+            report(sync(dir, { tools: chosen, force: !!flags.force }));
+            codexHint(chosen);
+            antigravityHint(chosen);
             await dashboardLine();
             return;
         }
@@ -279,6 +314,9 @@ async function main() {
             process.on('SIGINT', () => void stop());
             process.on('SIGTERM', () => void stop());
             console.log(`devcrew ${VERSION} dashboard: ${served}`);
+            const wsl = wslHint(port);
+            if (wsl)
+                console.log(wsl);
             const known = listProjects();
             console.log(known.length ? `Projects: ${known.map((p) => p.name).join(', ')}` : 'No projects yet. Run `devcrew init` inside a project.');
             if (!process.env.DEVCREW_BACKGROUND)
@@ -293,6 +331,9 @@ async function main() {
             if (!s)
                 return void console.log(`The dashboard is not running. It starts on its own with your editors, or run \`devcrew serve --background\`.`);
             console.log(`devcrew ${s.version === '0.0.0' ? 'before 0.7' : s.version} dashboard is running: http://127.0.0.1:${port} (pid ${s.pid})${compareVersions(s.version, VERSION) < 0 ? `\nIt is older than the installed devcrew ${VERSION}; it is replaced the next time an editor starts, or run \`devcrew serve --background\`.` : ''}`);
+            const wsl = wslHint(port);
+            if (wsl)
+                console.log(wsl);
             return;
         }
         case 'stop': {
@@ -313,8 +354,9 @@ async function main() {
                 console.log('devcrew watch\n');
                 report(watchOn());
                 console.log(`
-  The dashboard now shows Claude Code and Cursor activity in every project, not only
-  the ones with a devcrew team. Restart the editors to load the hooks.
+  The dashboard now shows Claude Code, Cursor, Codex and Antigravity activity in every project, not only
+  the ones with a devcrew team. Restart the editors to load the hooks; Codex asks you to
+  review the new user hook in /hooks first.
   Kiro has no user-level hooks: run \`devcrew init\` in a project to watch Kiro there.
   Turn it off with \`devcrew watch --off\`.`);
             }

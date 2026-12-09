@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { atomicWrite } from './files.js';
 import { homeDir, projectDir } from './paths.js';
+import { canonicalPath, hostCtx, isHostForm, isProbeable, samePath } from './pathmap.js';
 export function projectId(path) {
-    return createHash('sha1').update(resolve(path)).digest('hex').slice(0, 10);
+    return createHash('sha1').update(canonicalPath(path)).digest('hex').slice(0, 10);
 }
 function registryFile() {
     return join(homeDir(), 'projects.json');
@@ -23,8 +24,10 @@ export function listProjects() {
     }
 }
 export function registerProject(path, name) {
-    const abs = resolve(path);
-    const list = listProjects().filter((p) => p.path !== abs);
+    const known = listProjects();
+    // One project, one stored path: a project seen as `C:\p` and as `/mnt/c/p` keeps the first spelling.
+    const abs = known.find((p) => samePath(p.path, path))?.path ?? canonicalPath(path);
+    const list = known.filter((p) => !samePath(p.path, abs));
     const watched = !existsSync(join(projectDir(abs), 'roles'));
     const entry = { id: projectId(abs), path: abs, name: name || basename(abs), addedAt: new Date().toISOString(), ...(watched ? { watched } : {}) };
     list.push(entry);
@@ -34,10 +37,9 @@ export function registerProject(path, name) {
 }
 /** Archives a project (hides it from the main view, keeps its data) or brings it back. */
 export function setArchived(path, archived) {
-    const abs = resolve(path);
     let hit = null;
     const list = listProjects().map((p) => {
-        if (p.path !== abs)
+        if (!samePath(p.path, path))
             return p;
         const { archived: _a, ...rest } = p;
         hit = archived ? { ...rest, archived: true } : rest;
@@ -48,15 +50,21 @@ export function setArchived(path, archived) {
     return hit;
 }
 export function unregisterProject(path) {
-    const abs = resolve(path);
-    atomicWrite(registryFile(), JSON.stringify(listProjects().filter((p) => p.path !== abs), null, 2) + '\n');
+    atomicWrite(registryFile(), JSON.stringify(listProjects().filter((p) => !samePath(p.path, path)), null, 2) + '\n');
+}
+/** The path the registry already stores for this project (same place, any spelling), else the path itself. */
+export function registeredPath(path) {
+    return listProjects().find((p) => samePath(p.path, path))?.path ?? path;
 }
 /** The devcrew project that contains `dir`: the nearest parent with a .devcrew folder. */
 export function findProject(dir) {
-    let cur = resolve(dir);
+    let cur = canonicalPath(dir);
+    // A path from another OS that has no counterpart here (a Windows path on Linux without /mnt/c).
+    if (!isHostForm(cur, hostCtx()) || !isProbeable(cur))
+        return null;
     for (;;) {
         if (existsSync(join(projectDir(cur), 'roles')) || existsSync(join(projectDir(cur), 'board.json')))
-            return cur;
+            return registeredPath(cur);
         const up = dirname(cur);
         if (up === cur)
             return null;
@@ -86,6 +94,7 @@ export function projectsBelow(dir, depth = 2) {
                 walk(sub, left - 1);
         }
     };
-    walk(resolve(dir), depth);
+    if (isHostForm(canonicalPath(dir), hostCtx()) && isProbeable(canonicalPath(dir)))
+        walk(canonicalPath(dir), depth);
     return found;
 }

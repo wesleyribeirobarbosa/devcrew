@@ -1,3 +1,4 @@
+import { foreignPrefixes, hostCtx, relativeTo } from '../pathmap.js';
 let seq = 0;
 export function eventId() {
     seq = (seq + 1) % 1e6;
@@ -320,24 +321,262 @@ function kiro(env, d) {
     }
     return e;
 }
+/** The files an `apply_patch` touches: the `*** Add File:`, `*** Update File:` and `*** Delete File:` lines of the patch text. */
+export function patchFiles(patch) {
+    const text = typeof patch === 'string' ? patch : '';
+    const out = [];
+    for (const m of text.matchAll(/^\*\*\* (?:Add|Update|Delete) File:[ \t]*(.+?)[ \t]*\r?$/gm))
+        if (!out.includes(m[1]))
+            out.push(m[1]);
+    return out;
+}
+function codex(env, d) {
+    const e = base(env, 'codex', d);
+    e.project = d.cwd || env.cwd || null;
+    e.session = d.session_id ?? null;
+    if (typeof d.model === 'string' && d.model)
+        e.model = d.model;
+    // Everything a subagent does carries its agent type (the custom agent's name): that is the role, no guessing.
+    const agent = typeof d.agent_type === 'string' && d.agent_type ? d.agent_type : null;
+    if (agent && d.agent_id)
+        e.role = agent;
+    switch (d.hook_event_name) {
+        case 'SessionStart':
+            e.kind = 'session.start';
+            e.title = `Session started${d.source ? ` (${d.source})` : ''}`;
+            break;
+        case 'SessionEnd':
+            e.kind = 'session.end';
+            e.title = `Session ended${d.reason ? ` (${d.reason})` : ''}`;
+            break;
+        case 'UserPromptSubmit':
+            e.kind = 'prompt';
+            e.title = clip(d.prompt, 200);
+            e.detail = clipText(d.prompt, 4000);
+            break;
+        case 'PostToolUse': {
+            const name = typeof d.tool_name === 'string' ? d.tool_name : 'tool';
+            e.tool = name;
+            e.ok = true;
+            if (name === 'apply_patch') {
+                const input = d.tool_input;
+                const files = patchFiles(typeof input === 'string' ? input : (input?.command ?? input?.patch ?? input?.input));
+                e.kind = 'file.edit';
+                e.file = files[0];
+                e.title = files.length ? `apply_patch ${clip(files.join(', '), 160)}` : 'apply_patch';
+                break;
+            }
+            const t = describeTool(name, d.tool_input);
+            e.kind = EDIT_TOOLS.has(name) ? 'file.edit' : 'tool';
+            e.title = t.title;
+            e.file = t.file;
+            // Delegation tools (collaborationspawn_agent…) are ordinary tool events; show who gets the work.
+            const i = d.tool_input && typeof d.tool_input === 'object' ? d.tool_input : {};
+            if (/^collaboration/.test(name) && typeof i.agent_type === 'string')
+                e.title = `${name} → ${i.agent_type}${i.task_name ? `: ${clip(i.task_name, 100)}` : ''}`;
+            break;
+        }
+        case 'PermissionRequest': {
+            const name = typeof d.tool_name === 'string' ? d.tool_name : 'tool';
+            e.kind = 'waiting';
+            e.tool = name;
+            const why = d.tool_input && typeof d.tool_input === 'object' && typeof d.tool_input.description === 'string' ? d.tool_input.description : '';
+            e.title = `Waiting for approval: ${why ? clip(why, 160) : describeTool(name, d.tool_input).title}`;
+            break;
+        }
+        case 'SubagentStart':
+            e.kind = 'subagent.start';
+            e.role = agent || e.role;
+            e.title = `${agent || 'subagent'} started`;
+            break;
+        case 'SubagentStop':
+            e.kind = 'subagent.stop';
+            e.role = agent || e.role;
+            e.title = `${agent || 'subagent'} finished`;
+            reply(e, d.last_assistant_message);
+            break;
+        case 'Stop':
+            e.kind = 'stop';
+            e.title = 'Turn finished';
+            if (d.last_assistant_message)
+                e.detail = clipText(d.last_assistant_message, 2000);
+            break;
+        default:
+            e.title = String(d.hook_event_name ?? 'event');
+    }
+    return e;
+}
+const AGY_MAX = 500;
+/**
+ * What Antigravity's hooks need remembered between events. Subagents are separate conversations whose
+ * hooks fire with their own id: this joins them to the root conversation (the session) and knows their role.
+ */
+export class AgyState {
+    roots = new Map();
+    children = new Map();
+    root(id) {
+        let r = this.roots.get(id);
+        if (!r) {
+            r = { prompt: '', idle: false, pending: [] };
+            this.roots.set(id, r);
+            if (this.roots.size > AGY_MAX)
+                this.roots.delete(this.roots.keys().next().value);
+        }
+        return r;
+    }
+    child(id, init) {
+        if (init) {
+            this.children.set(id, init);
+            if (this.children.size > AGY_MAX)
+                this.children.delete(this.children.keys().next().value);
+        }
+        return this.children.get(id);
+    }
+}
+const defaultAgy = new AgyState();
+const str = (v) => (typeof v === 'string' ? v : '');
+const AGY_EDIT = /(^|_)(write|edit|replace|apply|patch|create|delete|move|rename)(_|$)/i;
+function agyFile(a) {
+    for (const k of ['Path', 'TargetFile', 'File', 'AbsolutePath', 'FilePath', 'file_path', 'path', 'target_file'])
+        if (typeof a?.[k] === 'string' && a[k])
+            return a[k];
+    return undefined;
+}
+function agyTitle(name, a) {
+    const file = agyFile(a);
+    const cmd = a?.CommandLine ?? a?.Command ?? a?.command;
+    if (typeof cmd === 'string' && cmd && /command|shell|bash|terminal/i.test(name))
+        return { title: clip(cmd, 160) };
+    if (file)
+        return { title: `${name} ${clip(file, 160)}`, file };
+    return describeTool(name, a);
+}
+function antigravity(env, d, state) {
+    const e = base(env, 'antigravity', d);
+    const own = str(d.conversationId);
+    const root = str(d.rootConversationId) || own;
+    const isChild = !!own && own !== root;
+    e.project = (Array.isArray(d.workspacePaths) && d.workspacePaths.find((p) => typeof p === 'string' && p)) || str(d.cwd) || env.cwd || null;
+    // One session per root conversation: the subagents' events join it.
+    e.session = root || null;
+    if (str(d.modelName))
+        e.model = d.modelName;
+    const child = isChild ? state.child(own) : undefined;
+    if (child?.role)
+        e.role = child.role;
+    const rootState = root ? state.root(root) : null;
+    switch (d.hookEventName) {
+        case 'SessionStart':
+            if (!isChild) {
+                e.kind = 'session.start';
+                e.title = 'Session started';
+                break;
+            }
+            {
+                // The first thing a subagent does is start: it is the role's start. A conversation devcrew never saw created takes the next pending role.
+                const known = child ?? state.child(own, { root, ...(rootState?.pending.shift() ?? { role: null }) });
+                e.kind = 'subagent.start';
+                e.role = known?.role ?? null;
+                e.title = `${known?.role || 'subagent'} started`;
+                if (known?.task)
+                    e.detail = known.task;
+            }
+            break;
+        case 'PreInvocation': {
+            const text = str(d.lastUserInput).trim();
+            if (isChild || !rootState || !text || (text === rootState.prompt && !rootState.idle)) {
+                e.title = 'PreInvocation';
+                break;
+            }
+            rootState.prompt = text;
+            rootState.idle = false;
+            e.kind = 'prompt';
+            e.title = clip(text, 200);
+            e.detail = clipText(text, 4000);
+            break;
+        }
+        case 'PostToolUse': {
+            const call = d.toolCall && typeof d.toolCall === 'object' ? d.toolCall : {};
+            const name = str(call.name) || 'tool';
+            const a = call.args && typeof call.args === 'object' ? call.args : {};
+            const t = agyTitle(name, a);
+            e.tool = name;
+            e.title = t.title;
+            e.file = t.file;
+            e.ok = true;
+            const failed = typeof d.error === 'string' ? d.error.trim() : d.error ? JSON.stringify(d.error) : '';
+            if (name === 'invoke_subagent') {
+                // Who was created: the conversation ids in the result, paired in order with the roles asked for.
+                const asked = (Array.isArray(a.Subagents) ? a.Subagents : [a])
+                    .filter((x) => x && typeof x === 'object')
+                    .map((x) => ({ role: str(x.TypeName ?? x.typeName ?? x.Type) || null, task: str(x.Prompt) ? clipText(x.Prompt, 2000) : undefined }));
+                const ids = [...str(d.result).matchAll(/"conversationId"\s*:\s*"([^"]+)"/g)].map((m) => m[1]);
+                if (!failed) {
+                    if (ids.length)
+                        ids.forEach((id, i) => state.child(id, { root, ...(asked[i] ?? asked[0] ?? { role: null }) }));
+                    else if (rootState && asked.length)
+                        rootState.pending.push(...asked);
+                }
+                const who = [...new Set(asked.map((x) => x.role).filter(Boolean))].join(', ');
+                e.title = `invoke_subagent${who ? ` → ${who}` : ''}${asked[0]?.task ? `: ${clip(asked[0].task, 100)}` : ''}`;
+            }
+            else if (name === 'send_message' && child && str(a.Recipient) === root && str(a.Message)) {
+                child.message = str(a.Message);
+                e.title = `send_message: ${clip(a.Message, 140)}`;
+            }
+            if (failed) {
+                e.kind = 'tool.error';
+                e.ok = false;
+                e.detail = clip(failed, 1200);
+            }
+            else
+                e.kind = t.file && AGY_EDIT.test(name) ? 'file.edit' : 'tool';
+            break;
+        }
+        case 'Stop': {
+            if (d.fullyIdle !== true) {
+                e.title = 'Stop';
+                break;
+            }
+            if (isChild) {
+                e.kind = 'subagent.stop';
+                e.title = `${child?.role || 'subagent'} finished`;
+                reply(e, child?.message);
+            }
+            else {
+                if (rootState)
+                    rootState.idle = true;
+                e.kind = 'stop';
+                e.title = 'Turn finished';
+            }
+            break;
+        }
+        default:
+            e.title = String(d.hookEventName ?? 'event');
+    }
+    return e;
+}
 /** Card ids like C-001 mentioned anywhere in a hook payload. */
 export function cardRefs(d) {
-    const parts = [d.prompt, d.task, d.summary, d.last_assistant_message, d.text, d.tool_input, d.tool_response, d.tool_output];
+    const parts = [d.prompt, d.task, d.summary, d.last_assistant_message, d.text, d.tool_input, d.tool_response, d.tool_output, d.lastUserInput, d.toolCall?.args];
     const text = parts.map((p) => (typeof p === 'string' ? p : p == null ? '' : JSON.stringify(p))).join(' ');
     return [...new Set([...text.matchAll(/\bC-(\d{3,})\b/gi)].map((m) => `C-${m[1]}`))];
 }
 /** Shows paths inside the project relative to it, which is how people read them. */
-export function relativize(e) {
+export function relativize(e, ctx = hostCtx()) {
     if (!e.project)
         return e;
-    const prefix = e.project.endsWith('/') ? e.project : e.project + '/';
-    if (e.file?.startsWith(prefix))
-        e.file = e.file.slice(prefix.length);
-    if (e.title.includes(prefix))
-        e.title = e.title.split(prefix).join('');
+    if (e.file)
+        e.file = relativeTo(e.project, e.file, ctx) ?? e.file;
+    const sep = /^[A-Za-z]:|^\\\\/.test(e.project) ? '\\' : '/';
+    const own = e.project.endsWith(sep) ? e.project : e.project + sep;
+    // The project's path as tool output may spell it (Windows form of a WSL project, and the reverse).
+    for (const prefix of [own, ...foreignPrefixes(e.project, ctx)])
+        if (e.title.includes(prefix))
+            e.title = e.title.split(prefix).join('');
     return e;
 }
-export function normalize(env) {
+export function normalize(env, agy = defaultAgy) {
     const d = env.data && typeof env.data === 'object' ? env.data : {};
     let e;
     if (env.tool === 'claude')
@@ -346,6 +585,10 @@ export function normalize(env) {
         e = cursor(env, d);
     else if (env.tool === 'kiro')
         e = kiro(env, d);
+    else if (env.tool === 'codex')
+        e = codex(env, d);
+    else if (env.tool === 'antigravity')
+        e = antigravity(env, d, agy);
     else {
         e = base(env, 'claude', d);
         e.source = 'devcrew';

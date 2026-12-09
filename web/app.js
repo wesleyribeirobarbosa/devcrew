@@ -2,8 +2,8 @@
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const SRC_COLOR = { claude: 'var(--claude)', cursor: 'var(--cursor)', kiro: 'var(--kiro)', devcrew: 'var(--devcrew)' };
-const SRC_NAME = { claude: 'Claude Code', cursor: 'Cursor', kiro: 'Kiro', devcrew: 'dashboard' };
+const SRC_COLOR = { claude: 'var(--claude)', cursor: 'var(--cursor)', kiro: 'var(--kiro)', codex: 'var(--codex)', antigravity: 'var(--antigravity)', devcrew: 'var(--devcrew)' };
+const SRC_NAME = { claude: 'Claude Code', cursor: 'Cursor', kiro: 'Kiro', codex: 'Codex', antigravity: 'Antigravity', devcrew: 'dashboard' };
 const LIVE_MS = 30 * 60 * 1000;
 const RUNNING_MS = 2 * 60 * 1000;
 const PROJECT_COLORS = ['#05f5ff', '#ffb22e', '#b6ff3b', '#ff5fa2', '#4da3ff', '#ff7a45', '#2ee6a6', '#c58bff', '#ffe14d', '#7cf0ff'];
@@ -71,7 +71,7 @@ function activeSources() {
   const since = Date.now() - 24 * 3600 * 1000;
   const seen = new Set();
   for (const s of state.sessions.values()) if (s.lastAt >= since && inScope(s.project) && SRC_NAME[s.source] && s.source !== 'devcrew') seen.add(s.source);
-  return ['claude', 'cursor', 'kiro'].filter((x) => seen.has(x));
+  return ['claude', 'cursor', 'kiro', 'codex', 'antigravity'].filter((x) => seen.has(x));
 }
 
 function renderFilters() {
@@ -390,7 +390,7 @@ function eventHtml(e, fresh) {
 
 function renderFeed() {
   const list = state.events.filter(visibleEvent).slice(-MAX_FEED).reverse();
-  $('#feed').innerHTML = list.length ? list.map((e) => eventHtml(e, false)).join('') : '<li class="ev"><span></span><span class="muted">Nothing yet. Start a session in Claude Code, Cursor or Kiro.</span></li>';
+  $('#feed').innerHTML = list.length ? list.map((e) => eventHtml(e, false)).join('') : '<li class="ev"><span></span><span class="muted">Nothing yet. Start a session in one of your editors.</span></li>';
 }
 
 function pushEvent(e) {
@@ -448,7 +448,7 @@ function editorUsage(src) {
   return { sessions, live, current, models: Object.entries(models).sort((a, b) => b[1].tokens - a[1].tokens) };
 }
 
-const SHORT = { '5-hour window': '5h', Week: 'week', Credits: 'credits' };
+const SHORT = { '5-hour window': '5h', Week: 'week', Credits: 'credits', '30 days': '30d' };
 
 /** Plan numbers older than this may be behind: the real usage can be higher. */
 const STALE_MS = 30 * 60 * 1000;
@@ -459,6 +459,7 @@ function staleText(lim) {
   const when = `Last updated ${ago(lim.updatedAt)}, so the real usage may be higher.`;
   if (lim.source === 'app')
     return `${when} The Claude desktop app saves plan usage only when it opens, when a limit is reached and when the 5-hour window resets. Its Code tab does not run the status line, so devcrew cannot follow it live; the app's own usage panel has the current numbers.`;
+  if (lim.source === 'rollout') return `${when} Codex writes plan usage to its session files while it works, so devcrew only sees it after a Codex turn.`;
   if (lim.source === 'statusline') return `${when} Claude Code sends it with its status line, which runs only while a terminal session is open.`;
   return when;
 }

@@ -5,11 +5,15 @@ import { COLUMNS, readBoard } from '../board.js';
 import { loadConfig } from '../config.js';
 import { VERSION, WEB_ROOT, projectDir } from '../paths.js';
 import { type ProjectEntry, listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
+import { hostCtx, isProbeable, samePath } from '../pathmap.js';
 import { loadRoles } from '../roles.js';
 import { AutoBoard } from './autoboard.js';
 import { Store } from './store.js';
-import { Limits, claudeStatusLine } from './usage.js';
+import { Limits, claudeStatusLine, takeCodexLimitsChanged } from './usage.js';
 
+/** Projects created on their own from hook payloads stop here; `devcrew init` still registers more. */
+export const MAX_IMPLICIT_PROJECTS = 200;
+const capLogged = new Set<string>();
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -82,6 +86,8 @@ export function startServer(opts: ServerOptions) {
       .then((changed) => changed && broadcast('limits', limits.get()))
       .catch(() => {});
   void refreshLimits(true);
+  // Inside WSL, Windows hooks that found no server spool into the Windows home: pick those up too.
+  if (hostCtx().wsl) setInterval(() => store.drainWindowsSpools(), 30_000).unref();
   const limitTimer = setInterval(() => void refreshLimits(), 60_000);
   limitTimer.unref();
 
@@ -91,10 +97,16 @@ export function startServer(opts: ServerOptions) {
     if (e.session) autoboard.handle(e, store.sessions.get(`${e.source}:${e.session}`));
     // New projects join the dashboard on their first event: devcrew projects with their
     // team and board, other folders (seen through `devcrew watch`) with feed and sessions.
-    if (e.project && existsSync(e.project) && !listProjects().some((p) => p.path === e.project)) {
-      watchBoard(registerProject(e.project));
+    const isNew = !!e.project && isProbeable(e.project) && existsSync(e.project) && !listProjects().some((p) => samePath(p.path, e.project!));
+    if (isNew && listProjects().length >= MAX_IMPLICIT_PROJECTS) {
+      if (!capLogged.has(e.project!)) {
+        capLogged.add(e.project!);
+        console.warn(`devcrew: ${MAX_IMPLICIT_PROJECTS} projects are registered; not adding ${e.project} automatically (run \`devcrew init\` there, or archive/remove old projects).`);
+      }
+    } else if (isNew) {
+      watchBoard(registerProject(e.project!));
       broadcast('projects', projects());
-    } else if (e.project && e.kind !== 'usage' && listProjects().some((p) => p.path === e.project && p.archived)) {
+    } else if (e.project && e.kind !== 'usage' && listProjects().some((p) => samePath(p.path, e.project!) && p.archived)) {
       // Something ran in an archived project: it comes back to the main view.
       setArchived(e.project, false);
       broadcast('projects', projects());
@@ -174,6 +186,8 @@ export function startServer(opts: ServerOptions) {
           return json(res, 200, { ok: true });
         }
         const e = store.ingest(env);
+        // Codex's plan limits come from the rollout files read while ingesting.
+        if (takeCodexLimitsChanged()) broadcast('limits', limits.get());
         return json(res, 200, { ok: true, id: e?.id ?? null });
       }
 

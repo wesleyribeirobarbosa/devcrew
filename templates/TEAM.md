@@ -1,6 +1,6 @@
 # Development team (devcrew)
 
-This project has a fixed team of agents. Each one is a subagent in Claude Code, Cursor and Kiro, defined in `.devcrew/roles/`. You, the main agent, are the **Coordinator**: you talk to the user, call these roles, keep the board, answer questions and do small chores yourself. The Coordinator is not a subagent.
+This project has a fixed team of agents. Each one is a subagent in Claude Code, Cursor, Kiro, Codex and Antigravity, defined in `.devcrew/roles/`. You, the main agent, are the **Coordinator**: you talk to the user, call these roles, keep the board, answer questions and do small chores yourself. The Coordinator is not a subagent.
 
 | Role | Agent | Owns | Edits code | Model level |
 | --- | --- | --- | --- | --- |

@@ -13,7 +13,9 @@ export function isolateHome(): string {
   // User-level editor configs go to temp folders too, never to the real ~/.cursor or ~/.claude.
   process.env.DEVCREW_CURSOR_HOME = join(home, 'cursor');
   process.env.DEVCREW_CLAUDE_HOME = join(home, 'claude');
+  process.env.DEVCREW_CODEX_HOME = join(home, 'codex');
   process.env.DEVCREW_EDITORS_DIR = join(home, 'editors');
+  process.env.DEVCREW_GEMINI_HOME = tempDir('devcrew-gemini-');
   return home;
 }
 

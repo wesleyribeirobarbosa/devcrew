@@ -15,7 +15,8 @@ describe('usage', () => {
   });
 
   it('counts Claude Code tokens per model from the transcript and its subagents, once per message', () => {
-    const dir = tempDir('transcripts-');
+    const dir = join(process.env.DEVCREW_CLAUDE_HOME!, 'projects', 'p');
+    mkdirSync(dir, { recursive: true });
     const t = join(dir, 'abc.jsonl');
     writeFileSync(t, line('m1', 'claude-opus-5-5', 1, 2) + line('m1', 'claude-opus-5-5', 1, 2) + line('m2', 'claude-opus-5-5', 3, 4));
     mkdirSync(join(dir, 'abc', 'subagents'), { recursive: true });
@@ -91,7 +92,9 @@ describe('usage', () => {
     expect(c.model).toBe('grok-4.6');
     expect(c.models['grok-4.6']).toMatchObject({ input: 100, output: 20, turns: 1 });
 
-    const t = join(dir, 's1.jsonl');
+    const cdir = join(process.env.DEVCREW_CLAUDE_HOME!, 'projects', 'p');
+    mkdirSync(cdir, { recursive: true });
+    const t = join(cdir, 's1.jsonl');
     writeFileSync(t, line('m1', 'claude-opus-5-5', 5, 5));
     store.ingest({ tool: 'claude', data: { session_id: 's1', hook_event_name: 'SessionStart', model: 'claude-opus-5-5', cwd: dir } });
     store.ingest({ tool: 'claude', data: { session_id: 's1', hook_event_name: 'Stop', transcript_path: t, cwd: dir } });
@@ -106,7 +109,9 @@ describe('usage', () => {
   it('follows the latest Claude Code model after a /model switch', () => {
     const store = new Store(tempDir('store-'));
     const dir = tempDir('proj-');
-    const t = join(dir, 's2.jsonl');
+    const cdir = join(process.env.DEVCREW_CLAUDE_HOME!, 'projects', 'p');
+    mkdirSync(cdir, { recursive: true });
+    const t = join(cdir, 's2.jsonl');
     const stop = () => store.ingest({ tool: 'claude', data: { session_id: 's2', hook_event_name: 'Stop', transcript_path: t, cwd: dir } });
     const usage = () => store.events.filter((e) => e.kind === 'usage').length;
     writeFileSync(t, line('m1', 'claude-opus-5-5', 5, 5) + line('m2', 'claude-opus-5-5', 5, 5));

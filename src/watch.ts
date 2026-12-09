@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { geminiHome, geminiHooksFile, geminiSymlinked, mergeAgyHooks, removeAgyHooks } from './adapters/antigravity.js';
 import { mergeClaudeHooks, removeClaudeHooks } from './adapters/claude.js';
+import { codexHome, codexHooksEmpty, mergeCodexHooks, removeCodexHooks } from './adapters/codex.js';
 import { cursorHome, mergeCursorHooks } from './adapters/cursor.js';
 import { Changes, mergeJson, writeOwned } from './files.js';
 import { TEMPLATES, homeDir } from './paths.js';
@@ -28,7 +30,7 @@ export function installUserHook(changes: Changes): string {
 
 /**
  * Watch every project, not only devcrew ones: user-level hooks for Claude Code
- * (~/.claude/settings.json) and Cursor (~/.cursor/hooks.json). Kiro has no user-level
+ * (~/.claude/settings.json), Cursor (~/.cursor/hooks.json), Codex (~/.codex/hooks.json) and Antigravity (~/.gemini/config/hooks.json). Kiro has no user-level
  * hooks, so Kiro is watched in projects with `devcrew init` only.
  */
 export function watchOn(): Changes {
@@ -37,15 +39,25 @@ export function watchOn(): Changes {
   writeFileSync(watchFlag(), 'devcrew watch: report every project\n');
   mergeJson(changes, join(claudeHome(), 'settings.json'), (d) => mergeClaudeHooks(d, `node "${hook}" claude --global`));
   mergeJson(changes, join(cursorHome(), 'hooks.json'), (d) => mergeCursorHooks(d, hook));
+  mergeJson(changes, join(codexHome(), 'hooks.json'), (d) => mergeCodexHooks(d, `node "${hook}" codex --global`));
+  // Antigravity runs a hook from the folder of its hooks.json, so the user-level one needs the absolute path.
+  const agy = geminiHooksFile(geminiHome());
+  if (geminiSymlinked(agy)) changes.add(agy, 'skipped', 'is (or sits in) a symlink, left alone');
+  else mergeJson(changes, agy, (d) => mergeAgyHooks(d, `node "${hook}" antigravity --global`));
   return changes;
 }
 
-/** Back to devcrew projects only. The Cursor user hook stays: devcrew projects need it. */
+/** Back to devcrew projects only. The Cursor user hook stays: devcrew projects need it. Codex's user hook goes (its project hook stays in .codex/). */
 export function watchOff(): Changes {
   const changes = new Changes(homedir());
   rmSync(watchFlag(), { force: true });
   const settings = join(claudeHome(), 'settings.json');
   if (existsSync(settings)) mergeJson(changes, settings, removeClaudeHooks);
+  const codex = join(codexHome(), 'hooks.json');
+  if (existsSync(codex)) mergeJson(changes, codex, removeCodexHooks, { empty: codexHooksEmpty });
+  const agy = geminiHooksFile(geminiHome());
+  if (existsSync(agy) && geminiSymlinked(agy)) changes.add(agy, 'skipped', 'is (or sits in) a symlink, left alone');
+  else if (existsSync(agy)) mergeJson(changes, agy, removeAgyHooks, { empty: codexHooksEmpty });
   return changes;
 }
 
