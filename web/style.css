@@ -854,3 +854,9 @@ code, pre { font-family: var(--mono); }
   .set-grid { grid-template-columns: 1fr 1fr; }
   .set-edit { overflow: visible; }
 }
+
+/* Settings button: gear + label, same weight as the other top bar controls */
+.setbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); font: 500 12.5px var(--sans); flex: none; white-space: nowrap; }
+.setbtn:hover { color: var(--text); border-color: var(--line-2); }
+.setbtn .ic { width: 15px; height: 15px; }
+@media (max-width: 1100px) { .setbtn__l { display: none; } .setbtn { padding: 0 7px; } }

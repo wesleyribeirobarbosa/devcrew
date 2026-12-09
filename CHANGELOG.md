@@ -2,6 +2,9 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [0.12.1] - 2026-12-09
+- The Settings button in the top bar is a gear with a *Settings* label (the label hides on narrow screens).
+
 ## [0.12.0] - 2026-12-09
 - **Designer role (`designer`):** called before any screen, interface, layout or visual asset is built or changed (web and app UI, dashboards, game HUDs and menus, models, sprites, tilesets, animations). It defines layout, flows, responsive rules, design tokens and asset specs from proven UI/UX practice and hands a finished spec to `dev`. Its card stays in `todo` while it designs. `TEAM.md` calls it before `dev` for screens and game art. `devcrew sync` adds it to existing projects.
 - **Settings > Roles in the dashboard:** the gear in the top bar lists a project's roles and lets you edit, create and delete them and run `devcrew sync`, without touching files by hand. It writes only `.devcrew/roles/*.md` (with the same checks as `devcrew sync`) and the editor files `sync` writes; requests need a dashboard-only header.
