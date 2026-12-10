@@ -1,7 +1,8 @@
 name: Release
 
-# Push a tag like v0.2.0 (matching package.json) to publish a GitHub release with
-# the changelog entry and an installable tarball.
+# Push a tag like v0.12.4 (matching package.json) to:
+#  1. Publish @bytecode.std/devcrew to the npm registry
+#  2. Create/update the GitHub release with CHANGELOG notes and devcrew.tgz
 # Do not create the GitHub release by hand before the tag: this job owns publish.
 on:
   push:
@@ -9,17 +10,23 @@ on:
 
 permissions:
   contents: write
+  id-token: write # npm trusted publishing (OIDC)
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
       - run: npm ci
       - run: npm run typecheck
       - name: dist/ is up to date
@@ -40,12 +47,32 @@ jobs:
             on {print}
           ' CHANGELOG.md > notes.md
           test -s notes.md
-      - run: npm pack && mv devcrew-*.tgz devcrew.tgz
-      - name: Publish the release
+      - name: Pack installable tarball
+        run: |
+          npm pack
+          mv ./*.tgz devcrew.tgz
+          test -s devcrew.tgz
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          npm install -g npm@11
+          PKG="$(node -p "require('./package.json').name")"
+          VER="$(node -p "require('./package.json').version")"
+          if npm view "${PKG}@${VER}" version 2>/dev/null | grep -Fxq "$VER"; then
+            echo "npm already has ${PKG}@${VER}; skipping publish."
+          else
+            npm publish --access public
+          fi
+      - name: npm registry has this version
+        run: |
+          PKG="$(node -p "require('./package.json').name")"
+          VER="$(node -p "require('./package.json').version")"
+          test "$(npm view "${PKG}@${VER}" version)" = "$VER"
+      - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Idempotent: a manual/empty release for the same tag must not block the tarball.
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" devcrew.tgz --clobber
             gh release edit "$GITHUB_REF_NAME" --title "devcrew $GITHUB_REF_NAME" --notes-file notes.md
