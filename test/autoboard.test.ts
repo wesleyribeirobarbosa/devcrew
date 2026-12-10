@@ -382,11 +382,37 @@ describe('automatic board', () => {
     cursor({ hook_event_name: 'afterFileEdit', file_path: `${project}/x.js` });
     expect(getCard(project, 'C-001').session).toBe('kiro:k1');
     expect(getCard(project, 'C-002').session).toBe('kiro:k2');
+    expect(cards()).toHaveLength(2);
     expect(cards()).toMatchObject([
       { id: 'C-001', session: 'kiro:k1' },
       { id: 'C-002', session: 'kiro:k2' },
-      { id: 'C-003', status: 'doing', session: 'cursor:c1', assignee: 'coordinator' },
     ]);
+  });
+
+  it('routes Cursor subagent edits through the parent session and closes the card on stop', () => {
+    const cursor = (id: string, data: Record<string, unknown>) =>
+      store.ingest({ tool: 'cursor', data: { conversation_id: id, workspace_roots: [project], ...data } });
+    cursor('parent', { hook_event_name: 'beforeSubmitPrompt', prompt: 'Fix floaty jump' });
+    cursor('parent', { hook_event_name: 'subagentStart', subagent_type: 'dev', subagent_id: 'tool_1' });
+    cursor('child', { hook_event_name: 'afterFileEdit', file_path: `${project}/physics.js` });
+    expect(cards()).toMatchObject([{ title: 'Fix floaty jump', status: 'doing', assignee: 'dev' }]);
+    expect(cards()).toHaveLength(1);
+    cursor('parent', { hook_event_name: 'stop' });
+    expect(getCard(project, 'C-001').status).toBe('done');
+  });
+
+  it('drops Cursor afterFileEdit outside the workspace root', () => {
+    const e = store.ingest({
+      tool: 'cursor',
+      data: {
+        conversation_id: 'c1',
+        workspace_roots: [project],
+        hook_event_name: 'afterFileEdit',
+        file_path: '/home/x/.cursor/projects/p/assets/img.png',
+      },
+    });
+    expect(e).toBeNull();
+    expect(cards()).toHaveLength(0);
   });
 
   it('writes the board only when a visit learns something new', () => {

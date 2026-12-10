@@ -375,8 +375,8 @@ Publicar uma versão atualiza **npm e GitHub juntos**. Envie uma tag git igual a
 4. Crie e envie a tag:
 
 ```bash
-git tag v0.12.5
-git push origin v0.12.5
+git tag v0.12.6
+git push origin v0.12.6
 ```
 
 O [workflow Release](.github/workflows/release.yml) então:

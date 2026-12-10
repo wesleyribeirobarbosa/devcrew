@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipText, describeTool, normalize, relativize } from '../src/server/normalize.js';
+import { clipText, CursorState, describeTool, normalize, relativize } from '../src/server/normalize.js';
 
 describe('normalize', () => {
   it('reads Claude Code tool calls inside a subagent', () => {
@@ -31,6 +31,16 @@ describe('normalize', () => {
       detail: 'ok',
     });
     expect(normalize({ tool: 'cursor', data: { ...base, hook_event_name: 'afterFileEdit', file_path: '/w/a.ts' } })).toMatchObject({ kind: 'file.edit', file: '/w/a.ts' });
+  });
+
+  it('joins Cursor subagent file edits to the parent conversation', () => {
+    const st = new CursorState();
+    const base = { workspace_roots: ['/w'] };
+    normalize({ tool: 'cursor', data: { ...base, conversation_id: 'parent', hook_event_name: 'beforeSubmitPrompt', prompt: 'fix' } }, undefined, st);
+    normalize({ tool: 'cursor', data: { ...base, conversation_id: 'parent', hook_event_name: 'subagentStart', subagent_type: 'dev', subagent_id: 'tool_1' } }, undefined, st);
+    expect(
+      normalize({ tool: 'cursor', data: { ...base, conversation_id: 'child', hook_event_name: 'afterFileEdit', file_path: '/w/a.ts' } }, undefined, st),
+    ).toMatchObject({ kind: 'file.edit', session: 'parent', role: 'dev', agent: 'child' });
   });
 
   it('reads Kiro events', () => {

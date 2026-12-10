@@ -7,7 +7,7 @@ import { canonicalRole, loadRoles } from '../roles.js';
 import { canonicalPath, hostCtx, isAbsoluteLike, pathInside, samePath, toHostPath, type PathCtx } from '../pathmap.js';
 import { findProject, projectsBelow } from '../registry.js';
 import { drainWindowsSpools } from '../spool.js';
-import { AgyState, type CrewEvent, type HookEnvelope, eventId, normalize, relativize } from './normalize.js';
+import { AgyState, CursorState, type CrewEvent, type HookEnvelope, eventId, normalize, relativize } from './normalize.js';
 import { type Tokens, addTokens, agyLastModel, agySessionUsage, claudeSessionUsage, codexLastModel, codexSessionUsage, lastModel, mainModel, noTokens } from './usage.js';
 
 export interface Session {
@@ -168,9 +168,11 @@ export class Store extends EventEmitter {
   }
   /** What Antigravity's hooks need remembered: subagent conversations, their roles and each root's last prompt. */
   readonly agy = new AgyState();
+  /** Cursor subagent conversations are separate ids with no parent link in hooks. */
+  readonly cursor = new CursorState();
   /** A raw hook payload from an editor. Returns null when the event is dropped. */
   ingest(env: HookEnvelope): CrewEvent | null {
-    const e = normalize(env, this.agy);
+    const e = normalize(env, this.agy, this.cursor);
     // Ids and role names come from hook payloads: keep them short and printable.
     const tidy = (v: unknown) => (typeof v === 'string' ? v.replace(/[^\x20-\x7e]/g, '').slice(0, 128) : v);
     if (e) { if (e.agent) e.agent = tidy(e.agent) as string; if (e.role) e.role = tidy(e.role) as string; }
@@ -186,6 +188,7 @@ export class Store extends EventEmitter {
     if (e.kind === 'other' && e.source === 'codex' && env.data?.hook_event_name === 'PreToolUse') return null;
     // Antigravity's invocation hooks and its not-yet-idle Stops only feed the state: they are no events.
     if (e.kind === 'other' && e.source === 'antigravity') return null;
+    if (e.kind === 'file.edit' && e.file && e.project && isAbsoluteLike(e.file) && !pathInside(e.file, e.project, ctx)) return null;
     // A project hook and the user-level one (`devcrew watch`) both report the same Codex event: keep one.
     if (e.source === 'codex' && this.codexDuplicate(env.data)) return null;
     e.project = this.resolveProject(env, e, ctx);

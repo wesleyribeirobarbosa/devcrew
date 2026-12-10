@@ -169,10 +169,83 @@ function claude(env, d) {
     }
     return e;
 }
-function cursor(env, d) {
+const CURSOR_MAX = 500;
+const CURSOR_ORPHAN_MS = 15 * 60 * 1000;
+/** Links Cursor subagent conversations (separate ids, no parent field) back to the root chat. */
+export class CursorState {
+    /** Conversations that received a user prompt. */
+    roots = new Set();
+    /** Root conversation id -> workspace root path from hooks. */
+    rootProject = new Map();
+    /** Subagent conversation id -> parent root. */
+    children = new Map();
+    /** Parent root -> subagents started but not yet seen editing (FIFO). */
+    pending = new Map();
+    notePrompt(id, project) {
+        this.roots.add(id);
+        if (project)
+            this.rootProject.set(id, project);
+        if (this.roots.size > CURSOR_MAX) {
+            const drop = this.roots.values().next().value;
+            this.roots.delete(drop);
+            this.rootProject.delete(drop);
+            this.pending.delete(drop);
+        }
+    }
+    noteSubagentStart(root, role, agent) {
+        const q = this.pending.get(root) ?? [];
+        q.push({ role, agent, at: Date.now() });
+        this.pending.set(root, q);
+    }
+    onSubagentStop(root, role, agent) {
+        const q = this.pending.get(root);
+        if (!q?.length)
+            return;
+        let i = agent ? q.findIndex((p) => p.agent === agent) : -1;
+        if (i === -1 && role)
+            i = q.findIndex((p) => p.role === role);
+        if (i >= 0)
+            q.splice(i, 1);
+    }
+    /** Cursor child hooks carry no parent id: attach to the latest pending subagent on a matching project. */
+    claimOrphan(childId, project) {
+        if (this.roots.has(childId))
+            return undefined;
+        const known = this.children.get(childId);
+        if (known)
+            return known;
+        const now = Date.now();
+        let best = null;
+        for (const [root, q] of this.pending) {
+            const rp = this.rootProject.get(root);
+            if (project && rp && rp !== project)
+                continue;
+            for (const p of q) {
+                if (now - p.at > CURSOR_ORPHAN_MS)
+                    continue;
+                if (!best || p.at > best.p.at)
+                    best = { root, p };
+            }
+        }
+        if (!best)
+            return undefined;
+        const q = this.pending.get(best.root);
+        const idx = q.indexOf(best.p);
+        if (idx >= 0)
+            q.splice(idx, 1);
+        const link = { root: best.root, role: best.p.role, agent: best.p.agent || childId };
+        this.children.set(childId, link);
+        if (this.children.size > CURSOR_MAX)
+            this.children.delete(this.children.keys().next().value);
+        return link;
+    }
+}
+const defaultCursor = new CursorState();
+function cursor(env, d, state) {
     const e = base(env, 'cursor', d);
     e.project = (Array.isArray(d.workspace_roots) && d.workspace_roots[0]) || d.cwd || env.cwd || null;
-    e.session = d.conversation_id ?? d.session_id ?? null;
+    const own = d.conversation_id ?? d.session_id ?? null;
+    let session = own;
     const model = d.model_id || d.model;
     if (typeof model === 'string' && model)
         e.model = model;
@@ -180,6 +253,26 @@ function cursor(env, d) {
     const agentId = d.subagent_id ?? d.agent_id;
     if (typeof agentId === 'string' && agentId)
         e.agent = agentId;
+    if (own && d.hook_event_name === 'beforeSubmitPrompt')
+        state.notePrompt(own, e.project);
+    if (own && d.hook_event_name === 'subagentStart') {
+        state.noteSubagentStart(own, d.subagent_type || null, (typeof agentId === 'string' && agentId) || String(d.tool_call_id ?? ''));
+    }
+    if (own && d.hook_event_name === 'subagentStop')
+        state.onSubagentStop(own, d.subagent_type || null, e.agent);
+    if (own) {
+        let link = state.children.get(own);
+        if (!link && !state.roots.has(own))
+            link = state.claimOrphan(own, e.project);
+        if (link) {
+            session = link.root;
+            if (!e.agent)
+                e.agent = own;
+            if (link.role && !e.role)
+                e.role = link.role;
+        }
+    }
+    e.session = session;
     switch (d.hook_event_name) {
         case 'sessionStart':
             e.kind = 'session.start';
@@ -595,13 +688,13 @@ export function relativize(e, ctx = hostCtx()) {
             e.title = e.title.split(prefix).join('');
     return e;
 }
-export function normalize(env, agy = defaultAgy) {
+export function normalize(env, agy = defaultAgy, cursorState = defaultCursor) {
     const d = env.data && typeof env.data === 'object' ? env.data : {};
     let e;
     if (env.tool === 'claude')
         e = claude(env, d);
     else if (env.tool === 'cursor')
-        e = cursor(env, d);
+        e = cursor(env, d, cursorState);
     else if (env.tool === 'kiro')
         e = kiro(env, d);
     else if (env.tool === 'codex')

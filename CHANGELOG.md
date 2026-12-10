@@ -4,6 +4,11 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.12.6] - 2026-12-10
+- **Cursor subagent sessions:** child conversation hooks (file edits, tools) are correlated to the parent chat via `subagentStart`, so the automatic board no longer opens a new `Edit <path>` card per subagent on a fresh `cursor:<uuid>` session.
+- **Cursor file edits outside the repo:** `afterFileEdit` events whose absolute path is outside the workspace root (including Grok Build internal paths under `~/.cursor/projects/…`) are ignored.
+- **Cursor turn end:** when `stop` fires on the parent session but `subagentStop` never arrived, stale `active` roles are cleared and dev/security handoffs run so cards move out of `doing` instead of staying **stalled**.
+
 ## [0.12.5] - 2026-12-09
 - **Dashboard splash:** opening the live dashboard shows a short branded splash (logo, status line, progress bar) until the first successful API load, then fades out with a minimum display time. Skipped for `?demo`; respects `prefers-reduced-motion`.
 - **Dashboard host check:** loopback `Host` headers without an explicit port (for example `127.0.0.1` from the terminal link) are allowed again, fixing `{"error":"Forbidden host."}` on open.

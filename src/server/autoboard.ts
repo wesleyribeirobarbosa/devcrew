@@ -255,7 +255,13 @@ export class AutoBoard {
       case 'tool':
         return;
       case 'file.edit':
-        if (mainWorking) work(`work started in ${where}`);
+        if (mainWorking) {
+          // Cursor child sessions only get file.edit (no prompt): never open Edit <path> cards.
+          const hasWork =
+            !!s?.prompt || !!cardForSession(project, key) || !!this.adoptable(project, key, where) || !!this.linkCardRefs(project, key, e.refs, where);
+          if (!hasWork) return;
+          work(`work started in ${where}`);
+        }
         return;
       case 'subagent.start': {
         if (!team) {
@@ -306,6 +312,31 @@ export class AutoBoard {
         return;
       }
       case 'stop': {
+        const ghostRoles: string[] = [];
+        if (s) {
+          if (e.source === 'cursor') {
+            ghostRoles.push(...s.active.map((r) => canonicalRole(r)).filter((r): r is string => !!r));
+            s.active = [];
+            s.agents = [];
+          } else {
+            const live = new Set(s.agents.map((a) => canonicalRole(a.role)).filter((r): r is string => !!r));
+            if (live.size) s.active = s.active.filter((r) => live.has(canonicalRole(r) ?? ''));
+            else if (s.active.length) {
+              ghostRoles.push(...s.active.map((r) => canonicalRole(r)).filter((r): r is string => !!r));
+              s.active = [];
+            }
+          }
+        }
+        // Cursor often omits subagentStop: treat cleared roles as finished when the turn ends.
+        for (const r of ghostRoles) {
+          const ghost = findRole(roles, r);
+          if (!ghost || ghost.main) continue;
+          const card = current();
+          if (!card) continue;
+          if (ghost.id === 'po' && card.status === 'backlog') updateCard(project, card.id, { status: 'todo', assignee: 'tech-lead' }, 'po', 'Product Owner finished the card');
+          if (ghost.id === 'dev' && card.status === 'doing') updateCard(project, card.id, { status: 'review', assignee: 'dev' }, 'devcrew', 'Developer finished');
+          if (ghost.id === 'security' && card.status === 'doing') updateCard(project, card.id, { status: 'review', assignee: 'security' }, 'security', 'Security check finished');
+        }
         if (s && s.active.some((r) => findRole(roles, r) && !findRole(roles, r)!.main)) return;
         const worked = this.worked.delete(key);
         const card = current();

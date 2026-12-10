@@ -375,8 +375,8 @@ Shipping a version updates **npm and GitHub together**. Push a git tag that matc
 4. Tag and push:
 
 ```bash
-git tag v0.12.5
-git push origin v0.12.5
+git tag v0.12.6
+git push origin v0.12.6
 ```
 
 The [Release workflow](.github/workflows/release.yml) then:

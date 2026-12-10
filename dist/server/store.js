@@ -7,7 +7,7 @@ import { canonicalRole, loadRoles } from '../roles.js';
 import { canonicalPath, hostCtx, isAbsoluteLike, pathInside, samePath, toHostPath } from '../pathmap.js';
 import { findProject, projectsBelow } from '../registry.js';
 import { drainWindowsSpools } from '../spool.js';
-import { AgyState, eventId, normalize, relativize } from './normalize.js';
+import { AgyState, CursorState, eventId, normalize, relativize } from './normalize.js';
 import { addTokens, agyLastModel, agySessionUsage, claudeSessionUsage, codexLastModel, codexSessionUsage, lastModel, mainModel, noTokens } from './usage.js';
 const MAX_EVENTS = 3000;
 const ROTATE_AT = 10 * 1024 * 1024;
@@ -81,9 +81,11 @@ export class Store extends EventEmitter {
     }
     /** What Antigravity's hooks need remembered: subagent conversations, their roles and each root's last prompt. */
     agy = new AgyState();
+    /** Cursor subagent conversations are separate ids with no parent link in hooks. */
+    cursor = new CursorState();
     /** A raw hook payload from an editor. Returns null when the event is dropped. */
     ingest(env) {
-        const e = normalize(env, this.agy);
+        const e = normalize(env, this.agy, this.cursor);
         // Ids and role names come from hook payloads: keep them short and printable.
         const tidy = (v) => (typeof v === 'string' ? v.replace(/[^\x20-\x7e]/g, '').slice(0, 128) : v);
         if (e) {
@@ -109,6 +111,8 @@ export class Store extends EventEmitter {
             return null;
         // Antigravity's invocation hooks and its not-yet-idle Stops only feed the state: they are no events.
         if (e.kind === 'other' && e.source === 'antigravity')
+            return null;
+        if (e.kind === 'file.edit' && e.file && e.project && isAbsoluteLike(e.file) && !pathInside(e.file, e.project, ctx))
             return null;
         // A project hook and the user-level one (`devcrew watch`) both report the same Codex event: keep one.
         if (e.source === 'codex' && this.codexDuplicate(env.data))
