@@ -1,18 +1,16 @@
-import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareVersions } from './daemon.js';
 import type { Changes } from './files.js';
 import { sync } from './init.js';
-import { CLI_PATH, PACKAGE_ROOT, VERSION } from './paths.js';
+import { CLI_PATH, PACKAGE_NAME, VERSION } from './paths.js';
 import { listProjects } from './registry.js';
 import { isGlobalInstall, npmGlobalRoot } from './uninstall.js';
 
 const REPO = 'wesleyribeirobarbosa/devcrew';
-const PKG_NAME = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).name as string;
 
-const npmLatestUrl = () => `https://registry.npmjs.org/${PKG_NAME}/latest`;
+const npmLatestUrl = () => `https://registry.npmjs.org/${encodeURIComponent(PACKAGE_NAME)}/latest`;
 /** Default version check: npm registry. Override with `DEVCREW_UPDATE_URL` (npm `latest` JSON or GitHub releases API). */
 const latestUrl = () => process.env.DEVCREW_UPDATE_URL || npmLatestUrl();
 
@@ -20,7 +18,7 @@ const latestUrl = () => process.env.DEVCREW_UPDATE_URL || npmLatestUrl();
 export const tarballUrl = (version: string) => `https://github.com/${REPO}/releases/download/v${version}/devcrew.tgz`;
 
 /** Spec passed to `npm install -g` when updating a global install from the registry. */
-export const npmInstallSpec = (version: string) => `${PKG_NAME}@${version}`;
+export const npmInstallSpec = (version: string) => `${PACKAGE_NAME}@${version}`;
 
 function parseLatestBody(url: string, body: unknown): string {
   if (body && typeof body === 'object') {

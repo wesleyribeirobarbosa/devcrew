@@ -26,7 +26,7 @@ describe('devcrew update --check', () => {
     const c = await checkUpdate(await release({ tag_name: 'v99.0.0' }));
     expect(c).toEqual({ current: VERSION, latest: '99.0.0', newer: true });
     expect(tarballUrl('99.0.0')).toBe('https://github.com/wesleyribeirobarbosa/devcrew/releases/download/v99.0.0/devcrew.tgz');
-    expect(npmInstallSpec('99.0.0')).toBe('devcrew@99.0.0');
+    expect(npmInstallSpec('99.0.0')).toBe('@bytecode.std/devcrew@99.0.0');
   });
   it('reads the npm registry latest JSON', async () => {
     const c = await checkUpdate(await release({ version: '88.1.2' }));

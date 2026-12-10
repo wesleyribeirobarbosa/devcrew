@@ -8,7 +8,7 @@ import { CODEX_SUBFOLDER_NOTE, codexHome } from './adapters/codex.js';
 import { type Tool, TOOLS, init, sync } from './init.js';
 import { runMcp } from './mcp.js';
 import { compareVersions, ensureServer, serverInfo, serverLog, stopServer, writeLauncher } from './daemon.js';
-import { PACKAGE_ROOT, VERSION, defaultPort, homeDir } from './paths.js';
+import { PACKAGE_NAME, PACKAGE_ROOT, VERSION, defaultPort, homeDir } from './paths.js';
 import { wslHint } from './pathmap.js';
 import { findProject, listProjects } from './registry.js';
 import type { Changes } from './files.js';
@@ -117,7 +117,7 @@ async function uninstall(dirs: string[], flags: Record<string, string | boolean>
   console.log(`\n  For your user: devcrew's hooks and status line in ${join(claudeHome(), 'settings.json')},`);
   console.log(`  its hooks in ${join(cursorHome(), 'hooks.json')}, ${join(codexHome(), 'hooks.json')} and ${join(geminiHome(), 'config', 'hooks.json')},\n  its devcrew entry in Antigravity's global ${join(geminiHome(), 'config', 'mcp_config.json')} (and in your Windows profiles from WSL), and ${homeDir()} (dashboard log, events, project list).`);
   if (keepPackage) console.log('\n  The npm package stays (--keep-package).');
-  else if (global) console.log('\n  The npm package: npm uninstall -g devcrew');
+  else if (global) console.log(`\n  The npm package: npm uninstall -g ${PACKAGE_NAME}`);
   else console.log(`\n  The npm package is not touched: this devcrew is not installed with npm -g (it runs from ${PACKAGE_ROOT}).`);
   console.log('\n  Your own files (agents, rules, hooks, settings, MCP servers, CLAUDE.md text) are kept.\n');
   if (!flags.yes) {
@@ -159,10 +159,10 @@ async function uninstall(dirs: string[], flags: Record<string, string | boolean>
   if (keepPackage) console.log('\nThe npm package was kept (--keep-package).');
   else if (!global) console.log(`\nThe npm package was not removed: this devcrew runs from ${PACKAGE_ROOT}, not from npm -g.`);
   else {
-    console.log('\nnpm uninstall -g devcrew');
+    console.log(`\nnpm uninstall -g ${PACKAGE_NAME}`);
     if (!npmUninstall()) {
       failed++;
-      console.log('  ! Could not remove the npm package. Run it yourself: npm uninstall -g devcrew');
+      console.log(`  ! Could not remove the npm package. Run it yourself: npm uninstall -g ${PACKAGE_NAME}`);
     }
   }
   if (failed) process.exitCode = 1;

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { init } from '../src/init.js';
-import { PACKAGE_ROOT } from '../src/paths.js';
+import { PACKAGE_ROOT, globalPackageDir } from '../src/paths.js';
 import { listProjects, registerProject } from '../src/registry.js';
 import { dedupeChanges, isGlobalInstall, problems, removeProject, removeUserLevel, uninstallSummary, uninstallTargets } from '../src/uninstall.js';
 import { statuslineOn, watchOn } from '../src/watch.js';
@@ -181,7 +181,9 @@ describe('devcrew uninstall', () => {
     const root = tempDir();
     expect(isGlobalInstall(null)).toBe(false);
     expect(isGlobalInstall(root)).toBe(false);
-    symlinkSync(PACKAGE_ROOT, join(root, 'devcrew'));
+    const installed = globalPackageDir(root);
+    mkdirSync(join(installed, '..'), { recursive: true });
+    symlinkSync(PACKAGE_ROOT, installed);
     expect(isGlobalInstall(root)).toBe(true);
   });
   it('counts a skipped file as a problem, so it does not end with "devcrew is removed."', () => {

@@ -6,6 +6,6 @@ describe('devcrew package entry', () => {
     expect(TOOLS.length).toBe(5);
     expect(VERSION).toMatch(/^\d+\.\d+\.\d+/);
     expect(emptyBoard().cards).toEqual([]);
-    expect(npmInstallSpec('1.2.3')).toBe('devcrew@1.2.3');
+    expect(npmInstallSpec('1.2.3')).toBe('@bytecode.std/devcrew@1.2.3');
   });
 });

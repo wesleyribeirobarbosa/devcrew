@@ -21,7 +21,7 @@ export {
   type Column,
   BoardError,
 } from './board.js';
-export { VERSION, PACKAGE_ROOT, TEMPLATES, homeDir, defaultPort, projectDir } from './paths.js';
+export { VERSION, PACKAGE_NAME, PACKAGE_ROOT, TEMPLATES, homeDir, defaultPort, projectDir, globalPackageDir } from './paths.js';
 export { registerProject, listProjects, findProject } from './registry.js';
 export { Changes, type Change } from './files.js';
 export { checkUpdate, syncAll, tarballUrl, npmInstallSpec, type UpdateCheck } from './update.js';

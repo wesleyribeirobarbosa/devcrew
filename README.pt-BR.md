@@ -29,7 +29,7 @@ Você escreve os papéis uma vez. O devcrew transforma esses papéis em subagent
 Requer Node.js 20+.
 
 ```bash
-npm install -g devcrew
+npm install -g @bytecode.std/devcrew
 ```
 
 **Alternativa (tarball da release no GitHub):** se o registry npm não estiver acessível ou você precisar do asset de uma release específica:
@@ -52,7 +52,7 @@ Reinicie o Claude Code, o Grok Build, o Kiro, o Codex e o Antigravity (ou reabra
 
 > Usa o po para transformar "um modo de desafio diário" em cards.
 
-Instale o devcrew de forma global: os editores iniciam o servidor MCP com o comando `devcrew`, então ele precisa ficar no PATH. Para atualizar depois de instalar pelo npm, rode `devcrew update` (instala a versão mais recente no [registry npm](https://www.npmjs.com/package/devcrew), sincroniza todos os projetos e reinicia o painel). Você também pode rodar `npm install -g devcrew@latest` à mão. O `devcrew sync --all` só reescreve os arquivos dos editores. (Evite `npm install -g github:…`: versões recentes do npm instalam isso como link para uma pasta temporária que depois some.)
+Instale o devcrew de forma global: os editores iniciam o servidor MCP com o comando `devcrew`, então ele precisa ficar no PATH. Para atualizar depois de instalar pelo npm, rode `devcrew update` (instala a versão mais recente no [registry npm](https://www.npmjs.com/package/@bytecode.std/devcrew), sincroniza todos os projetos e reinicia o painel). Você também pode rodar `npm install -g @bytecode.std/devcrew@latest` à mão. O `devcrew sync --all` só reescreve os arquivos dos editores. (Evite `npm install -g github:…`: versões recentes do npm instalam isso como link para uma pasta temporária que depois some.)
 
 Instalações pelo tarball das [releases no GitHub](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest) continuam funcionando; use `DEVCREW_UPDATE_TARBALL=1` ou aponte `DEVCREW_UPDATE_URL` para a API de releases do GitHub se quiser que o `devcrew update` continue usando o tarball em vez do npm.
 
@@ -311,7 +311,7 @@ Primeiro ele lista o que vai remover e pergunta `Remove devcrew from everything 
 - apaga a pasta `.devcrew/` de cada projeto, **incluindo o quadro (`board.json`), os seus papéis e o `TEAM.md`**. Faça commit ou copie antes se quiser guardar;
 - tira os hooks e a status line do devcrew do `~/.claude/settings.json` (a sua status line anterior volta) os hooks dele do `~/.cursor/hooks.json`, do `~/.codex/hooks.json` e do `~/.gemini/config/hooks.json`, e a entrada `devcrew` do `~/.gemini/config/mcp_config.json` global do Antigravity (a partir do WSL, também dos seus perfis do Windows);
 - apaga o `~/.devcrew` (o log do painel, os eventos e a lista de projetos);
-- roda `npm uninstall -g devcrew`. Se isso falhar, ele mostra o comando para você rodar.
+- roda `npm uninstall -g @bytecode.std/devcrew`. Se isso falhar, ele mostra o comando para você rodar.
 
 Os seus arquivos ficam: agentes, regras, comandos, specs, configurações, hooks, servidores MCP e o seu texto no `CLAUDE.md`. Um JSON que ele não consegue ler fica intocado e é marcado com `!`; aí a última linha diz o que falta remover à mão e o comando sai com código 1. `--yes` (ou `-y`) pula a pergunta, para scripts. `--keep-package` mantém o pacote do npm instalado. Depois, reinicie o Claude Code, o Grok Build, o Kiro, o Codex e o Antigravity para eles largarem os hooks e o servidor MCP.
 
@@ -324,7 +324,7 @@ Os eventos dos hooks (prompts, nomes de ferramentas, comandos, caminhos de arqui
 O mesmo pacote npm expõe APIs programáticas (ES modules). Exemplo:
 
 ```js
-import { init, readBoard, VERSION } from 'devcrew';
+import { init, readBoard, VERSION } from '@bytecode.std/devcrew';
 
 console.log('devcrew', VERSION);
 init('/caminho/do/seu-projeto');
@@ -336,7 +336,7 @@ Exportações úteis: `init`, `sync`, funções do quadro (`readBoard`, `createC
 ## Atualizar o devcrew
 
 ```bash
-npm install -g devcrew@latest
+npm install -g @bytecode.std/devcrew@latest
 ```
 
 ou:
@@ -351,10 +351,10 @@ Não publique pela CI sem decisão explícita. Primeira publicação típica:
 
 1. Crie uma conta em https://www.npmjs.com/signup (pule se já tiver).
 2. Autentique: `npm login` e confira com `npm whoami`.
-3. Confirme o nome: `npm view devcrew version` deve dar 404 até a primeira publicação.
+3. Confirme o nome com escopo: `npm view @bytecode.std/devcrew version` deve dar 404 até a primeira publicação.
 4. Com a árvore limpa: `npm ci && npm test && npm run build`.
 5. Dry-run do tarball: `npm pack --dry-run`.
-6. Publique: `npm publish` (use `--access public` só para pacotes com escopo, como `@escopo/nome`).
+6. Publique: `npm publish` (`publishConfig.access` no `package.json` já é `public` para este pacote com escopo).
 
 Releases seguintes: suba o SemVer no `package.json` e no [CHANGELOG.md](CHANGELOG.md), depois `npm version patch` (ou `minor` / `major`), `npm publish`, e envie a tag git. O workflow de release no GitHub pode continuar anexando `devcrew.tgz` para quem instala pelas releases.
 

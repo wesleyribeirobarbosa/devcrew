@@ -8,7 +8,7 @@ import { CODEX_SUBFOLDER_NOTE, codexHome } from './adapters/codex.js';
 import { TOOLS, init, sync } from './init.js';
 import { runMcp } from './mcp.js';
 import { compareVersions, ensureServer, serverInfo, serverLog, stopServer, writeLauncher } from './daemon.js';
-import { PACKAGE_ROOT, VERSION, defaultPort, homeDir } from './paths.js';
+import { PACKAGE_NAME, PACKAGE_ROOT, VERSION, defaultPort, homeDir } from './paths.js';
 import { wslHint } from './pathmap.js';
 import { findProject, listProjects } from './registry.js';
 import { syncAll, update } from './update.js';
@@ -126,7 +126,7 @@ async function uninstall(dirs, flags) {
     if (keepPackage)
         console.log('\n  The npm package stays (--keep-package).');
     else if (global)
-        console.log('\n  The npm package: npm uninstall -g devcrew');
+        console.log(`\n  The npm package: npm uninstall -g ${PACKAGE_NAME}`);
     else
         console.log(`\n  The npm package is not touched: this devcrew is not installed with npm -g (it runs from ${PACKAGE_ROOT}).`);
     console.log('\n  Your own files (agents, rules, hooks, settings, MCP servers, CLAUDE.md text) are kept.\n');
@@ -175,10 +175,10 @@ async function uninstall(dirs, flags) {
     else if (!global)
         console.log(`\nThe npm package was not removed: this devcrew runs from ${PACKAGE_ROOT}, not from npm -g.`);
     else {
-        console.log('\nnpm uninstall -g devcrew');
+        console.log(`\nnpm uninstall -g ${PACKAGE_NAME}`);
         if (!npmUninstall()) {
             failed++;
-            console.log('  ! Could not remove the npm package. Run it yourself: npm uninstall -g devcrew');
+            console.log(`  ! Could not remove the npm package. Run it yourself: npm uninstall -g ${PACKAGE_NAME}`);
         }
     }
     if (failed)

@@ -12,7 +12,7 @@ import { removeClaudeHooks } from './adapters/claude.js';
 import { codexHome, codexHooksEmpty, removeCodexHooks } from './adapters/codex.js';
 import { cursorHome, removeCursorHooks } from './adapters/cursor.js';
 import { Changes, MARKER, isDevcrewMcpEntry, mergeJson, removeBlock, removeOwned, removeTomlBlock } from './files.js';
-import { PACKAGE_ROOT, homeDir, projectDir } from './paths.js';
+import { PACKAGE_NAME, PACKAGE_ROOT, globalPackageDir, homeDir, projectDir } from './paths.js';
 import { listProjects, unregisterProject } from './registry.js';
 import { statuslineOff, watchOff } from './watch.js';
 const INVALID = 'is not valid JSON, left as it is: remove the devcrew entries by hand';
@@ -235,11 +235,11 @@ const real = (p) => {
 export function isGlobalInstall(root, pkg = PACKAGE_ROOT) {
     if (!root)
         return false;
-    const installed = join(root, 'devcrew');
+    const installed = globalPackageDir(root);
     return existsSync(installed) && real(installed) === real(pkg);
 }
-/** Runs `npm uninstall -g devcrew`, showing npm's output. */
-export function npmUninstall() {
-    const r = spawnSync(npm, ['uninstall', '-g', 'devcrew'], { stdio: 'inherit', shell: process.platform === 'win32' });
+/** Runs `npm uninstall -g <package>`, showing npm's output. */
+export function npmUninstall(packageName = PACKAGE_NAME) {
+    const r = spawnSync(npm, ['uninstall', '-g', packageName], { stdio: 'inherit', shell: process.platform === 'win32' });
     return r.status === 0;
 }

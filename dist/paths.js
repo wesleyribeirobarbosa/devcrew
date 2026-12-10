@@ -7,7 +7,17 @@ export const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..
 export const TEMPLATES = join(PACKAGE_ROOT, 'templates');
 export const WEB_ROOT = join(PACKAGE_ROOT, 'web');
 export const CLI_PATH = join(PACKAGE_ROOT, 'dist', 'cli.js');
-export const VERSION = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).version;
+const PKG = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8'));
+export const PACKAGE_NAME = PKG.name;
+export const VERSION = PKG.version;
+/** Installed path of this package under an npm global `node_modules` directory. */
+export function globalPackageDir(npmGlobalRoot, name = PACKAGE_NAME) {
+    if (name.startsWith('@')) {
+        const slash = name.indexOf('/');
+        return join(npmGlobalRoot, name.slice(0, slash), name.slice(slash + 1));
+    }
+    return join(npmGlobalRoot, name);
+}
 /** Per-user state: event log, spool, known projects. */
 export function homeDir() {
     return process.env.DEVCREW_HOME || join(homedir(), '.devcrew');
