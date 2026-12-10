@@ -109,6 +109,8 @@
   "settings.roleIdRequired": "Give the role an id, for example designer.",
   "settings.roleSavedPanel": "{title} saved on the panel blueprint. Sync editors to push roles into linked projects.",
   "settings.roleSavedProject": "{title} saved. Run “Sync editors” so Claude Code, Cursor, Kiro, Codex and Antigravity get it.",
+  "settings.roleDeleteConfirm": "Delete the role “{title}”?",
+  "settings.roleDeleted": "{title} deleted.",
   "settings.syncOkPanel": "Roles copied to linked projects and editors synced. Restart editors to load changes.",
   "settings.syncOkProject": "Editors synced. Restart them (or reopen the project) to load the changes.",
   "settings.reportFilesChanged": "{n} file(s) changed",
@@ -238,5 +240,6 @@
   "dash.plural.editor": "editor",
   "dash.plural.editors": "editors",
   "dash.plural.comment": "comment",
-  "dash.plural.comments": "comments"
+  "dash.plural.comments": "comments",
+  "dash.act.waitingForYou": "Waiting for you"
 }

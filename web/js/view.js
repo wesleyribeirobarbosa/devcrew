@@ -624,7 +624,7 @@ export function renderActivity() {
   setHtml(
     $('#act-waiting'),
     waiting
-      .map((s) => `<div class="wrow" title="${esc(s.waiting)}"><span class="wrow__t">${ICON.warn}Waiting for you</span>${ename(s.source)}${ptag(s.project)}<span class="wrow__n">${ago(s.waitingAt ?? s.lastAt)}</span><span class="wrow__what">${esc(String(s.waiting).replace(/^Waiting for approval: /, ''))}</span></div>`)
+      .map((s) => `<div class="wrow" title="${esc(s.waiting)}"><span class="wrow__t">${ICON.warn}${esc(t('dash.act.waitingForYou'))}</span>${ename(s.source)}${ptag(s.project)}<span class="wrow__n">${ago(s.waitingAt ?? s.lastAt)}</span><span class="wrow__what">${esc(String(s.waiting).replace(/^Waiting for approval: /, ''))}</span></div>`)
       .join(''),
   );
   const body = $('#act-body');
