@@ -27,6 +27,11 @@
   "license": "MIT",
   "author": "Wesley Ribeiro Barbosa",
   "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json"
+  },
   "bin": {
     "devcrew": "dist/cli.js"
   },

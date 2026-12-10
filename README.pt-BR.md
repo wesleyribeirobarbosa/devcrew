@@ -29,6 +29,12 @@ Você escreve os papéis uma vez. O devcrew transforma esses papéis em subagent
 Requer Node.js 20+.
 
 ```bash
+npm install -g devcrew
+```
+
+**Alternativa (tarball da release no GitHub):** se o registry npm não estiver acessível ou você precisar do asset de uma release específica:
+
+```bash
 npm install -g https://github.com/wesleyribeirobarbosa/devcrew/releases/latest/download/devcrew.tgz
 ```
 
@@ -46,7 +52,9 @@ Reinicie o Claude Code, o Grok Build, o Kiro, o Codex e o Antigravity (ou reabra
 
 > Usa o po para transformar "um modo de desafio diário" em cards.
 
-Instale o devcrew de forma global: os editores iniciam o servidor MCP com o comando `devcrew`, então ele precisa ficar no PATH. A URL acima sempre aponta para a [release mais recente](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest). Para atualizar, rode `devcrew update`: ele instala a release mais recente, sincroniza todos os projetos e reinicia o painel na versão nova (`devcrew sync --all` faz a sincronização à mão). (Evite `npm install -g github:…`: versões recentes do npm instalam isso como link para uma pasta temporária que depois some.)
+Instale o devcrew de forma global: os editores iniciam o servidor MCP com o comando `devcrew`, então ele precisa ficar no PATH. Para atualizar depois de instalar pelo npm, rode `devcrew update` (instala a versão mais recente no [registry npm](https://www.npmjs.com/package/devcrew), sincroniza todos os projetos e reinicia o painel). Você também pode rodar `npm install -g devcrew@latest` à mão. O `devcrew sync --all` só reescreve os arquivos dos editores. (Evite `npm install -g github:…`: versões recentes do npm instalam isso como link para uma pasta temporária que depois some.)
+
+Instalações pelo tarball das [releases no GitHub](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest) continuam funcionando; use `DEVCREW_UPDATE_TARBALL=1` ou aponte `DEVCREW_UPDATE_URL` para a API de releases do GitHub se quiser que o `devcrew update` continue usando o tarball em vez do npm.
 
 Para tirar o devcrew de todos os projetos e da sua máquina, rode `devcrew uninstall` (veja [Desinstalar](#desinstalar)).
 
@@ -267,7 +275,7 @@ Clique num card para ver o caminho dele: um fluxograma com uma caixa por coluna 
 devcrew init [dir]     Add the team to a project and set up every editor
 devcrew sync [dir]     Rewrite the editor files (after editing a role, or updating devcrew)
 devcrew sync --all     Sync every project the dashboard knows
-devcrew update [--check]  Install the latest release, sync every project, restart the dashboard
+devcrew update [--check]  Instala a versão mais recente pelo npm (instalação global), sincroniza os projetos e reinicia o painel
 devcrew serve          Run the dashboard in this terminal (not needed: it starts on its own)
 devcrew serve --background  Start it in the background and return
 devcrew status         Is the dashboard running, which version, where
@@ -309,7 +317,46 @@ Os seus arquivos ficam: agentes, regras, comandos, specs, configurações, hooks
 
 ## Privacidade
 
-Os eventos dos hooks (prompts, nomes de ferramentas, comandos, caminhos de arquivo e resumos curtos) de projetos devcrew (ou de todos os projetos, com `devcrew watch`), nos cinco editores, vão só para o servidor na sua máquina e ficam em `~/.devcrew/events.jsonl`. O log é rotacionado em 10 MB. O devcrew não faz chamadas de rede por conta própria e nunca chama um modelo.
+Os eventos dos hooks (prompts, nomes de ferramentas, comandos, caminhos de arquivo e resumos curtos) de projetos devcrew (ou de todos os projetos, com `devcrew watch`), nos cinco editores, vão só para o servidor na sua máquina e ficam em `~/.devcrew/events.jsonl`. O log é rotacionado em 10 MB. No dia a dia tudo fica local: o devcrew não chama modelos. O único uso de rede embutido é opcional — `devcrew update` (e `devcrew update --check`) falam com o registry npm, ou com o GitHub se você definir `DEVCREW_UPDATE_URL`.
+
+## Usar o devcrew como biblioteca
+
+O mesmo pacote npm expõe APIs programáticas (ES modules). Exemplo:
+
+```js
+import { init, readBoard, VERSION } from 'devcrew';
+
+console.log('devcrew', VERSION);
+init('/caminho/do/seu-projeto');
+console.log(readBoard('/caminho/do/seu-projeto').cards.length);
+```
+
+Exportações úteis: `init`, `sync`, funções do quadro (`readBoard`, `createCard`, `updateCard`, …), `listProjects` e `VERSION`. Tipos TypeScript ainda não vêm no pacote; importe do `.js` compilado ou declare tipos locais se precisar.
+
+## Atualizar o devcrew
+
+```bash
+npm install -g devcrew@latest
+```
+
+ou:
+
+```bash
+devcrew update
+```
+
+## Publicar no npm (mantenedores)
+
+Não publique pela CI sem decisão explícita. Primeira publicação típica:
+
+1. Crie uma conta em https://www.npmjs.com/signup (pule se já tiver).
+2. Autentique: `npm login` e confira com `npm whoami`.
+3. Confirme o nome: `npm view devcrew version` deve dar 404 até a primeira publicação.
+4. Com a árvore limpa: `npm ci && npm test && npm run build`.
+5. Dry-run do tarball: `npm pack --dry-run`.
+6. Publique: `npm publish` (use `--access public` só para pacotes com escopo, como `@escopo/nome`).
+
+Releases seguintes: suba o SemVer no `package.json` e no [CHANGELOG.md](CHANGELOG.md), depois `npm version patch` (ou `minor` / `major`), `npm publish`, e envie a tag git. O workflow de release no GitHub pode continuar anexando `devcrew.tgz` para quem instala pelas releases.
 
 ## Releases
 

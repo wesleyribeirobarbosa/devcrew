@@ -1,26 +1,43 @@
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareVersions } from './daemon.js';
 import { sync } from './init.js';
-import { CLI_PATH, VERSION } from './paths.js';
+import { CLI_PATH, PACKAGE_ROOT, VERSION } from './paths.js';
 import { listProjects } from './registry.js';
 import { isGlobalInstall, npmGlobalRoot } from './uninstall.js';
 const REPO = 'wesleyribeirobarbosa/devcrew';
-const latestUrl = () => process.env.DEVCREW_UPDATE_URL || `https://api.github.com/repos/${REPO}/releases/latest`;
+const PKG_NAME = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).name;
+const npmLatestUrl = () => `https://registry.npmjs.org/${PKG_NAME}/latest`;
+/** Default version check: npm registry. Override with `DEVCREW_UPDATE_URL` (npm `latest` JSON or GitHub releases API). */
+const latestUrl = () => process.env.DEVCREW_UPDATE_URL || npmLatestUrl();
+/** GitHub release tarball (legacy install path; still used in release assets). */
 export const tarballUrl = (version) => `https://github.com/${REPO}/releases/download/v${version}/devcrew.tgz`;
-/** The latest release's version (without the `v`). Throws on network or response errors. */
+/** Spec passed to `npm install -g` when updating a global install from the registry. */
+export const npmInstallSpec = (version) => `${PKG_NAME}@${version}`;
+function parseLatestBody(url, body) {
+    if (body && typeof body === 'object') {
+        const o = body;
+        if (typeof o.tag_name === 'string' && o.tag_name)
+            return o.tag_name.replace(/^v/, '');
+        if (typeof o.version === 'string' && o.version)
+            return o.version;
+    }
+    throw new Error(url.includes('github.com') ? 'the release has no tag_name' : 'the registry entry has no version');
+}
+/** The latest published version (without a leading `v`). Throws on network or response errors. */
 export async function fetchLatest(url = latestUrl()) {
+    const github = url.includes('github.com');
     const res = await fetch(url, {
-        headers: { 'User-Agent': `devcrew/${VERSION}`, Accept: 'application/vnd.github+json' },
+        headers: github
+            ? { 'User-Agent': `devcrew/${VERSION}`, Accept: 'application/vnd.github+json' }
+            : { Accept: 'application/json' },
         signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok)
-        throw new Error(`GitHub answered ${res.status}`);
-    const tag = (await res.json()).tag_name;
-    if (typeof tag !== 'string' || !tag)
-        throw new Error('the release has no tag_name');
-    return tag.replace(/^v/, '');
+        throw new Error(github ? `GitHub answered ${res.status}` : `npm registry answered ${res.status}`);
+    return parseLatestBody(url, await res.json());
 }
 export async function checkUpdate(url) {
     const latest = await fetchLatest(url);
@@ -42,7 +59,14 @@ export function syncAll(onProject) {
     }
     return failed;
 }
-const shell = process.platform === 'win32';
+/** When updating from a global install, prefer npm registry; use GitHub tarball when tarball mode is on. */
+function globalUpdateInstallArgs(latest) {
+    const custom = process.env.DEVCREW_UPDATE_URL;
+    const useTarball = process.env.DEVCREW_UPDATE_TARBALL === '1' || (!!custom && custom.includes('github.com'));
+    if (useTarball)
+        return ['install', '-g', tarballUrl(latest)];
+    return ['install', '-g', npmInstallSpec(latest)];
+}
 /** `devcrew update [--check]`. Returns the exit code. */
 export async function update(checkOnly) {
     let c;
@@ -61,9 +85,9 @@ export async function update(checkOnly) {
     const global = isGlobalInstall(npmGlobalRoot());
     if (c.newer) {
         if (global) {
-            const args = ['install', '-g', tarballUrl(c.latest)];
+            const args = globalUpdateInstallArgs(c.latest);
             console.log(`\nnpm ${args.join(' ')}`);
-            const r = spawnSync('npm', args, { stdio: 'inherit', shell });
+            const r = spawnSync('npm', args, { stdio: 'inherit', shell: process.platform === 'win32' });
             if (r.status !== 0) {
                 console.error(`\nnpm failed. Run it yourself: npm ${args.join(' ')}`);
                 return 1;
@@ -78,7 +102,7 @@ export async function update(checkOnly) {
     // The (new) CLI does the sync, so the new templates and hooks are written, and it restarts the dashboard.
     console.log('\nUpdating every project…\n');
     const r = global
-        ? spawnSync('devcrew', ['sync', '--all'], { stdio: 'inherit', shell })
+        ? spawnSync('devcrew', ['sync', '--all'], { stdio: 'inherit', shell: process.platform === 'win32' })
         : spawnSync(process.execPath, [CLI_PATH, 'sync', '--all'], { stdio: 'inherit' });
     console.log('\nRestart Claude Code, Grok Build, Kiro, Codex and Antigravity so they load the new hooks and agents.');
     return r.status === 0 ? 0 : 1;

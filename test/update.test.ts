@@ -3,10 +3,11 @@ import type { AddressInfo } from 'node:net';
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { compareVersions } from '../src/daemon.js';
 import { init } from '../src/init.js';
 import { VERSION } from '../src/paths.js';
 import { registerProject } from '../src/registry.js';
-import { checkUpdate, syncAll, tarballUrl } from '../src/update.js';
+import { checkUpdate, npmInstallSpec, syncAll, tarballUrl } from '../src/update.js';
 import { isolateHome, tempDir } from './helpers.js';
 
 let server: Server | undefined;
@@ -25,6 +26,11 @@ describe('devcrew update --check', () => {
     const c = await checkUpdate(await release({ tag_name: 'v99.0.0' }));
     expect(c).toEqual({ current: VERSION, latest: '99.0.0', newer: true });
     expect(tarballUrl('99.0.0')).toBe('https://github.com/wesleyribeirobarbosa/devcrew/releases/download/v99.0.0/devcrew.tgz');
+    expect(npmInstallSpec('99.0.0')).toBe('devcrew@99.0.0');
+  });
+  it('reads the npm registry latest JSON', async () => {
+    const c = await checkUpdate(await release({ version: '88.1.2' }));
+    expect(c).toEqual({ current: VERSION, latest: '88.1.2', newer: compareVersions('88.1.2', VERSION) > 0 });
   });
   it('is up to date on the same or an older release', async () => {
     expect((await checkUpdate(await release({ tag_name: `v${VERSION}` }))).newer).toBe(false);
