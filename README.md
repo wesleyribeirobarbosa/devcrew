@@ -1,6 +1,6 @@
 # devcrew
 
-*[Leia em português](README.pt-BR.md)*
+*[Leia em português](docs/README.pt-BR.md)*
 
 **A fixed dev team of agents (Product Owner, Tech Lead, Developer, Security Engineer, QA) for Claude Code, Grok Build (formerly Cursor), Kiro, Codex and Antigravity, with a local dashboard that watches everything they do.**
 
@@ -9,9 +9,11 @@
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-05f5ff)
 ![License](https://img.shields.io/badge/license-MIT-b6ff3b)
 
-![devcrew demo: three projects at once, Claude Code, Grok Build and Kiro working, cards moving through the board, QA rejecting and then passing a card](docs/demo.gif)
+![devcrew hub: my projects inbox, team panel cards with board heatmap, and activity summary (sample data)](https://cdn.jsdelivr.net/npm/@bytecode.std/devcrew/docs/hub-demo.png)
 
-<sub>Example: three projects, three editors, cards on the board, plan usage, and card details. After the splash, the live dashboard opens the [panel hub](docs/hub.md) (0.13+) to organize repos into teams.</sub>
+![devcrew demo: three projects at once, Claude Code, Grok Build and Kiro working, cards moving through the board, QA rejecting and then passing a card](https://cdn.jsdelivr.net/npm/@bytecode.std/devcrew/docs/demo.gif)
+
+<sub>Hub illustration (`?hub-demo` on localhost). Demo GIF: three projects, three editors, cards on the board, plan usage, and card details. After the splash, the live dashboard opens the [panel hub](docs/hub.md) (0.13+) to organize repos into teams.</sub>
 
 You write the roles once. devcrew turns them into subagents in all five editors, teaches them when each role is worth calling, gives them one shared board, and runs a local dashboard that shows what every agent is doing, in every editor, as it happens.
 
@@ -277,9 +279,7 @@ After the splash you always land on the **panel hub** ([guide](docs/hub.md), PT)
 | Work | Click a team card → floor, board and activity for **only** that panel’s projects. |
 | Back | **Hub** in the top bar (or the logo) returns to the hub. |
 
-![Panel hub illustration (sample data: five teams, five IDEs, inbox projects)](docs/hub-demo.png)
-
-<sub>Illustration only: open `http://127.0.0.1:4747/?hub-demo` on localhost to preview this fake dataset; your hub shows real repos.</sub>
+<sub>Hub screenshot at the top uses sample data — preview with `http://127.0.0.1:4747/?hub-demo` on localhost; your hub shows real repos.</sub>
 
 Each panel uses one **team template**: `software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml` (or a custom panel). A project belongs to **one** panel (`panelId` in `.devcrew/config.json`). Templates live under `templates/teams/<id>/`; accountability notes are in [docs/teams/](docs/teams/README.md). Create a repo with a template: `devcrew init --team product-design .`. Decisions and migration: [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
 

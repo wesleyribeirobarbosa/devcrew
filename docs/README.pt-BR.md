@@ -1,6 +1,6 @@
 # devcrew
 
-*[Read in English](README.md)*
+*[Read in English](../README.md)*
 
 **Uma equipe fixa de agentes (Product Owner, Tech Lead, Developer, Security Engineer, QA) para Claude Code, Grok Build (antigo Cursor), Kiro, Codex e Antigravity, com um painel local que acompanha tudo o que eles fazem.**
 
@@ -9,9 +9,11 @@
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-05f5ff)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-b6ff3b)
 
-![Demo do devcrew: três projetos ao mesmo tempo, Claude Code, Grok Build e Kiro trabalhando, cards andando pelo quadro, o QA reprovando e depois aprovando um card](docs/demo.gif)
+![Hub devcrew: inbox Meus projetos, cards de time com heatmap do quadro e resumo de atividade (dados de exemplo)](https://cdn.jsdelivr.net/npm/@bytecode.std/devcrew/docs/hub-demo.png)
 
-<sub>Exemplo: três projetos, três editores, cards no quadro, uso do plano e detalhes de um card. Depois da splash, o painel ao vivo abre o [hub de painéis](docs/hub.md) (0.13+) para organizar repositórios em times.</sub>
+![Demo do devcrew: três projetos ao mesmo tempo, Claude Code, Grok Build e Kiro trabalhando, cards andando pelo quadro, o QA reprovando e depois aprovando um card](https://cdn.jsdelivr.net/npm/@bytecode.std/devcrew/docs/demo.gif)
+
+<sub>Ilustração do hub (`?hub-demo` em localhost). GIF de exemplo: três projetos, três editores, cards no quadro, uso do plano e detalhes de um card. Depois da splash, o painel ao vivo abre o [hub de painéis](hub.md) (0.13+) para organizar repositórios em times.</sub>
 
 Você escreve os papéis uma vez. O devcrew transforma esses papéis em subagentes nos cinco editores, ensina quando vale chamar cada um, dá a eles um quadro compartilhado e roda um painel local que mostra o que cada agente está fazendo, em cada editor, na hora.
 
@@ -268,7 +270,7 @@ O painel roda onde o devcrew está instalado, em `127.0.0.1:4747`. Editores de o
 Linux e macOS não precisam de nada extra.
 ## Painéis e templates de time
 
-Depois da splash você cai sempre no **hub de painéis** ([guia](docs/hub.md)). A partir daí:
+Depois da splash você cai sempre no **hub de painéis** ([guia](hub.md)). A partir daí:
 
 | Passo | Ação |
 | --- | --- |
@@ -277,11 +279,9 @@ Depois da splash você cai sempre no **hub de painéis** ([guia](docs/hub.md)). 
 | Trabalhar | Clique no card do time → chão, quadro e atividade **só** daquele painel. |
 | Voltar | **Hub** na barra (ou o logo) volta ao hub. |
 
-![Ilustração do hub (dados de exemplo: cinco times, cinco IDEs, inbox)](docs/hub-demo.png)
+<sub>Captura do hub no topo usa dados de exemplo — em localhost abra `http://127.0.0.1:4747/?hub-demo`; o seu hub mostra os repositórios reais.</sub>
 
-<sub>Só ilustração: em localhost abra `http://127.0.0.1:4747/?hub-demo` para ver esse conjunto fictício; o seu hub mostra os repositórios reais.</sub>
-
-Cada painel usa um **template de time**: `software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml` (ou painel custom). Um projeto pertence a **um** painel (`panelId` em `.devcrew/config.json`). Templates em `templates/teams/<id>/`; notas de accountability em [docs/teams/](docs/teams/README.md). Novo repo: `devcrew init --team product-design .`. Decisões e migração: [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
+Cada painel usa um **template de time**: `software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml` (ou painel custom). Um projeto pertence a **um** painel (`panelId` em `.devcrew/config.json`). Templates em `templates/teams/<id>/`; notas de accountability em [docs/teams/](teams/README.md). Novo repo: `devcrew init --team product-design .`. Decisões e migração: [ADR 001](adr/001-panels-and-i18n.md).
 
 **Só no hub**
 

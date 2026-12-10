@@ -226,6 +226,6 @@ describe('text', () => {
     const pkg = json(join(root, 'package.json'));
     expect(pkg.keywords).toEqual(expect.arrayContaining(['codex', 'antigravity']));
     expect(pkg.description).toMatch(/Codex and Antigravity/);
-    for (const r of ['README.md', 'README.pt-BR.md']) expect(readFileSync(join(root, r), 'utf8')).toContain('Developer, Security Engineer, QA');
+    for (const r of ['README.md', join('docs', 'README.pt-BR.md')]) expect(readFileSync(join(root, r), 'utf8')).toContain('Developer, Security Engineer, QA');
   });
 });

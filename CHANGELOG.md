@@ -4,6 +4,11 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.13.5] - 2026-12-10
+
+- **Docs:** Hub illustration back at the top of README (EN) and `docs/README.pt-BR.md`, with **absolute** image URLs (jsDelivr) so npmjs.com and GitHub render them; relative `docs/*.png` broke on the registry after `hub.png` was removed.
+- **npm:** Portuguese readme moved to `docs/README.pt-BR.md` so the package page uses **README.md** (English) instead of treating `README.pt-BR.md` as the published readme.
+
 ## [0.13.4] - 2026-12-10
 
 - **Docs:** README keeps the main `demo.gif`; hub guide uses an **illustration** (`docs/hub-demo.png`) from localhost `?hub-demo`, not a screenshot of real projects. Removed the old `hub.png` capture.
