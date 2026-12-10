@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "issueLabel": "ide-doc-watch",
+  "issueTitlePrefix": "[ide-doc-watch]",
+  "sources": [
+    {
+      "id": "cursor-hooks",
+      "editor": "cursor",
+      "title": "Grok Build / Cursor — agent hooks",
+      "urls": ["https://cursor.com/docs/agent/hooks", "https://cursor.com/docs/hooks"],
+      "adapter": "src/adapters/cursor.ts",
+      "requiredTerms": [
+        "hooks.json",
+        "subagentStart",
+        "subagentStop",
+        "beforeSubmitPrompt",
+        "afterFileEdit",
+        "postToolUse",
+        "sessionStart",
+        "sessionEnd",
+        "stop"
+      ],
+      "watchTerms": ["subagent", "hooks", "trusted", "workspace"]
+    },
+    {
+      "id": "claude-hooks",
+      "editor": "claude",
+      "title": "Claude Code — hooks reference",
+      "urls": ["https://code.claude.com/docs/en/hooks"],
+      "adapter": "src/adapters/claude.ts",
+      "requiredTerms": [
+        "SubagentStart",
+        "SubagentStop",
+        "UserPromptSubmit",
+        "PostToolUse",
+        "SessionStart",
+        "SessionEnd",
+        "PermissionRequest",
+        "Notification",
+        "agent_type"
+      ],
+      "watchTerms": ["hooks", "subagent", "matcher", "deprecated"]
+    },
+    {
+      "id": "kiro-hooks",
+      "editor": "kiro",
+      "title": "Kiro — IDE hooks (v1 schema)",
+      "urls": [
+        "https://kiro.dev/docs/hooks/types/",
+        "https://kiro.dev/docs/ide/whats-new-v1/hooks/"
+      ],
+      "adapter": "src/adapters/kiro.ts",
+      "requiredTerms": [
+        "PreToolUse",
+        "PostToolUse",
+        "UserPromptSubmit",
+        "PostFileSave",
+        "SessionStart",
+        "Stop",
+        "SubagentStop",
+        "invoke_sub_agent",
+        ".kiro/hooks"
+      ],
+      "watchTerms": ["SubagentStop", "trigger", "matcher", "invoke_sub_agent", "background"]
+    },
+    {
+      "id": "codex-hooks",
+      "editor": "codex",
+      "title": "Codex CLI — hooks",
+      "urls": ["https://learn.chatgpt.com/docs/hooks"],
+      "adapter": "src/adapters/codex.ts",
+      "requiredTerms": [
+        "hooks.json",
+        "SubagentStart",
+        "SubagentStop",
+        "UserPromptSubmit",
+        "PostToolUse",
+        "SessionStart",
+        "SessionEnd",
+        "PermissionRequest",
+        "agent_id",
+        "trusted"
+      ],
+      "watchTerms": ["hooks", "subagent", "trust", "matcher"]
+    },
+    {
+      "id": "antigravity-hooks",
+      "editor": "antigravity",
+      "title": "Google Antigravity — hooks",
+      "urls": ["https://antigravity.google/docs/hooks/"],
+      "adapter": "src/adapters/antigravity.ts",
+      "requiredTerms": [
+        "hooks.json",
+        "SessionStart",
+        "PreInvocation",
+        "PostToolUse",
+        "Stop",
+        ".agents/hooks.json",
+        "invoke_subagent"
+      ],
+      "watchTerms": ["PreToolUse", "matcher", "deprecated", "removed"]
+    }
+  ],
+  "breakingPatterns": [
+    "no longer supported",
+    "removed in",
+    "breaking change",
+    "deprecated",
+    "renamed to",
+    "migration required",
+    "will be removed"
+  ]
+}

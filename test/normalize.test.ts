@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipText, CursorState, describeTool, normalize, relativize } from '../src/server/normalize.js';
+import { clipText, CursorState, KiroState, describeTool, normalize, relativize } from '../src/server/normalize.js';
 
 describe('normalize', () => {
   it('reads Claude Code tool calls inside a subagent', () => {
@@ -31,6 +31,27 @@ describe('normalize', () => {
       detail: 'ok',
     });
     expect(normalize({ tool: 'cursor', data: { ...base, hook_event_name: 'afterFileEdit', file_path: '/w/a.ts' } })).toMatchObject({ kind: 'file.edit', file: '/w/a.ts' });
+  });
+
+  it('links Kiro background subagent sessions to the coordinator chat', () => {
+    const st = new KiroState();
+    const k = (data: Record<string, unknown>) => normalize({ tool: 'kiro', data: { cwd: '/p', ...data } }, undefined, new CursorState(), st);
+    k({ hook_event_name: 'UserPromptSubmit', session_id: 'coord', prompt: 'build' });
+    k({ hook_event_name: 'PreToolUse', session_id: 'coord', tool_name: 'invoke_sub_agent', tool_input: { name: 'dev' }, tool_use_id: 't1' });
+    expect(k({ hook_event_name: 'PostToolUse', session_id: 'coord', tool_name: 'invoke_sub_agent', tool_input: { name: 'dev' }, tool_response: 'ok sess_child_1', tool_use_id: 't1' })).toMatchObject({
+      kind: 'tool',
+      session: 'coord',
+    });
+    expect(k({ hook_event_name: 'PostToolUse', session_id: 'sess_child_1', tool_name: 'fs_write', tool_input: { path: '/p/x.js' } })).toMatchObject({
+      kind: 'file.edit',
+      session: 'coord',
+      role: 'dev',
+    });
+    expect(k({ hook_event_name: 'SessionEnd', session_id: 'sess_child_1', reason: 'complete' })).toMatchObject({
+      kind: 'subagent.stop',
+      session: 'coord',
+      role: 'dev',
+    });
   });
 
   it('joins Cursor subagent file edits to the parent conversation', () => {

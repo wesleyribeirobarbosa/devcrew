@@ -1,0 +1,45 @@
+# Monitora documentação das IDEs (hooks, eventos, paths) que o devcrew depende.
+# Abre issue rotulada quando detectar drift ou linguagem de breaking change.
+name: IDE doc watch
+
+on:
+  schedule:
+  - cron: '0 14 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Criar label se necessário
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label list --json name --jq '.[].name' | grep -qx 'ide-doc-watch' || \
+            gh label create 'ide-doc-watch' --description 'Alerta automático: documentação de IDE pode afetar o devcrew' --color 'd4a72c'
+
+      - name: Verificar documentação das IDEs
+        id: watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ide-doc-watch/run.mjs
+
+      - name: Atualizar baseline no repositório
+        if: steps.watch.outputs.baseline_changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/ide-doc-watch/baseline.json
+          git diff --staged --quiet || git commit -m "chore: baseline ide-doc-watch ($(date -u +%Y-%m-%d))"
+          git push

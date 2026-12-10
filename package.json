@@ -3,7 +3,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "version": "0.13.6",
+  "version": "0.13.7",
   "description": "A fixed dev team of agents (PO, Tech Lead, Dev, Security, QA, Coordinator) for Claude Code, Grok Build (formerly Cursor), Kiro, Codex and Antigravity, with a self-moving board and a local dashboard that watches everything they do.",
   "keywords": [
     "claude-code",
@@ -63,6 +63,7 @@
     "dev": "tsc -p tsconfig.json --watch",
     "check:web": "node --check web/js/main.js && node --check web/js/hub.js && node --check web/js/hub-demo.js && node --check web/js/hub-mission.js && node --check web/js/settings.js && node --check web/js/model.js && node --check web/js/view.js && node --check web/js/floor.js",
     "check:locale": "node scripts/check-ui-locale.mjs",
+    "ide-doc-watch": "node scripts/ide-doc-watch/run.mjs",
     "test": "npm run check:web && npm run check:locale && vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/cli.js serve",

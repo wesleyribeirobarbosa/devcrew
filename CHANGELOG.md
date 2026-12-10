@@ -4,6 +4,13 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.13.7] - 2026-12-10
+
+- **Kiro (CLI / background subagents):** `KiroState` links child `sess_*` sessions to the coordinator chat; deferred `invoke_sub_agent` no longer emits a premature `subagent.stop`; child `SessionEnd` finishes the role; tool/file edits mark sessions busy; job-notification prompts are dropped; fewer spurious `Save <file>` board cards while a team subagent is active.
+- **Hub / dashboard:** **Send to My projects** sends `x-devcrew: dashboard` on `DELETE /api/panels/:id/projects/:projectId` (fixes 403 Forbidden).
+- **Dashboard i18n:** full PT/EN pass on chrome, board, hub and splash (`check:locale` in `npm test`).
+- **Maintenance:** daily GitHub Action **IDE doc watch** fetches official hook docs from the five editors and opens a labeled issue when integration-critical terms drift ([docs/ide-doc-watch.md](docs/ide-doc-watch.md)).
+
 ## [0.13.6] - 2026-12-10
 
 - **Dashboard i18n:** Projects menu (archive, restore, remove, send to inbox), popover sections, top bar and chips use `web/locales` — no more English mixed with Portuguese when PT is selected.

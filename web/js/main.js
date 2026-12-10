@@ -43,8 +43,9 @@ hooks.invalidate = invalidate;
 hooks.handoff = handoff;
 ui.motion = true;
 // ---------- server ----------
-async function api(method, path, body) {
-  const res = await fetch(path, body === undefined ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+async function api(method, path, body, opts = {}) {
+  const headers = { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(opts.headers ?? {}) };
+  const res = await fetch(path, body === undefined ? { method, headers } : { method, headers, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(apiErrorMessage(data.error) || `HTTP ${res.status}`);
   return data;
@@ -160,7 +161,7 @@ async function projectAction(act, pid) {
   else if (act === 'remove') ui.rowConfirm = pid;
   else if (act === 'hub-inbox' && p?.panelId) {
     try {
-      await api('DELETE', `/api/panels/${encodeURIComponent(p.panelId)}/projects/${encodeURIComponent(pid)}`, {});
+      await api('DELETE', `/api/panels/${encodeURIComponent(p.panelId)}/projects/${encodeURIComponent(pid)}`, undefined, { headers: { 'x-devcrew': 'dashboard' } });
       toast(tf('hub.projectToInbox', { project: p.name }));
       if (ui.current === pid) ui.current = null;
     } catch (e) {

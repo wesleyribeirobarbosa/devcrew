@@ -7,7 +7,7 @@ import { canonicalRole, loadRoles } from '../roles.js';
 import { canonicalPath, hostCtx, isAbsoluteLike, pathInside, samePath, toHostPath } from '../pathmap.js';
 import { findProject, projectsBelow } from '../registry.js';
 import { drainWindowsSpools } from '../spool.js';
-import { AgyState, CursorState, eventId, normalize, relativize } from './normalize.js';
+import { AgyState, CursorState, KiroState, eventId, normalize, relativize } from './normalize.js';
 import { addTokens, agyLastModel, agySessionUsage, claudeSessionUsage, codexLastModel, codexSessionUsage, lastModel, mainModel, noTokens } from './usage.js';
 const MAX_EVENTS = 3000;
 const ROTATE_AT = 10 * 1024 * 1024;
@@ -83,9 +83,11 @@ export class Store extends EventEmitter {
     agy = new AgyState();
     /** Cursor subagent conversations are separate ids with no parent link in hooks. */
     cursor = new CursorState();
+    /** Kiro background subagents run in separate `sess_*` ids without DEVCREW_ROLE in the hook. */
+    kiro = new KiroState();
     /** A raw hook payload from an editor. Returns null when the event is dropped. */
     ingest(env) {
-        const e = normalize(env, this.agy, this.cursor);
+        const e = normalize(env, this.agy, this.cursor, this.kiro);
         // Ids and role names come from hook payloads: keep them short and printable.
         const tidy = (v) => (typeof v === 'string' ? v.replace(/[^\x20-\x7e]/g, '').slice(0, 128) : v);
         if (e) {
@@ -102,6 +104,8 @@ export class Store extends EventEmitter {
             e.file = toHostPath(e.file, ctx);
         // Notifications that do not need you (idle reminders) are not worth a line in the feed.
         if (e.kind === 'other' && env.data?.hook_event_name === 'Notification')
+            return null;
+        if (e.kind === 'other' && e.source === 'kiro' && e.title === 'Job notification')
             return null;
         // Kiro's PreToolUse only matters for subagents (a `*` matcher, or an older hook, sends every tool).
         if (e.kind === 'other' && e.source === 'kiro' && env.data?.hook_event_name === 'PreToolUse')
@@ -592,10 +596,12 @@ export class Store extends EventEmitter {
                 break;
             case 'tool':
                 s.tools++;
+                s.busy = true;
                 break;
             case 'file.edit':
                 s.tools++;
                 s.edits++;
+                s.busy = true;
                 break;
             case 'tool.error':
                 s.tools++;

@@ -452,6 +452,8 @@ npm run build && node dist/cli.js serve
 
 O repositório guarda o `dist/` compilado, então commite ele junto com as suas mudanças; a CI falha quando ele está desatualizado. O painel é HTML, CSS e JS puros em `web/`, sem etapa de build. O servidor, a CLI e o servidor MCP são TypeScript em `src/`, com um adaptador por editor em `src/adapters/`. Os modelos para novos projetos estão em `templates/`.
 
+Uma GitHub Action agendada ([monitor de documentação das IDEs](ide-doc-watch.md)) busca uma vez por dia a documentação oficial de hooks dos cinco editores; se termos críticos sumirem ou a doc mencionar breaking changes, abre uma issue rotulada automaticamente.
+
 ## Licença
 
 [MIT](LICENSE) © Wesley Ribeiro Barbosa

@@ -297,6 +297,92 @@ export class CursorState {
 
 const defaultCursor = new CursorState();
 
+const KIRO_MAX = 500;
+const KIRO_ORPHAN_MS = 15 * 60 * 1000;
+
+/** Session id embedded in Kiro `invoke_sub_agent` responses when the job runs in the background. */
+export function parseKiroJobSession(response: unknown): string | null {
+  if (response == null) return null;
+  const s = typeof response === 'string' ? response : JSON.stringify(response);
+  const m = s.match(/\b(sess_[a-zA-Z0-9_-]+)\b/);
+  if (m) return m[1];
+  const j = s.match(/"session_id"\s*:\s*"([^"]+)"/);
+  return j?.[1] ?? null;
+}
+
+function kiroInvokeDeferred(response: unknown): boolean {
+  if (parseKiroJobSession(response)) return true;
+  const s = typeof response === 'string' ? response : response != null ? JSON.stringify(response) : '';
+  return /\[JOB\s+NOTIFICATION\]/i.test(s);
+}
+
+/** Links Kiro background subagent sessions (`sess_*`) back to the coordinator chat that invoked them. */
+export class KiroState {
+  roots = new Set<string>();
+  rootProject = new Map<string, string>();
+  children = new Map<string, { root: string; role: string | null; agent: string }>();
+  pending = new Map<string, { role: string | null; agent: string; at: number }[]>();
+
+  notePrompt(id: string, project: string | null) {
+    this.roots.add(id);
+    if (project) this.rootProject.set(id, project);
+    if (this.roots.size > KIRO_MAX) {
+      const drop = this.roots.values().next().value!;
+      this.roots.delete(drop);
+      this.rootProject.delete(drop);
+      this.pending.delete(drop);
+    }
+  }
+
+  noteSubagentStart(root: string, role: string | null, agent: string) {
+    const q = this.pending.get(root) ?? [];
+    q.push({ role, agent, at: Date.now() });
+    this.pending.set(root, q);
+  }
+
+  linkChild(childId: string, root: string, role: string | null, agent: string) {
+    const link = { root, role, agent: agent || childId };
+    this.children.set(childId, link);
+    if (this.children.size > KIRO_MAX) this.children.delete(this.children.keys().next().value!);
+    const q = this.pending.get(root);
+    if (!q?.length) return;
+    let i = agent ? q.findIndex((p) => p.agent === agent) : -1;
+    if (i === -1 && role) i = q.findIndex((p) => p.role === role);
+    if (i === -1) i = 0;
+    if (i >= 0) q.splice(i, 1);
+  }
+
+  dropChild(childId: string) {
+    return this.children.get(childId);
+  }
+
+  claimOrphan(childId: string, project: string | null): { root: string; role: string | null; agent: string } | undefined {
+    if (this.roots.has(childId)) return undefined;
+    const known = this.children.get(childId);
+    if (known) return known;
+    const now = Date.now();
+    let best: { root: string; p: { role: string | null; agent: string; at: number } } | null = null;
+    for (const [root, q] of this.pending) {
+      const rp = this.rootProject.get(root);
+      if (project && rp && rp !== project) continue;
+      for (const p of q) {
+        if (now - p.at > KIRO_ORPHAN_MS) continue;
+        if (!best || p.at > best.p.at) best = { root, p };
+      }
+    }
+    if (!best) return undefined;
+    const link = { root: best.root, role: best.p.role, agent: best.p.agent || childId };
+    this.children.set(childId, link);
+    if (this.children.size > KIRO_MAX) this.children.delete(this.children.keys().next().value!);
+    const q = this.pending.get(best.root)!;
+    const idx = q.indexOf(best.p);
+    if (idx >= 0) q.splice(idx, 1);
+    return link;
+  }
+}
+
+const defaultKiro = new KiroState();
+
 function cursor(env: HookEnvelope, d: any, state: CursorState): CrewEvent {
   const e = base(env, 'cursor', d);
   e.project = (Array.isArray(d.workspace_roots) && d.workspace_roots[0]) || d.cwd || env.cwd || null;
@@ -392,26 +478,59 @@ function kiroAgentId(e: CrewEvent, d: any) {
   if (typeof id === 'string' && id) e.agent = id;
 }
 
-function kiro(env: HookEnvelope, d: any): CrewEvent {
+function kiro(env: HookEnvelope, d: any, state: KiroState): CrewEvent {
   const e = base(env, 'kiro', d);
   e.project = d.cwd || env.cwd || null;
-  e.session = d.session_id ?? null;
+  const own = d.session_id ?? null;
+  let session = own;
   const model = d.model_id || d.modelId || d.model;
   if (typeof model === 'string' && model) e.model = model;
+
+  if (own && d.hook_event_name === 'UserPromptSubmit') state.notePrompt(own, e.project);
+
+  let link: { root: string; role: string | null; agent: string } | undefined;
+  if (own) {
+    link = state.children.get(own);
+    if (!link && !state.roots.has(own)) link = state.claimOrphan(own, e.project);
+    if (link && own !== link.root) {
+      session = link.root;
+      if (!e.role) e.role = link.role;
+      if (!e.agent) e.agent = link.agent === own ? undefined : link.agent;
+    }
+  }
+  e.session = session;
+
   switch (d.hook_event_name) {
     case 'SessionStart':
       e.kind = 'session.start';
       e.title = 'Session started';
       break;
-    case 'SessionEnd':
+    case 'SessionEnd': {
+      const child = own ? state.dropChild(own) : undefined;
+      if (child && own && own !== child.root) {
+        e.session = child.root;
+        e.kind = 'subagent.stop';
+        e.role = child.role;
+        e.agent = child.agent;
+        e.title = `${child.role || 'subagent'} finished`;
+        break;
+      }
       e.kind = 'session.end';
       e.title = `Session ended${d.reason ? ` (${d.reason})` : ''}`;
       break;
-    case 'UserPromptSubmit':
+    }
+    case 'UserPromptSubmit': {
+      const text = String(d.prompt ?? '');
+      if (/\[JOB\s+NOTIFICATION\]/i.test(text)) {
+        e.kind = 'other';
+        e.title = 'Job notification';
+        break;
+      }
       e.kind = 'prompt';
       e.title = clip(d.prompt, 200);
       e.detail = clipText(d.prompt, 4000);
       break;
+    }
     case 'PreToolUse': {
       // Only subagents matter before they run (the hook forwards nothing else): the start.
       const agent = kiroSubagent(d.tool_name, d.tool_input);
@@ -424,6 +543,7 @@ function kiro(env: HookEnvelope, d: any): CrewEvent {
       e.role = agent;
       e.title = `${agent} started`;
       kiroAgentId(e, d);
+      if (own) state.noteSubagentStart(own, agent, e.agent || String(d.tool_use_id ?? d.toolUseId ?? agent));
       const i = d.tool_input && typeof d.tool_input === 'object' ? d.tool_input : {};
       const task = i.prompt ?? i.task ?? i.query ?? i.instructions;
       if (task) e.detail = clipText(task, 2000);
@@ -432,12 +552,23 @@ function kiro(env: HookEnvelope, d: any): CrewEvent {
     case 'PostToolUse': {
       const agent = kiroSubagent(d.tool_name, d.tool_input);
       if (agent) {
-        e.kind = 'subagent.stop';
-        e.role = agent;
-        e.tool = d.tool_name;
-        e.title = `${agent} finished`;
+        const raw = d.tool_response ?? d.tool_output ?? d.result ?? d.output;
         kiroAgentId(e, d);
-        reply(e, d.tool_response ?? d.tool_output ?? d.result ?? d.output);
+        e.tool = d.tool_name;
+        e.role = agent;
+        const childId = parseKiroJobSession(raw);
+        const toolAgent = e.agent || String(d.tool_use_id ?? d.toolUseId ?? agent);
+        if (own && childId) state.linkChild(childId, own, agent, toolAgent);
+        if (kiroInvokeDeferred(raw)) {
+          e.kind = 'tool';
+          e.title = `${agent} running in background`;
+          if (raw) e.detail = clipText(raw, 800);
+          e.ok = true;
+          break;
+        }
+        e.kind = 'subagent.stop';
+        e.title = `${agent} finished`;
+        reply(e, raw);
         break;
       }
       const t = describeTool(d.tool_name, d.tool_input);
@@ -724,12 +855,12 @@ export function relativize(e: CrewEvent, ctx: PathCtx = hostCtx()): CrewEvent {
   for (const prefix of [own, ...foreignPrefixes(e.project, ctx)]) if (e.title.includes(prefix)) e.title = e.title.split(prefix).join('');
   return e;
 }
-export function normalize(env: HookEnvelope, agy: AgyState = defaultAgy, cursorState: CursorState = defaultCursor): CrewEvent {
+export function normalize(env: HookEnvelope, agy: AgyState = defaultAgy, cursorState: CursorState = defaultCursor, kiroState: KiroState = defaultKiro): CrewEvent {
   const d = env.data && typeof env.data === 'object' ? env.data : {};
   let e: CrewEvent;
   if (env.tool === 'claude') e = claude(env, d);
   else if (env.tool === 'cursor') e = cursor(env, d, cursorState);
-  else if (env.tool === 'kiro') e = kiro(env, d);
+  else if (env.tool === 'kiro') e = kiro(env, d, kiroState);
   else if (env.tool === 'codex') e = codex(env, d);
   else if (env.tool === 'antigravity') e = antigravity(env, d, agy);
   else {

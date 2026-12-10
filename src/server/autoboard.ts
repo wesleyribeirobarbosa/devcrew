@@ -261,6 +261,8 @@ export class AutoBoard {
         return;
       case 'file.edit':
         if (mainWorking) {
+          // Kiro PostFileSave while a team subagent already has the card: not a new request.
+          if (e.source === 'kiro' && /^(Save|Create) /i.test(e.title) && (s?.active.some((r) => findRole(roles, r) && !findRole(roles, r)!.main) || !!cardForSession(project, key))) return;
           // Cursor child sessions only get file.edit (no prompt): never open Edit <path> cards.
           const hasWork =
             !!s?.prompt || !!cardForSession(project, key) || !!this.adoptable(project, key, where) || !!this.linkCardRefs(project, key, e.refs, where);

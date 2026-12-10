@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-10T18:30:05.638Z",
+  "sources": {
+    "cursor-hooks": {
+      "sha256": "d6db9794b81bb1b0e89b3b934dc20ff150aad9ffbdfd4156f5e5c217e34e43d6",
+      "url": "https://cursor.com/docs/agent/hooks",
+      "fetchedAt": "2026-12-10T18:29:40.255Z",
+      "required": {
+        "hooks.json": true,
+        "subagentStart": true,
+        "subagentStop": true,
+        "beforeSubmitPrompt": true,
+        "afterFileEdit": true,
+        "postToolUse": true,
+        "sessionStart": true,
+        "sessionEnd": true,
+        "stop": true
+      },
+      "textLength": 112254
+    },
+    "claude-hooks": {
+      "sha256": "4cd0c327ec6ca10d512abde94800dc9f57b1684df7d9f778b13613b8636d2343",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "fetchedAt": "2026-12-10T18:29:40.549Z",
+      "required": {
+        "SubagentStart": true,
+        "SubagentStop": true,
+        "UserPromptSubmit": true,
+        "PostToolUse": true,
+        "SessionStart": true,
+        "SessionEnd": true,
+        "PermissionRequest": true,
+        "Notification": true,
+        "agent_type": true
+      },
+      "textLength": 1388426
+    },
+    "kiro-hooks": {
+      "sha256": "8ad82c1d17f63c181e3f652f28e9513a690760a0a07f16e0160ea56e2430f320",
+      "url": "https://kiro.dev/docs/hooks/types/",
+      "fetchedAt": "2026-12-10T18:29:40.653Z",
+      "required": {
+        "PreToolUse": true,
+        "PostToolUse": true,
+        "UserPromptSubmit": true,
+        "PostFileSave": true,
+        "SessionStart": true,
+        "Stop": true,
+        "SubagentStop": true,
+        "invoke_sub_agent": true,
+        ".kiro/hooks": true
+      },
+      "textLength": 25651
+    },
+    "codex-hooks": {
+      "sha256": "1b0c53f65ba199ce92fd0d856ab5a12d05dd63145879e46f01e90ff8075bdbf2",
+      "url": "https://learn.chatgpt.com/docs/hooks",
+      "fetchedAt": "2026-12-10T18:29:40.748Z",
+      "required": {
+        "hooks.json": true,
+        "SubagentStart": true,
+        "SubagentStop": true,
+        "UserPromptSubmit": true,
+        "PostToolUse": true,
+        "SessionStart": true,
+        "SessionEnd": true,
+        "PermissionRequest": true,
+        "agent_id": true,
+        "trusted": true
+      },
+      "textLength": 53601
+    },
+    "antigravity-hooks": {
+      "sha256": "bebd29936ef94a66cb8624b0de50f4a8cb09969655cf5a90afa8d4e2078cdc64",
+      "url": "https://antigravity.google/docs/hooks/",
+      "fetchedAt": "2026-12-10T18:29:40.888Z",
+      "required": {
+        "hooks.json": true,
+        "SessionStart": true,
+        "PreInvocation": true,
+        "PostToolUse": true,
+        "Stop": true,
+        ".agents/hooks.json": true,
+        "invoke_subagent": true
+      },
+      "textLength": 25998
+    }
+  }
+}

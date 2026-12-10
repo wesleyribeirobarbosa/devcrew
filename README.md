@@ -452,6 +452,8 @@ npm run build && node dist/cli.js serve
 
 The repository keeps the compiled `dist/`, so commit it with your changes; CI fails when it is out of date. The dashboard is plain HTML, CSS and JS in `web/`, with no build step. The server, CLI and MCP server are TypeScript in `src/`, with one adapter per editor in `src/adapters/`. Templates for new projects are in `templates/`.
 
+A scheduled GitHub Action ([IDE doc watch](docs/ide-doc-watch.md)) fetches official hook documentation from the five editors once a day; if integration-critical terms disappear or the docs mention breaking changes, it opens a labeled issue automatically.
+
 ## License
 
 [MIT](LICENSE) © Wesley Ribeiro Barbosa
