@@ -72,13 +72,18 @@ jobs:
           for i in $(seq 1 12); do
             got="$(npm view "${PKG}@${VER}" version 2>/dev/null || true)"
             if [ "$got" = "$VER" ]; then
-              echo "npm has ${PKG}@${VER}"
-              exit 0
+              tarball="$(npm view "${PKG}@${VER}" dist.tarball 2>/dev/null || true)"
+              code="$(curl -fsS -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 5 -L "$tarball" 2>/dev/null || echo 000)"
+              if [ -n "$tarball" ] && [ "$code" = "200" ]; then
+                echo "npm has ${PKG}@${VER} and tarball is downloadable"
+                exit 0
+              fi
+              echo "npm lists ${PKG}@${VER} but tarball not ready yet (${tarball})"
             fi
             echo "waiting for npm index (${i}/12)…"
             sleep 15
           done
-          echo "npm registry still missing ${PKG}@${VER} after retries"
+          echo "npm registry still missing a working tarball for ${PKG}@${VER} after retries"
           exit 1
       - name: Publish the GitHub release
         env:

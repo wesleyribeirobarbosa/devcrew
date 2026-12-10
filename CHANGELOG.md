@@ -4,6 +4,11 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-10
+
+- **Registry:** detect vitest sandboxes under macOS temp dirs (`/var/folders/.../T/devcrew-*`), not only Linux `/tmp` (fixes CI on `macos-latest`).
+- **Release:** the workflow now verifies the npm **tarball URL** returns HTTP 200, not only that `npm view` reports the version (0.13.2 listed on npm without a downloadable tarball).
+
 ## [0.13.2] - 2026-12-10
 
 - **Documentation:** README (EN and pt-BR) covers the panel hub, inbox, summary strip, team cards with board heatmap, two-row top bar, **Send to My projects**, registry rules and `DEVCREW_HOME`. New [docs/hub.md](docs/hub.md) (PT) with flow, persistence and API notes. Fresh screenshots `docs/hub.png` and `docs/hub-panel.png`; `docs/dashboard.png` updated to match the current panel UI.

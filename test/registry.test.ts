@@ -10,9 +10,11 @@ describe('registry', () => {
     isolateHome();
   });
 
-  it('detects vitest mkdtemp sandboxes under /tmp', () => {
+  it('detects vitest mkdtemp sandboxes under OS temp dirs', () => {
     expect(isEphemeralTestProject('/tmp/devcrew-wgYU5b')).toBe(true);
+    expect(isEphemeralTestProject('/var/folders/ab/efghijklmn/T/devcrew-wgYU5b')).toBe(true);
     expect(isEphemeralTestProject('/home/w/devcrew')).toBe(false);
+    expect(isEphemeralTestProject(join(tempDir('devcrew-real-'), 'app'))).toBe(false);
   });
 });
 

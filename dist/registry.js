@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { atomicWrite } from './files.js';
 import { homeDir, projectDir } from './paths.js';
@@ -7,9 +8,26 @@ import { canonicalPath, hostCtx, isHostForm, isProbeable, samePath } from './pat
 export function projectId(path) {
     return createHash('sha1').update(canonicalPath(path)).digest('hex').slice(0, 10);
 }
+/** True when `dir` is the OS temp root (Linux `/tmp`, macOS `/var/folders/.../T`, or `os.tmpdir()`). */
+function isOsTempDirectory(dir) {
+    const d = canonicalPath(dir);
+    const root = canonicalPath(tmpdir());
+    if (d === root || d.startsWith(`${root}/`))
+        return true;
+    if (d === '/tmp' || d.startsWith('/tmp/'))
+        return true;
+    // macOS: /var/folders/<hash>/<hash>/T/...
+    if (/^\/var\/folders\/[^/]+\/[^/]+\/T(\/|$)/.test(d))
+        return true;
+    return false;
+}
 /** `mkdtemp('devcrew-')` sandboxes from vitest; not real user projects outside tests. */
 export function isEphemeralTestProject(path) {
-    return /^\/tmp\/devcrew-[A-Za-z0-9]+$/.test(canonicalPath(path));
+    const p = canonicalPath(path);
+    const base = basename(p);
+    if (!/^devcrew-[A-Za-z0-9]+$/.test(base))
+        return false;
+    return isOsTempDirectory(dirname(p));
 }
 function registryFile() {
     return join(homeDir(), 'projects.json');
