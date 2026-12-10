@@ -5,7 +5,7 @@ import { compareVersions } from './daemon.js';
 import type { Changes } from './files.js';
 import { sync } from './init.js';
 import { CLI_PATH, PACKAGE_NAME, VERSION } from './paths.js';
-import { listProjects } from './registry.js';
+import { isEphemeralTestProject, listProjects } from './registry.js';
 import { isGlobalInstall, npmGlobalRoot } from './uninstall.js';
 
 const REPO = 'wesleyribeirobarbosa/devcrew';
@@ -56,7 +56,7 @@ export async function checkUpdate(url?: string): Promise<UpdateCheck> {
 export function syncAll(onProject: (path: string, result: Changes | Error) => void): number {
   let failed = 0;
   for (const p of listProjects()) {
-    if (p.watched || !existsSync(join(p.path, '.devcrew', 'roles'))) continue;
+    if (p.watched || isEphemeralTestProject(p.path) || !existsSync(join(p.path, '.devcrew', 'roles'))) continue;
     try {
       onProject(p.path, sync(p.path));
     } catch (e) {

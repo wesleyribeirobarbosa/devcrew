@@ -17,7 +17,7 @@ import {
   panelById,
   touchPanel,
 } from '../panels.js';
-import { type ProjectEntry, listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
+import { type ProjectEntry, isEphemeralTestProject, listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
 import {
   CUSTOM_TEAM_TEMPLATE,
   listOfficialTeamRoleFilesEnriched,
@@ -253,7 +253,7 @@ export function startServer(opts: ServerOptions) {
         capLogged.add(e.project!);
         console.warn(`devcrew: ${MAX_IMPLICIT_PROJECTS} projects are registered; not adding ${e.project} automatically (run \`devcrew init\` there, or archive/remove old projects).`);
       }
-    } else if (isNew) {
+    } else if (isNew && !isEphemeralTestProject(e.project!)) {
       watchBoard(registerProject(e.project!));
       broadcast('projects', projects());
     } else if (e.project && e.kind !== 'usage' && listProjects().some((p) => samePath(p.path, e.project!) && p.archived)) {

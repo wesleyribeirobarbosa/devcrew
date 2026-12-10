@@ -20,7 +20,16 @@ export function globalPackageDir(npmGlobalRoot, name = PACKAGE_NAME) {
 }
 /** Per-user state: event log, spool, known projects. */
 export function homeDir() {
-    return process.env.DEVCREW_HOME || join(homedir(), '.devcrew');
+    const home = process.env.DEVCREW_HOME || join(homedir(), '.devcrew');
+    if (process.env.DEVCREW_HOME &&
+        process.env.VITEST !== 'true' &&
+        !process.env.VITEST &&
+        /^\/tmp(\/|$)/.test(home) &&
+        !process.env.DEVCREW_HOME_TMP_WARNED) {
+        process.env.DEVCREW_HOME_TMP_WARNED = '1';
+        console.warn(`devcrew: DEVCREW_HOME is ${home} (a temp folder). Unset DEVCREW_HOME to use ~/.devcrew, or the hub will list vitest sandboxes as projects.`);
+    }
+    return home;
 }
 export function defaultPort() {
     const p = Number(process.env.DEVCREW_PORT);

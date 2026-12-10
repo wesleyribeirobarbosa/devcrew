@@ -46,9 +46,9 @@ describe('devcrew update --check', () => {
 describe('devcrew sync --all', () => {
   beforeEach(() => isolateHome());
   it('syncs every project with a team, skips watched ones and keeps going after a failure', () => {
-    const a = tempDir();
-    const b = tempDir();
-    const watched = tempDir();
+    const a = tempDir('devcrew-real-');
+    const b = tempDir('devcrew-real-');
+    const watched = tempDir('devcrew-real-');
     init(a);
     init(b);
     registerProject(watched);

@@ -20,23 +20,46 @@ export function projectId(path: string): string {
   return createHash('sha1').update(canonicalPath(path)).digest('hex').slice(0, 10);
 }
 
+/** `mkdtemp('devcrew-')` sandboxes from vitest; not real user projects outside tests. */
+export function isEphemeralTestProject(path: string): boolean {
+  return /^\/tmp\/devcrew-[A-Za-z0-9]+$/.test(canonicalPath(path));
+}
+
 function registryFile() {
   return join(homeDir(), 'projects.json');
 }
 
-export function listProjects(): ProjectEntry[] {
+function loadRegistryRaw(): ProjectEntry[] {
   try {
     const list = JSON.parse(readFileSync(registryFile(), 'utf8')) as ProjectEntry[];
-    if (!Array.isArray(list)) return [];
-    return list
-      .filter((p) => existsSync(projectDir(p.path)) || (p.watched && existsSync(p.path)))
-      .map((p) => ({ ...p, watched: !existsSync(join(projectDir(p.path), 'roles')) }));
+    return Array.isArray(list) ? list : [];
   } catch {
     return [];
   }
 }
 
+/** Drops vitest sandboxes from disk when the dashboard is not running under vitest. */
+function pruneEphemeralRegistryEntries(list: ProjectEntry[]): ProjectEntry[] {
+  if (process.env.VITEST === 'true') return list;
+  const kept = list.filter((p) => !isEphemeralTestProject(p.path));
+  if (kept.length !== list.length) {
+    mkdirSync(homeDir(), { recursive: true });
+    atomicWrite(registryFile(), JSON.stringify(kept, null, 2) + '\n');
+  }
+  return kept;
+}
+
+export function listProjects(): ProjectEntry[] {
+  const pruned = pruneEphemeralRegistryEntries(loadRegistryRaw());
+  return pruned
+    .filter((p) => existsSync(projectDir(p.path)) || (p.watched && existsSync(p.path)))
+    .map((p) => ({ ...p, watched: !existsSync(join(projectDir(p.path), 'roles')) }));
+}
+
 export function registerProject(path: string, name?: string): ProjectEntry {
+  if (process.env.VITEST !== 'true' && isEphemeralTestProject(path)) {
+    throw new Error(`Refusing to register vitest sandbox project: ${canonicalPath(path)}`);
+  }
   const known = listProjects();
   // One project, one stored path: a project seen as `C:\p` and as `/mnt/c/p` keeps the first spelling.
   const abs = known.find((p) => samePath(p.path, path))?.path ?? canonicalPath(path);

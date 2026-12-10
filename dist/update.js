@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { compareVersions } from './daemon.js';
 import { sync } from './init.js';
 import { CLI_PATH, PACKAGE_NAME, VERSION } from './paths.js';
-import { listProjects } from './registry.js';
+import { isEphemeralTestProject, listProjects } from './registry.js';
 import { isGlobalInstall, npmGlobalRoot } from './uninstall.js';
 const REPO = 'wesleyribeirobarbosa/devcrew';
 const npmLatestUrl = () => `https://registry.npmjs.org/${encodeURIComponent(PACKAGE_NAME)}/latest`;
@@ -45,7 +45,7 @@ export async function checkUpdate(url) {
 export function syncAll(onProject) {
     let failed = 0;
     for (const p of listProjects()) {
-        if (p.watched || !existsSync(join(p.path, '.devcrew', 'roles')))
+        if (p.watched || isEphemeralTestProject(p.path) || !existsSync(join(p.path, '.devcrew', 'roles')))
             continue;
         try {
             onProject(p.path, sync(p.path));

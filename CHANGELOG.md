@@ -4,6 +4,11 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-10
+
+- **Project registry:** vitest sandboxes under `/tmp/devcrew-*` are no longer auto-registered or synced by `devcrew sync --all`; stale entries are pruned from `projects.json` when the dashboard loads.
+- **DEVCREW_HOME:** warns when it points at a temp folder so a test home does not replace `~/.devcrew` by accident.
+
 ## [0.13.0] - 2026-12-10
 
 - **Panel hub:** after the splash, a multi-panel hub (PT/EN) lists team panels, **My projects** inbox chips, drag-and-drop assignment, create/delete panels, and filtered dashboard per panel. Custom panels with Settings > Roles scoped to the panel blueprint.

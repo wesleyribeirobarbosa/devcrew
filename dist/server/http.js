@@ -5,7 +5,7 @@ import { COLUMNS, openCardOf, readBoard } from '../board.js';
 import { loadConfig } from '../config.js';
 import { VERSION, WEB_ROOT, projectDir } from '../paths.js';
 import { PanelDuplicateTeamError, assignProjectToPanel, unassignProjectFromPanel, createPanel, deletePanel, renamePanel, ensurePanelsMigrated, listPanels, panelActivity, panelById, touchPanel, } from '../panels.js';
-import { listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
+import { isEphemeralTestProject, listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
 import { CUSTOM_TEAM_TEMPLATE, listOfficialTeamRoleFilesEnriched, listPanelRoleFiles, savePanelRole, deletePanelRole, syncPanelToProjects, } from '../panelRoles.js';
 import { loadTeamGuide } from '../teamGuide.js';
 import { listTeamTemplates, teamTemplateDir } from '../teamTemplates.js';
@@ -227,7 +227,7 @@ export function startServer(opts) {
                 console.warn(`devcrew: ${MAX_IMPLICIT_PROJECTS} projects are registered; not adding ${e.project} automatically (run \`devcrew init\` there, or archive/remove old projects).`);
             }
         }
-        else if (isNew) {
+        else if (isNew && !isEphemeralTestProject(e.project)) {
             watchBoard(registerProject(e.project));
             broadcast('projects', projects());
         }
