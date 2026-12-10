@@ -4,6 +4,10 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-10
+
+- **Documentation:** README (EN and pt-BR) covers the panel hub, inbox, summary strip, team cards with board heatmap, two-row top bar, **Send to My projects**, registry rules and `DEVCREW_HOME`. New [docs/hub.md](docs/hub.md) (PT) with flow, persistence and API notes. Fresh screenshots `docs/hub.png` and `docs/hub-panel.png`; `docs/dashboard.png` updated to match the current panel UI.
+
 ## [0.13.1] - 2026-12-10
 
 - **Project registry:** vitest sandboxes under `/tmp/devcrew-*` are no longer auto-registered or synced by `devcrew sync --all`; stale entries are pruned from `projects.json` when the dashboard loads.

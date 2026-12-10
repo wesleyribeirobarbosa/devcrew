@@ -9,9 +9,13 @@
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-05f5ff)
 ![License](https://img.shields.io/badge/license-MIT-b6ff3b)
 
-![devcrew demo: three projects at once, Claude Code, Grok Build and Kiro working, cards moving through the board, QA rejecting and then passing a card](docs/demo.gif)
+![devcrew hub: my projects inbox, team panel cards with board heatmap, and activity summary](docs/hub.png)
 
-<sub>Example screenshot: three projects, three editors, cards moving on the board, plan usage, and card details.</sub>
+<sub>Hub (0.13+): organize repos into team panels, then open a panel for the floor, board and activity. [Full hub guide](docs/hub.md) (PT).</sub>
+
+![devcrew demo: three projects at once, Claude Code, Grok Build and Kiro working, cards moving through the board](docs/demo.gif)
+
+<sub>Older demo GIF (multi-project board); the live UI starts at the hub above after the splash.</sub>
 
 You write the roles once. devcrew turns them into subagents in all five editors, teaches them when each role is worth calling, gives them one shared board, and runs a local dashboard that shows what every agent is doing, in every editor, as it happens.
 
@@ -268,15 +272,41 @@ The dashboard runs where devcrew is installed, on `127.0.0.1:4747`. Editors on a
 Linux and macOS need nothing extra.
 ## Panels and team templates
 
-After the splash, the dashboard shows a **panel hub**: **My projects** lists repos not assigned to a team yet — create a panel (**New team**), drag each project onto the right team card, then click the card to open that panel’s dashboard. Each panel is a team type (software delivery, product/design, platform/SRE, games, data/ML). A project belongs to **one** panel (`panelId` in `.devcrew/config.json`). Templates live under `templates/teams/<id>/`; role accountability and references are in [docs/teams/](docs/teams/README.md). New project with another template: `devcrew init --team product-design .`. See [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
+After the splash you always land on the **panel hub** ([guide](docs/hub.md), PT). From there:
+
+| Step | What you do |
+| --- | --- |
+| Inbox | **My projects** lists repos with no team yet — drag each chip onto a team card below. |
+| New team | **New team** → pick a template → office preview → create the panel. |
+| Work | Click a team card → floor, board and activity for **only** that panel’s projects. |
+| Back | **Hub** in the top bar (or the logo) returns to the hub. |
+
+![Panel dashboard: team floor, board columns, activity](docs/hub-panel.png)
+
+Each panel uses one **team template**: `software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml` (or a custom panel). A project belongs to **one** panel (`panelId` in `.devcrew/config.json`). Templates live under `templates/teams/<id>/`; accountability notes are in [docs/teams/](docs/teams/README.md). Create a repo with a template: `devcrew init --team product-design .`. Decisions and migration: [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
+
+**Hub-only UI**
+
+- **Summary strip** — IDEs used in 24h, recently active projects, per-team bars (no noisy live feed).
+- **Team cards** — project/card counts, last activity, **Live** when something runs, mini **board heatmap** (BL → DN), role icons for the template.
+- **Language** — PT / EN toggle on the hub (`web/locales/`).
+- **First upgrade to 0.13** — `hubVersion: 1` clears legacy auto-panels; everything starts in **My projects** until you assign teams.
+
+**Registry (0.13.1+)**
+
+- Keep `DEVCREW_HOME` unset for normal use (`~/.devcrew`). If it points at a `/tmp` folder, the CLI warns you.
+- Vitest sandboxes (`/tmp/devcrew-*`) are not registered and are pruned from `projects.json`.
+- `devcrew sync --all` skips those sandboxes.
 
 ## The dashboard
-It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)). devcrew does not start with the operating system: the dashboard starts when an editor opens a devcrew project or a hook fires. It only watches: no button starts, stops or messages an agent, and the **monitor only** badge in the top bar says so. Besides archiving, restoring or removing a project from its view, the only thing it changes is your team's role files, from **Settings > Roles** (see below).
-![The dashboard](docs/dashboard.png)
-**Top bar.** One row that never wraps. **All** comes first and shows every project at once. Next to it, a chip for each project with a turn running (with the roles at work, such as `DEV×2`) or an agent waiting for you. Click a chip to filter the whole dashboard to that project; click it again or **All** to go back. When the bar gets narrow, the chips shrink to initials and then to one **N active** chip. On the right: a **waiting for you** alert, the usage bar, the **Motion** toggle, the connection state and the **monitor only** badge.
-**Projects.** The **Projects** button lists every project the dashboard knows, in four groups: **Active now**, **Idle**, **Watched** (folders seen through `devcrew watch`, with activity but no team or board) and **Archived**. Pick one to filter. The **⋯** menu of a project offers:
+It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)). devcrew does not start with the operating system: the dashboard starts when an editor opens a devcrew project or a hook fires. It only watches: no button starts, stops or messages an agent, and the **monitor only** badge says so. Besides archiving, restoring, removing a project, or **sending it back to My projects**, the only thing it changes is your team's role files, from **Settings > Roles** (scoped to the open panel when you are inside one).
+
+**Top bar (two rows, inside a panel).** Row 1: logo, **Hub**, **Settings**, connection state, **monitor only**. Row 2: **All**, a chip per project with a turn running (or waiting for you), **Projects**, optional **waiting for you** alert, then plan-usage rings per editor. Click a project chip to filter; click again or **All** to clear. Narrow screens collapse chips to initials or one **N active** chip.
+
+**Projects.** The **Projects** menu lists every project the dashboard knows, in four groups: **Active now**, **Idle**, **Watched** (folders seen through `devcrew watch`, with activity but no team or board) and **Archived**. Pick one to filter. The **⋯** menu of a project offers:
 - **Archive**: hides it from the main view and keeps its history. It comes back on its own when something runs in it. **Restore** brings it back by hand.
 - **Remove from the dashboard**: deletes its events and sessions from `~/.devcrew` after you confirm. Its code, its board and its editor files are not touched. It shows up again the next time something runs in it.
+- **Send to My projects** (when the project is on a panel): removes `panelId` so the chip returns to the hub inbox.
 **Usage.** One entry per editor used in the last 24 hours, with its full name, a ring for its tightest plan limit and the percentage (amber at 70%, red at 90%). Click it for the usage menu: one row per editor with its state, the model in use and its limits. Click a row to open its details: each limit with its reset date, and the models of the last 24 hours with their tokens (input, output, cache). Numbers more than 30 minutes old are marked **stale**, and the details say why.
 | Editor | Plan limit | Models and tokens |
 | --- | --- | --- |
@@ -286,7 +316,7 @@ It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)).
 | Codex | The plan window (5 hours, week or 30 days) that Codex writes in its own session files | Tokens per model, read from those session files, subagents included |
 | Antigravity | None: Antigravity does not share plan limits, and the dashboard says so | Tokens per model, read from the conversation transcripts, subagents included |
 devcrew reads these from files the editors already keep. It never signs in anywhere and never sends them out.
-**Team floor.** One desk per role of the projects in view, custom roles included, in their colours. A figure sits at the desk while the role works and leaves when it is done. Several instances of a role at once (two `dev` subagents in parallel) show as **×2**. When the board hands a card from one role to another, a figure walks the card to the next desk. **Motion** turns the walking off (saved in the browser); the system's reduced-motion setting turns it off too. Click a desk for the role's details: one row per instance with the project, the editor, the model (or *not reported by* the editor), the card it works on, what it is doing now and how long it has been running, plus the cards it holds while idle.
+**Team floor.** One desk per role of the projects in view, custom roles included, in their colours. A figure sits at the desk while the role works and leaves when it is done. Several instances of a role at once (two `dev` subagents in parallel) show as **×2**. When the board hands a card from one role to another, a figure walks the card to the next desk when motion is on (`prefers-reduced-motion` turns walking off). Click a desk for the role's details: one row per instance with the project, the editor, the model (or *not reported by* the editor), the card it works on, what it is doing now and how long it has been running, plus the cards it holds while idle.
 **Board.** The columns `backlog → todo → doing → review → qa → done`, filled and moved by the roles (see [The board runs itself](#the-board-runs-itself)). Each card shows its project, id and title, the role that has it, `↩ 1` when it was sent back, the number of acceptance criteria and comments, and the tokens spent on it. A dot marks cards being worked on right now. **Done** shows the latest five; **Show all** shows the rest. Cancelled cards sit struck through under `done`.
 Click a card for its journey: a flow chart with one box per column it went through, arrows between them and return arrows labelled *QA rejected*, *Security found problems* or *Review sent it back*. Each box shows who worked there, the editors, the models, the tokens and the time spent. Click a box for every visit to that column: who moved the card there and why, who worked, the models with their tokens, the comments written there and how it left. Cards from before 0.11 have no per-visit record: a column visited once uses its stage totals, and a column visited several times shows its totals, marked *totals, recorded before 0.11*. Below the chart, collapsed sections hold the description, the acceptance criteria, the tokens by model, the comments and the raw history.
 **Activity.** **Live** shows the turns running now: editor, project, roles, what the agent is doing, and counts of commands, edits and errors. Click a row for its prompt, models and a timeline. A finished turn stays for 25 seconds, dimmed, then moves to **History**. When nothing runs, Live says so. **History** lists the finished turns (prompt, roles, duration, counts, tokens) and the recent milestones: prompts, roles starting and finishing, verdicts, card moves, errors and waits. **Raw log** shows every event. The pause button freezes the list; new events wait until you resume. A filter picks the editors shown. On a phone, **Board** and **Activity** are two tabs.

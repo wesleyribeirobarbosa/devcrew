@@ -9,9 +9,13 @@
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-05f5ff)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-b6ff3b)
 
-![Demo do devcrew: três projetos ao mesmo tempo, Claude Code, Grok Build e Kiro trabalhando, cards andando pelo quadro, o QA reprovando e depois aprovando um card](docs/demo.gif)
+![Hub do devcrew: inbox Meus projetos, cards de time com heatmap do quadro e resumo de atividade](docs/hub.png)
 
-<sub>Captura de exemplo: três projetos, três editores, cards no quadro, uso do plano e detalhes de um card.</sub>
+<sub>Hub (0.13+): organize repositórios em painéis de time e abra um painel para chão, quadro e atividade. [Guia completo do hub](docs/hub.md).</sub>
+
+![Demo do devcrew: três projetos ao mesmo tempo, Claude Code, Grok Build e Kiro trabalhando, cards andando pelo quadro](docs/demo.gif)
+
+<sub>GIF de demo antigo (quadro multi-projeto); a UI ao vivo começa no hub acima depois da splash.</sub>
 
 Você escreve os papéis uma vez. O devcrew transforma esses papéis em subagentes nos cinco editores, ensina quando vale chamar cada um, dá a eles um quadro compartilhado e roda um painel local que mostra o que cada agente está fazendo, em cada editor, na hora.
 
@@ -268,15 +272,41 @@ O painel roda onde o devcrew está instalado, em `127.0.0.1:4747`. Editores de o
 Linux e macOS não precisam de nada extra.
 ## Painéis e templates de time
 
-Depois da splash, o dashboard abre o **hub de painéis**: em **Meus projetos** ficam os repositórios sem time; crie um painel (**Novo time**), arraste cada projeto para o card do time certo e clique no card para abrir o dashboard daquele painel. Cada painel é um tipo de time (entrega de software, produto/design, plataforma/SRE, jogos, dados/ML). Um projeto pertence a **um** painel (`panelId` em `.devcrew/config.json`). Templates em `templates/teams/<id>/`; accountability e referências em [docs/teams/](docs/teams/README.md). Novo projeto com outro template: `devcrew init --team product-design .`. Detalhes em [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
+Depois da splash você cai sempre no **hub de painéis** ([guia](docs/hub.md)). A partir daí:
+
+| Passo | Ação |
+| --- | --- |
+| Inbox | **Meus projetos** — repositórios sem time; arraste cada chip para um card abaixo. |
+| Novo time | **Novo time** → template → prévia do escritório → criar painel. |
+| Trabalhar | Clique no card do time → chão, quadro e atividade **só** daquele painel. |
+| Voltar | **Hub** na barra (ou o logo) volta ao hub. |
+
+![Painel de um time: chão, quadro e atividade](docs/hub-panel.png)
+
+Cada painel usa um **template de time**: `software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml` (ou painel custom). Um projeto pertence a **um** painel (`panelId` em `.devcrew/config.json`). Templates em `templates/teams/<id>/`; notas de accountability em [docs/teams/](docs/teams/README.md). Novo repo: `devcrew init --team product-design .`. Decisões e migração: [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
+
+**Só no hub**
+
+- **Faixa de resumo** — IDEs em 24h, projetos ativos, barras por time.
+- **Cards de time** — contagens, última atividade, **Ao vivo**, heatmap do quadro (BL → DN), ícones dos papéis.
+- **Idioma** — toggle PT / EN no hub.
+- **Primeira atualização para 0.13** — `hubVersion: 1` limpa painéis automáticos antigos; tudo começa em **Meus projetos**.
+
+**Registry (0.13.1+)**
+
+- Use `~/.devcrew` (não defina `DEVCREW_HOME` no dia a dia). Pasta em `/tmp` gera aviso no CLI.
+- Sandboxes de teste (`/tmp/devcrew-*`) não entram no registry e são removidos do `projects.json`.
+- `devcrew sync --all` ignora essas pastas.
 
 ## O painel
-Ele roda sozinho em `http://127.0.0.1:4747` (veja o [Começo rápido](#começo-rápido)). O devcrew não inicia com o sistema operacional: o painel sobe quando um editor abre um projeto devcrew ou um hook dispara. Ele só observa: nenhum botão inicia, para ou manda mensagem a um agente, e o selo **monitor only** na barra do topo avisa isso. Além de arquivar, restaurar ou remover um projeto da visão dele, a única coisa que ele altera são os arquivos de papéis da sua equipe, em **Settings > Roles** (veja abaixo).
-![O painel](docs/dashboard.png)
-**Barra do topo.** Uma linha que nunca quebra. **All** vem primeiro e mostra todos os projetos juntos. Ao lado, um chip para cada projeto com um turno rodando (com os papéis em ação, como `DEV×2`) ou com um agente esperando você. Clique num chip para filtrar o painel inteiro por esse projeto; clique de novo ou em **All** para voltar. Quando a barra fica estreita, os chips viram iniciais e depois um único chip **N active**. À direita: o alerta **waiting for you**, a barra de uso, o botão **Motion**, o estado da conexão e o selo **monitor only**.
-**Projetos.** O botão **Projects** lista todos os projetos que o painel conhece, em quatro grupos: **Active now**, **Idle**, **Watched** (pastas vistas pelo `devcrew watch`, com atividade mas sem equipe nem quadro) e **Archived**. Escolha um para filtrar. O menu **⋯** de um projeto oferece:
-- **Archive**: tira o projeto da visão principal e guarda o histórico. Ele volta sozinho quando algo roda nele. **Restore** traz de volta na hora.
-- **Remove from the dashboard**: apaga os eventos e as sessões dele em `~/.devcrew` depois que você confirma. O código, o quadro e os arquivos dos editores não são tocados. Ele aparece de novo na próxima vez que algo rodar nele.
+Ele roda sozinho em `http://127.0.0.1:4747` (veja o [Começo rápido](#começo-rápido)). O devcrew não inicia com o sistema operacional: o painel sobe quando um editor abre um projeto devcrew ou um hook dispara. Ele só observa: nenhum botão inicia, para ou manda mensagem a um agente, e o selo **monitor only** avisa isso. Além de arquivar, restaurar, remover um projeto ou **enviar de volta a Meus projetos**, a única coisa que ele altera são os arquivos de papéis da equipe, em **Settings > Roles** (escopo do painel aberto quando você está dentro de um).
+
+**Barra superior (duas linhas, dentro do painel).** Linha 1: logo, **Hub**, **Settings**, conexão, **monitor only**. Linha 2: **All**, chips de projetos com turno rodando (ou esperando você), **Projects**, alerta **waiting for you** se houver, anéis de uso por editor. Clique num chip para filtrar; de novo ou **All** para limpar. Telas estreitas colapsam para iniciais ou **N active**.
+
+**Projetos.** O menu **Projects** lista todos os projetos em **Active now**, **Idle**, **Watched** (`devcrew watch`, sem equipe/quadro) e **Archived**. O menu **⋯** oferece:
+- **Archive**: tira da visão principal; volta sozinho com nova atividade. **Restore** traz de volta na hora.
+- **Remove from the dashboard**: apaga eventos/sessões em `~/.devcrew` (código e quadro do repo intactos).
+- **Enviar para Meus projetos** (projeto num painel): remove `panelId` e o chip volta ao inbox do hub.
 **Uso.** Uma entrada por editor usado nas últimas 24 horas, com o nome completo, um anel com o limite mais apertado do plano e a porcentagem (amarelo a partir de 70%, vermelho a partir de 90%). Clique para abrir o menu de uso: uma linha por editor com o estado, o modelo em uso e os limites. Clique numa linha para ver os detalhes: cada limite com a data em que zera, e os modelos das últimas 24 horas com os tokens (entrada, saída, cache). Números com mais de 30 minutos aparecem como **stale**, e os detalhes explicam o motivo.
 | Editor | Limite do plano | Modelos e tokens |
 | --- | --- | --- |
@@ -286,7 +316,7 @@ Ele roda sozinho em `http://127.0.0.1:4747` (veja o [Começo rápido](#começo-r
 | Codex | A janela do plano (5 horas, semana ou 30 dias) que o Codex grava nos próprios arquivos de sessão | Tokens por modelo, lidos desses arquivos, com os subagentes |
 | Antigravity | Nenhum: o Antigravity não compartilha limites do plano, e o painel avisa isso | Tokens por modelo, lidos dos transcripts das conversas, com os subagentes |
 O devcrew lê isso de arquivos que os editores já guardam. Ele nunca faz login em lugar nenhum e nunca envia esses dados para fora.
-**Equipe.** Uma mesa por papel dos projetos em vista, inclusive papéis próprios, cada um com a sua cor. Uma figura senta na mesa enquanto o papel trabalha e sai quando termina. Várias instâncias de um papel ao mesmo tempo (dois subagentes `dev` em paralelo) aparecem como **×2**. Quando o quadro passa um card de um papel para outro, uma figura leva o card até a próxima mesa. **Motion** desliga essa animação (fica salvo no navegador); a opção de reduzir movimento do sistema também desliga. Clique numa mesa para ver o papel: uma linha por instância com o projeto, o editor, o modelo (ou *not reported by* o editor), o card em que trabalha, o que está fazendo agora e há quanto tempo roda, além dos cards que ele segura enquanto está parado.
+**Equipe.** Uma mesa por papel dos projetos em vista, inclusive papéis próprios, cada um com a sua cor. Uma figura senta na mesa enquanto o papel trabalha e sai quando termina. Várias instâncias de um papel ao mesmo tempo (dois subagentes `dev` em paralelo) aparecem como **×2**. Quando o quadro passa um card de um papel para outro, uma figura leva o card até a próxima mesa se a animação estiver ativa (`prefers-reduced-motion` desliga o caminhar). Clique numa mesa para ver o papel: uma linha por instância com o projeto, o editor, o modelo (ou *not reported by* o editor), o card em que trabalha, o que está fazendo agora e há quanto tempo roda, além dos cards que ele segura enquanto está parado.
 **Quadro.** As colunas `backlog → todo → doing → review → qa → done`, preenchidas e movidas pelos papéis (veja [O quadro anda sozinho](#o-quadro-anda-sozinho)). Cada card mostra o projeto, o id e o título, o papel que está com ele, `↩ 1` quando foi devolvido, o número de critérios de aceite e de comentários, e os tokens gastos nele. Um ponto marca os cards em trabalho agora. **Done** mostra os cinco últimos; **Show all** mostra o resto. Cards cancelados ficam riscados em `done`.
 Clique num card para ver o caminho dele: um fluxograma com uma caixa por coluna por onde passou, setas entre elas e setas de volta com *QA rejected*, *Security found problems* ou *Review sent it back*. Cada caixa mostra quem trabalhou ali, os editores, os modelos, os tokens e o tempo. Clique numa caixa para ver cada passagem pela coluna: quem moveu o card para lá e por quê, quem trabalhou, os modelos com os tokens, os comentários escritos ali e como saiu. Cards de antes da 0.11 não têm registro por passagem: uma coluna visitada uma vez usa os totais da etapa, e uma coluna visitada várias vezes mostra os totais, marcados *totals, recorded before 0.11*. Abaixo do fluxograma, seções fechadas guardam a descrição, os critérios de aceite, os tokens por modelo, os comentários e o histórico bruto.
 **Atividade.** **Live** mostra os turnos rodando agora: editor, projeto, papéis, o que o agente está fazendo e a contagem de comandos, edições e erros. Clique numa linha para ver o prompt, os modelos e uma linha do tempo. Um turno que terminou fica 25 segundos, apagado, e depois vai para **History**. Quando nada roda, o Live avisa. **History** lista os turnos terminados (prompt, papéis, duração, contagens, tokens) e os marcos recentes: prompts, papéis começando e terminando, veredictos, cards movidos, erros e esperas. **Raw log** mostra todos os eventos. O botão de pausa congela a lista; os eventos novos esperam até você retomar. Um filtro escolhe os editores mostrados. No celular, **Board** e **Activity** são duas abas.

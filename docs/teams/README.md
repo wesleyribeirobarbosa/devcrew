@@ -21,4 +21,4 @@ Cada **painel** no dashboard usa um **template de time** versionado neste reposi
 devcrew init --team product-design .
 ```
 
-O `panelId` é definido no hub ou na migração automática. Ver [ADR 001](../adr/001-panels-and-i18n.md).
+O `panelId` é definido no hub ou na migração automática. Ver [ADR 001](../adr/001-panels-and-i18n.md) e o [guia do hub](../hub.md).
