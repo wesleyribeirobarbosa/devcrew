@@ -9,13 +9,9 @@
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-05f5ff)
 ![License](https://img.shields.io/badge/license-MIT-b6ff3b)
 
-![devcrew hub: my projects inbox, team panel cards with board heatmap, and activity summary](docs/hub.png)
+![devcrew demo: three projects at once, Claude Code, Grok Build and Kiro working, cards moving through the board, QA rejecting and then passing a card](docs/demo.gif)
 
-<sub>Hub (0.13+): organize repos into team panels, then open a panel for the floor, board and activity. [Full hub guide](docs/hub.md) (PT).</sub>
-
-![devcrew demo: three projects at once, Claude Code, Grok Build and Kiro working, cards moving through the board](docs/demo.gif)
-
-<sub>Older demo GIF (multi-project board); the live UI starts at the hub above after the splash.</sub>
+<sub>Example: three projects, three editors, cards on the board, plan usage, and card details. After the splash, the live dashboard opens the [panel hub](docs/hub.md) (0.13+) to organize repos into teams.</sub>
 
 You write the roles once. devcrew turns them into subagents in all five editors, teaches them when each role is worth calling, gives them one shared board, and runs a local dashboard that shows what every agent is doing, in every editor, as it happens.
 
@@ -281,7 +277,9 @@ After the splash you always land on the **panel hub** ([guide](docs/hub.md), PT)
 | Work | Click a team card → floor, board and activity for **only** that panel’s projects. |
 | Back | **Hub** in the top bar (or the logo) returns to the hub. |
 
-![Panel dashboard: team floor, board columns, activity](docs/hub-panel.png)
+![Panel hub illustration (sample data: five teams, five IDEs, inbox projects)](docs/hub-demo.png)
+
+<sub>Illustration only: open `http://127.0.0.1:4747/?hub-demo` on localhost to preview this fake dataset; your hub shows real repos.</sub>
 
 Each panel uses one **team template**: `software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml` (or a custom panel). A project belongs to **one** panel (`panelId` in `.devcrew/config.json`). Templates live under `templates/teams/<id>/`; accountability notes are in [docs/teams/](docs/teams/README.md). Create a repo with a template: `devcrew init --team product-design .`. Decisions and migration: [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
 

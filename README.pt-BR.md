@@ -9,13 +9,9 @@
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-05f5ff)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-b6ff3b)
 
-![Hub do devcrew: inbox Meus projetos, cards de time com heatmap do quadro e resumo de atividade](docs/hub.png)
+![Demo do devcrew: três projetos ao mesmo tempo, Claude Code, Grok Build e Kiro trabalhando, cards andando pelo quadro, o QA reprovando e depois aprovando um card](docs/demo.gif)
 
-<sub>Hub (0.13+): organize repositórios em painéis de time e abra um painel para chão, quadro e atividade. [Guia completo do hub](docs/hub.md).</sub>
-
-![Demo do devcrew: três projetos ao mesmo tempo, Claude Code, Grok Build e Kiro trabalhando, cards andando pelo quadro](docs/demo.gif)
-
-<sub>GIF de demo antigo (quadro multi-projeto); a UI ao vivo começa no hub acima depois da splash.</sub>
+<sub>Exemplo: três projetos, três editores, cards no quadro, uso do plano e detalhes de um card. Depois da splash, o painel ao vivo abre o [hub de painéis](docs/hub.md) (0.13+) para organizar repositórios em times.</sub>
 
 Você escreve os papéis uma vez. O devcrew transforma esses papéis em subagentes nos cinco editores, ensina quando vale chamar cada um, dá a eles um quadro compartilhado e roda um painel local que mostra o que cada agente está fazendo, em cada editor, na hora.
 
@@ -281,7 +277,9 @@ Depois da splash você cai sempre no **hub de painéis** ([guia](docs/hub.md)). 
 | Trabalhar | Clique no card do time → chão, quadro e atividade **só** daquele painel. |
 | Voltar | **Hub** na barra (ou o logo) volta ao hub. |
 
-![Painel de um time: chão, quadro e atividade](docs/hub-panel.png)
+![Ilustração do hub (dados de exemplo: cinco times, cinco IDEs, inbox)](docs/hub-demo.png)
+
+<sub>Só ilustração: em localhost abra `http://127.0.0.1:4747/?hub-demo` para ver esse conjunto fictício; o seu hub mostra os repositórios reais.</sub>
 
 Cada painel usa um **template de time**: `software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml` (ou painel custom). Um projeto pertence a **um** painel (`panelId` em `.devcrew/config.json`). Templates em `templates/teams/<id>/`; notas de accountability em [docs/teams/](docs/teams/README.md). Novo repo: `devcrew init --team product-design .`. Decisões e migração: [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
 

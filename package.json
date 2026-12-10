@@ -3,7 +3,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "version": "0.13.3",
+  "version": "0.13.4",
   "description": "A fixed dev team of agents (PO, Tech Lead, Dev, Security, QA, Coordinator) for Claude Code, Grok Build (formerly Cursor), Kiro, Codex and Antigravity, with a self-moving board and a local dashboard that watches everything they do.",
   "keywords": [
     "claude-code",
@@ -43,7 +43,7 @@
     "docs/teams",
     "docs/hub.md",
     "docs/adr",
-    "docs/hub.png",
+    "docs/hub-demo.png",
     "docs/hub-panel.png",
     "docs/dashboard.png",
     "docs/card.png",
@@ -61,7 +61,7 @@
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && node -e \"require('fs').chmodSync('dist/cli.js',0o755)\"",
     "dev": "tsc -p tsconfig.json --watch",
-    "check:web": "node --check web/js/main.js && node --check web/js/hub.js && node --check web/js/hub-mission.js && node --check web/js/settings.js && node --check web/js/model.js && node --check web/js/view.js && node --check web/js/floor.js",
+    "check:web": "node --check web/js/main.js && node --check web/js/hub.js && node --check web/js/hub-demo.js && node --check web/js/hub-mission.js && node --check web/js/settings.js && node --check web/js/model.js && node --check web/js/view.js && node --check web/js/floor.js",
     "test": "npm run check:web && vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/cli.js serve",

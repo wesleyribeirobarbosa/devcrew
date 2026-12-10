@@ -4,6 +4,11 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.13.4] - 2026-12-10
+
+- **Docs:** README keeps the main `demo.gif`; hub guide uses an **illustration** (`docs/hub-demo.png`) from localhost `?hub-demo`, not a screenshot of real projects. Removed the old `hub.png` capture.
+- **Dashboard:** `?hub-demo` on localhost only — fake teams, inbox, IDEs and board heatmap for documentation previews (no SSE, no server writes).
+
 ## [0.13.3] - 2026-12-10
 
 - **Registry:** detect vitest sandboxes under macOS temp dirs (`/var/folders/.../T/devcrew-*`), not only Linux `/tmp` (fixes CI on `macos-latest`).

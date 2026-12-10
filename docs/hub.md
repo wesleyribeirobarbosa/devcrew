@@ -68,7 +68,7 @@ Documentação por template: [docs/teams/README.md](./teams/README.md).
 
 ## Painel (dashboard filtrado)
 
-![Painel de um time](./hub-panel.png)
+![Hub com dados de exemplo (localhost `?hub-demo`)](./hub-demo.png)
 
 ### Barra superior (duas linhas)
 
@@ -115,11 +115,15 @@ Na primeira abertura após atualizar para 0.13, painéis automáticos antigos s�
 - `POST /api/panels/:id/projects` — atribuir projeto.
 - `DELETE /api/panels/:id/projects/:projectId` — devolver ao inbox.
 
+## Ilustração (`?hub-demo`)
+
+Em **localhost**, `http://127.0.0.1:4747/?hub-demo` carrega um snapshot fictício (vários times, projetos no inbox, cinco IDEs, cards no heatmap). Serve só para documentação e capturas — não altera `~/.devcrew`.
+
 ## Capturas
 
 | Arquivo | O quê |
 | --- | --- |
-| [hub.png](./hub.png) | Hub com resumo, inbox e cards de time |
-| [hub-panel.png](./hub-panel.png) | Painel SOFTWARE: chão, quadro, atividade |
+| [hub-demo.png](./hub-demo.png) | Hub ilustrativo (dados fake via `?hub-demo`) |
+| [hub-panel.png](./hub-panel.png) | Painel filtrado: chão, quadro, atividade (exemplo real) |
 | [card.png](./card.png) | Detalhe de um card |
-| [demo.gif](./demo.gif) | Demo legada multi-projeto (pré-hub) |
+| [demo.gif](./demo.gif) | GIF do README: multi-projeto / multi-editor no quadro |

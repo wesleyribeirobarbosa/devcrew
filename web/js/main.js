@@ -3,6 +3,7 @@
 import { hooks, loadSnapshot, onProjects, pauseActivity, projectById, receive, resumeActivity, state, ui } from './model.js';
 import { $, extra, fitTop, invalidate, placePop, remeasure, renderActivity, renderAll, renderModal, renderPop, toast } from './view.js';
 import { handoff, motionOn, resetFloor } from './floor.js';
+import { hubDemoSnapshot, isHubDemo } from './hub-demo.js';
 import { hubApi, initHub, wireHub } from './hub.js';
 import { tf } from './i18n.js';
 
@@ -43,8 +44,13 @@ async function api(method, path, body) {
 }
 /** A full snapshot: on load, after a reconnect and when the list of projects changes. */
 async function load() {
-  const snap = await api('GET', '/api/state');
+  const snap = isHubDemo() ? hubDemoSnapshot() : await api('GET', '/api/state');
   loadSnapshot(snap);
+  if (isHubDemo()) {
+    try {
+      localStorage.setItem('devcrew-hub-help-seen', '1');
+    } catch {}
+  }
   // A pause keeps its moment across a snapshot: the new events are numbered again.
   if (ui.actPaused) pauseActivity();
   try {
@@ -60,6 +66,10 @@ function setConn(cls, text) {
   conn.lastChild.textContent = text;
 }
 function connect() {
+  if (isHubDemo()) {
+    setConn('live', 'demo');
+    return;
+  }
   const es = new EventSource('/api/stream');
   let first = true;
   es.addEventListener('open', () => {
