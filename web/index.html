@@ -9,6 +9,21 @@
     <script type="module" src="/js/main.js"></script>
   </head>
   <body>
+    <div class="splash" id="splash" aria-live="polite">
+      <div class="splash__logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="88" height="88">
+          <rect class="splash__sq" width="32" height="32" rx="7" fill="#0c0c14" />
+          <rect class="splash__sq" x="6" y="6" width="9" height="9" rx="2" fill="#ffb22e" />
+          <rect class="splash__sq" x="17" y="6" width="9" height="9" rx="2" fill="#8b5cff" />
+          <rect class="splash__sq" x="6" y="17" width="9" height="9" rx="2" fill="#05f5ff" />
+          <rect class="splash__sq" x="17" y="17" width="9" height="9" rx="2" fill="#b6ff3b" />
+        </svg>
+      </div>
+      <p class="splash__word">dev<b>crew</b></p>
+      <p class="splash__status" id="splash-status">Connecting to dashboard…</p>
+      <div class="splash__bar" aria-hidden="true"><i></i></div>
+    </div>
+
     <!-- 1. Top bar: one row, never wraps. Chips and gauges compact by measured width (fitTop in js/view.js). -->
     <header class="top" id="top">
       <a class="brand" href="/" aria-label="devcrew">

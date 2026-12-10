@@ -3,6 +3,10 @@
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
+
+## [0.12.5] - 2026-12-09
+- **Dashboard splash:** opening the live dashboard shows a short branded splash (logo, status line, progress bar) until the first successful API load, then fades out with a minimum display time. Skipped for `?demo`; respects `prefers-reduced-motion`.
+- **Dashboard host check:** loopback `Host` headers without an explicit port (for example `127.0.0.1` from the terminal link) are allowed again, fixing `{"error":"Forbidden host."}` on open.
 - **Release automation:** pushing a `v*` git tag runs the Release workflow, which publishes `@bytecode.std/devcrew` to npm and updates the GitHub release with `devcrew.tgz` and CHANGELOG notes. Documented trusted-publisher setup for maintainers.
 
 ## [0.12.4] - 2026-12-09

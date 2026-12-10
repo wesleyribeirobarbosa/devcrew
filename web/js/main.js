@@ -6,6 +6,31 @@ import { handoff, motionOn, resetFloor } from './floor.js';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const MOTION_KEY = 'devcrew.motion';
+const SPLASH_MIN_MS = 600;
+const SPLASH_MSGS = ['Connecting to dashboard…', 'Loading projects…', 'Syncing board…'];
+let splashStarted = 0;
+let splashTicker;
+let splashFinished = false;
+
+function startSplash() {
+  splashStarted = performance.now();
+  const el = $('#splash-status');
+  if (!el) return;
+  let i = 0;
+  splashTicker = setInterval(() => {
+    el.textContent = SPLASH_MSGS[i++ % SPLASH_MSGS.length];
+  }, 700);
+}
+function endSplash() {
+  if (splashFinished) return;
+  splashFinished = true;
+  clearInterval(splashTicker);
+  const delay = Math.max(0, SPLASH_MIN_MS - (performance.now() - splashStarted));
+  setTimeout(() => {
+    document.body.classList.add('app--ready');
+    $('#splash')?.setAttribute('aria-hidden', 'true');
+  }, delay);
+}
 hooks.invalidate = invalidate;
 hooks.handoff = handoff;
 try {
@@ -250,6 +275,7 @@ window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('chan
 setInterval(invalidate, 1000);
 
 if (DEMO) {
+  document.body.classList.add('app--ready');
   // Fake data for screenshots and UI checks: no /api call and no stream.
   extra.title = 'devcrew · demo';
   import('./demo.js').then((m) => {
@@ -257,11 +283,15 @@ if (DEMO) {
     m.start();
   });
 } else {
+  startSplash();
   renderAll();
   let told = false;
   const boot = () =>
     load()
-      .then(connect)
+      .then(() => {
+        endSplash();
+        connect();
+      })
       .catch((e) => {
         setConn('down', 'offline');
         if (!told) toast(`Could not reach the devcrew server: ${e.message}`, true);

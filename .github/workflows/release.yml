@@ -53,6 +53,7 @@ jobs:
           mv ./*.tgz devcrew.tgz
           test -s devcrew.tgz
       - name: Publish to npm
+        # Auth: npm Trusted Publisher (OIDC). Optional fallback: set repo secret NPM_TOKEN.
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
