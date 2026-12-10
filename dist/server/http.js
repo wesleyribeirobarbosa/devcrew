@@ -13,6 +13,46 @@ import { Store } from './store.js';
 import { Limits, claudeStatusLine, takeCodexLimitsChanged } from './usage.js';
 /** Projects created on their own from hook payloads stop here; `devcrew init` still registers more. */
 export const MAX_IMPLICIT_PROJECTS = 200;
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
+function parseHostHeader(header, defaultPort) {
+    if (!header)
+        return null;
+    const raw = header.trim().toLowerCase();
+    if (!raw)
+        return null;
+    if (raw.startsWith('[')) {
+        const end = raw.indexOf(']');
+        if (end < 0)
+            return null;
+        const name = raw.slice(0, end + 1);
+        const tail = raw.slice(end + 1);
+        const p = tail.startsWith(':') ? Number(tail.slice(1)) : defaultPort;
+        if (!Number.isInteger(p) || p <= 0)
+            return null;
+        return { name, port: p };
+    }
+    const colon = raw.lastIndexOf(':');
+    if (colon > 0 && raw.indexOf(':') === colon) {
+        const p = Number(raw.slice(colon + 1));
+        if (!Number.isInteger(p) || p <= 0)
+            return null;
+        return { name: raw.slice(0, colon), port: p };
+    }
+    return { name: raw, port: defaultPort };
+}
+/** Whether an HTTP Host (or Origin without scheme) is this loopback dashboard. */
+export function hostAllowed(header, port) {
+    const parsed = parseHostHeader(header, port);
+    if (!parsed || parsed.port !== port)
+        return false;
+    return LOOPBACK.has(parsed.name);
+}
+function originAllowed(origin, port) {
+    if (!origin)
+        return true;
+    const stripped = origin.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+    return hostAllowed(stripped, port);
+}
 const capLogged = new Set();
 const MIME = {
     '.html': 'text/html; charset=utf-8',
@@ -179,7 +219,6 @@ export function startServer(opts) {
             throw new HttpError(404, 'Unknown project.');
         return p;
     };
-    const allowedHosts = (port) => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
     async function body(req) {
         if (!(req.headers['content-type'] ?? '').includes('application/json'))
             throw new HttpError(415, 'Send JSON.');
@@ -225,10 +264,9 @@ export function startServer(opts) {
         try {
             const port = server.address()?.port ?? opts.port;
             // Only this machine's browser and hooks: blocks DNS rebinding and cross-site requests.
-            if (!allowedHosts(port).has(String(req.headers.host)))
+            if (!hostAllowed(req.headers.host, port))
                 throw new HttpError(403, 'Forbidden host.');
-            const origin = req.headers.origin;
-            if (origin && !allowedHosts(port).has(origin.replace(/^https?:\/\//, '')))
+            if (!originAllowed(req.headers.origin, port))
                 throw new HttpError(403, 'Forbidden origin.');
             const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
             const path = url.pathname;
@@ -241,7 +279,7 @@ export function startServer(opts) {
                 return json(res, 200, { ok: true, version: VERSION, pid: process.pid, port });
             // A newer devcrew replacing this one, or `devcrew stop`. The custom header keeps web pages out.
             if (method === 'POST' && path === '/api/shutdown') {
-                if (req.headers['x-devcrew'] !== 'shutdown' || origin)
+                if (req.headers['x-devcrew'] !== 'shutdown' || req.headers.origin)
                     throw new HttpError(403, 'Forbidden.');
                 json(res, 200, { ok: true });
                 setTimeout(() => opts.onShutdown?.(), 50);

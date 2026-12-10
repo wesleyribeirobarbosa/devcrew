@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { init } from '../src/init.js';
 import { TEMPLATES, VERSION } from '../src/paths.js';
 import { compareVersions } from '../src/daemon.js';
-import { startServer } from '../src/server/http.js';
+import { hostAllowed, startServer } from '../src/server/http.js';
 import { isolateHome, tempDir } from './helpers.js';
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -166,6 +166,16 @@ describe('server', () => {
   it('refuses other hosts, other origins and non-JSON posts', async () => {
     expect((await call('/api/state', { headers: { origin: 'http://evil.example' } })).status).toBe(403);
     expect((await call('/api/hook', { method: 'POST', body: 'a=b', headers: { 'content-type': 'application/x-www-form-urlencoded' } })).status).toBe(415);
+  });
+
+  it('allows loopback Host headers with or without the port', () => {
+    expect(hostAllowed(`127.0.0.1:${port}`, port)).toBe(true);
+    expect(hostAllowed('127.0.0.1', port)).toBe(true);
+    expect(hostAllowed(`localhost:${port}`, port)).toBe(true);
+    expect(hostAllowed('localhost', port)).toBe(true);
+    expect(hostAllowed(`[::1]:${port}`, port)).toBe(true);
+    expect(hostAllowed('evil.example', port)).toBe(false);
+    expect(hostAllowed(`127.0.0.1:${port + 1}`, port)).toBe(false);
   });
 });
 
