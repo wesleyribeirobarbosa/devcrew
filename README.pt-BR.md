@@ -365,28 +365,47 @@ ou:
 devcrew update
 ```
 
-## Publicar no npm (mantenedores)
+## Releases (mantenedores)
 
-Não publique pela CI sem decisão explícita. Primeira publicação típica:
+Publicar uma versão atualiza **npm e GitHub juntos**. Envie uma tag git igual ao `version` do `package.json`:
 
-1. Crie uma conta em https://www.npmjs.com/signup (pule se já tiver).
-2. Autentique: `npm login` e confira com `npm whoami`.
-3. Confirme o nome com escopo: `npm view @bytecode.std/devcrew version` deve dar 404 até a primeira publicação.
-4. Com a árvore limpa: `npm ci && npm test && npm run build`.
-5. Dry-run do tarball: `npm pack --dry-run`.
-6. Publique: `npm publish` (`publishConfig.access` no `package.json` já é `public` para este pacote com escopo).
-
-Releases seguintes: suba o SemVer no `package.json` e no [CHANGELOG.md](CHANGELOG.md), depois `npm version patch` (ou `minor` / `major`), `npm publish`, e envie a tag git. O workflow de release no GitHub pode continuar anexando `devcrew.tgz` para quem instala pelas releases.
-
-## Releases
-
-Toda mudança que vai para o ar ganha uma release: suba a `version` no `package.json`, adicione a entrada no [CHANGELOG.md](CHANGELOG.md), faça o commit e crie a tag:
+1. Suba o `version` no `package.json`.
+2. Escreva as notas dessa versão no [CHANGELOG.md](CHANGELOG.md).
+3. Commit na `main` e push.
+4. Crie e envie a tag:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.12.5
+git push origin v0.12.5
 ```
 
-O workflow de release roda os testes, confere se a tag bate com o `package.json` e publica a release com a entrada do changelog e o `devcrew.tgz`.
+O [workflow Release](.github/workflows/release.yml) então:
+
+- roda as mesmas checagens da CI (typecheck, `dist/` atualizado, testes, smoke da CLI);
+- publica **`@bytecode.std/devcrew`** no [registry npm](https://www.npmjs.com/package/@bytecode.std/devcrew) (pula se essa versão já existir);
+- cria ou atualiza a **release no GitHub** da tag com o trecho do CHANGELOG e o **`devcrew.tgz`**.
+
+Quem usa npm atualiza com `devcrew update` ou `npm install -g @bytecode.std/devcrew@latest` depois da release.
+
+### Configuração única no npm (publicação automática)
+
+Configure uma vez em https://www.npmjs.com/package/@bytecode.std/devcrew → **Settings** → **Trusted publishers** → **GitHub Actions**:
+
+| Campo | Valor |
+| --- | --- |
+| Organization or user | `wesleyribeirobarbosa` |
+| Repository | `devcrew` |
+| Workflow filename | `release.yml` |
+
+Permita **publish direto** (`npm publish`) nesse workflow. Com trusted publishing, o workflow usa OIDC (sem token de longa duração). O job instala npm CLI 11+ no runner.
+
+**Plano B:** crie o secret `NPM_TOKEN` no repositório (token granular com publish + bypass 2FA em `@bytecode.std/devcrew`) se o trusted publisher ainda não estiver configurado.
+
+Publicação manual da sua máquina só em emergência:
+
+```bash
+npm ci && npm test && npm run build && npm publish --access public
+```
 
 ## Desenvolvimento
 

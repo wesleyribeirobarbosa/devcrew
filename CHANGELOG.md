@@ -2,6 +2,9 @@
 
 All notable changes to devcrew. Versions follow [semantic versioning](https://semver.org).
 
+## [Unreleased]
+- **Release automation:** pushing a `v*` git tag runs the Release workflow, which publishes `@bytecode.std/devcrew` to npm and updates the GitHub release with `devcrew.tgz` and CHANGELOG notes. Documented trusted-publisher setup for maintainers.
+
 ## [0.12.4] - 2026-12-09
 - **Model scale-down on role calls:** `TEAM.md` tells the Coordinator to pick the best available model match first, then on quota or availability failure scale down one step at a time (`strong` → `balanced` → `light` → omit the model, session default) and retry the same role instead of cancelling it. Role templates and the README (EN and pt-BR) spell out the ladder so missing strong models never block Tech Lead, Security, QA or Designer; devcrew still never forces a model or writes model names into generated agent files.
 
