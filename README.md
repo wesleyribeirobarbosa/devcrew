@@ -56,6 +56,26 @@ Install devcrew globally: the editors start its MCP server with the `devcrew` co
 
 Tarball installs from [GitHub releases](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest) still work; set `DEVCREW_UPDATE_TARBALL=1` or point `DEVCREW_UPDATE_URL` at the GitHub releases API if you want `devcrew update` to keep using the release tarball instead of npm.
 
+### Migrating from the GitHub tarball
+
+If you previously installed with `npm install -g` and a release `.tgz` URL, switch to the npm package (recommended). Your projects (`.devcrew/`, boards, roles) and `~/.devcrew` stay as they are; only the global CLI binary changes.
+
+```bash
+npm uninstall -g devcrew
+npm install -g @bytecode.std/devcrew
+devcrew --version
+```
+
+If `npm uninstall -g devcrew` does not remove the command, also run `npm uninstall -g @bytecode.std/devcrew`, then install again. On nvm, if `devcrew` is still on your PATH, remove the stale symlink under your Node prefix (for example `~/.nvm/versions/node/<version>/bin/devcrew`) and run `npm install -g @bytecode.std/devcrew` once more.
+
+Optionally refresh every project’s editor files from the new install:
+
+```bash
+devcrew sync --all
+```
+
+Then restart your editors. From now on, use `devcrew update` or `npm install -g @bytecode.std/devcrew@latest` instead of the release tarball.
+
 To remove devcrew from every project and your machine, run `devcrew uninstall` (see [Uninstall](#uninstall)).
 
 ### Any project, any setup
