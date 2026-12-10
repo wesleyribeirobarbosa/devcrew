@@ -1,7 +1,7 @@
 /* Multi-panel hub: splash-like office preview per team template. */
 import { hubSummaryHtml, panelHeatmapHtml } from './hub-mission.js';
 import { deskSceneSvg } from './floor.js';
-import { currentLocale, loadLocale, t, tf } from './i18n.js';
+import { applyChromeI18n, currentLocale, loadLocale, t, tf } from './i18n.js';
 import {
   ago,
   esc,
@@ -692,6 +692,7 @@ export async function initHub() {
   document.getElementById('hub')?.addEventListener('change', async (ev) => {
     if (ev.target.id !== 'hub-locale') return;
     await loadLocale(ev.target.value);
+    applyChromeI18n();
     renderAll?.();
     import('./settings.js').then((m) => m.settingsOnLocaleChange?.());
   });

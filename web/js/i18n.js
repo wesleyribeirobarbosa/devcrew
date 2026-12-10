@@ -22,7 +22,53 @@ export async function loadLocale(next) {
   try {
     localStorage.setItem(LOCALE_KEY, locale);
   } catch {}
-  document.documentElement.lang = locale === 'pt' ? 'pt-BR' : 'en';
+  if (typeof document !== 'undefined') document.documentElement.lang = locale === 'pt' ? 'pt-BR' : 'en';
+}
+
+/** Inject locale strings synchronously (vitest and tooling). */
+export function useLocaleStrings(nextLocale, nextStrings) {
+  if (nextLocale === 'en' || nextLocale === 'pt') locale = nextLocale;
+  strings = nextStrings && typeof nextStrings === 'object' ? nextStrings : {};
+  if (typeof document !== 'undefined') document.documentElement.lang = locale === 'pt' ? 'pt-BR' : 'en';
+}
+
+/** Static chrome that does not re-render with the dashboard (splash host, monitor badge). */
+export function applyChromeI18n() {
+  const ro = document.getElementById('ro');
+  if (ro) {
+    ro.title = t('dash.chrome.monitorTitle');
+    const lab = ro.querySelector('.ro__l');
+    if (lab) lab.textContent = t('dash.chrome.monitorLabel');
+  }
+  const conn = document.getElementById('conn');
+  if (conn) {
+    conn.title = t('dash.conn.title');
+    const span = conn.querySelector('span');
+    if (span && !conn.classList.contains('live') && !conn.classList.contains('down')) {
+      span.textContent = t('dash.conn.connecting');
+    }
+  }
+  const hub = document.getElementById('hub');
+  if (hub) hub.setAttribute('aria-label', t('dash.chrome.hubAria'));
+  document.getElementById('chips')?.setAttribute('aria-label', t('dash.chrome.chipsAria'));
+  document.getElementById('gauges')?.setAttribute('aria-label', t('dash.chrome.gaugesAria'));
+  document.getElementById('floor')?.setAttribute('aria-label', t('dash.chrome.floorAria'));
+  document.getElementById('worktabs')?.setAttribute('aria-label', t('dash.chrome.worktabsAria'));
+  const boardPanel = document.getElementById('board-panel');
+  if (boardPanel) {
+    boardPanel.setAttribute('aria-label', t('dash.chrome.boardPanelAria'));
+    const h2 = boardPanel.querySelector('.panel__head h2');
+    if (h2) h2.textContent = t('dash.tab.board');
+  }
+  const activity = document.getElementById('activity');
+  if (activity) activity.setAttribute('aria-label', t('dash.chrome.activityPanelAria'));
+  document.getElementById('act-rail')?.setAttribute('aria-label', t('dash.chrome.actRailAria'));
+}
+
+/** Connection badge text for setConn(). */
+export function connLabel(cls) {
+  const key = { live: 'dash.conn.live', down: 'dash.conn.offline', demo: 'dash.conn.demo' }[cls];
+  return key ? t(key) : t('dash.conn.connecting');
 }
 
 export function currentLocale() {

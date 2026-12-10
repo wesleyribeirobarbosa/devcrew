@@ -7,7 +7,21 @@ import {
 } from './model.js';
 import { teamHtml } from './floor.js';
 import { renderHub } from './hub.js';
-import { t, tf } from './i18n.js';
+import { pluralLabel, t, tf } from './i18n.js';
+
+const colShort = (col) => t(`dash.col.short.${col}`);
+const colLabel = (col) => t(`hub.mcCol.${col}`);
+const dashPlural = (n, word) => {
+  const keys = DASH_PLURAL[word];
+  return keys ? pluralLabel(n, keys[0], keys[1]) : plural(n, word);
+};
+const DASH_PLURAL = {
+  prompt: ['dash.plural.prompt', 'dash.plural.prompts'],
+  'tool call': ['dash.plural.toolCall', 'dash.plural.toolCalls'],
+  edit: ['dash.plural.editNoun', 'dash.plural.edits'],
+  error: ['dash.plural.error', 'dash.plural.errors'],
+  visit: ['dash.plural.visit', 'dash.plural.visits'],
+};
 
 // ---------- helpers ----------
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -81,14 +95,26 @@ const ename = (src) => (SRC[src] ? `<span class="ename" style="--c:${SRC[src].co
 const rchip = (id, n = 1) => {
   const r = roleById(id);
   if (r) return `<span class="rchip" style="--c:${esc(r.color)}" title="${esc(r.title)}">${esc(r.short)}${n > 1 ? `×${n}` : ''}</span>`;
-  return id ? `<span class="rchip" title="${esc(id)}">${esc(id === 'devcrew' ? 'auto' : id)}${n > 1 ? `×${n}` : ''}</span>` : '';
+  return id ? `<span class="rchip" title="${esc(id)}">${esc(id === 'devcrew' ? t('dash.role.auto') : id)}${n > 1 ? `×${n}` : ''}</span>` : '';
 };
 const mchip = (m) => `<span class="mchip" title="${esc(m)}">${esc(modelName(m))}</span>`;
 const roleName = (id) => {
   const r = roleById(id);
-  return `<b style="color:${esc(r?.color ?? 'var(--muted)')}">${esc(r?.title ?? (id === 'devcrew' ? 'auto' : (id ?? 'someone')))}</b>`;
+  const fallback = id === 'devcrew' ? t('dash.role.auto') : id == null ? t('dash.role.someone') : id;
+  return `<b style="color:${esc(r?.color ?? 'var(--muted)')}">${esc(r?.title ?? fallback)}</b>`;
 };
-const tokBreakdown = (t) => `input ${fmtTokens(t.input ?? 0)} · output ${fmtTokens(t.output ?? 0)} · cache read ${fmtTokens(t.cacheRead ?? 0)} · cache write ${fmtTokens(t.cacheWrite ?? 0)}`;
+const tokBreakdown = (tok) =>
+  tf('dash.tokens.breakdown', {
+    input: fmtTokens(tok.input ?? 0),
+    output: fmtTokens(tok.output ?? 0),
+    cacheRead: fmtTokens(tok.cacheRead ?? 0),
+    cacheWrite: fmtTokens(tok.cacheWrite ?? 0),
+  });
+const turnCountsHtml = (cmd, edits, errors, tok = 0) => {
+  const err = errors ? tf('dash.act.countErr', { n: errors }) : '';
+  const tokBit = tok ? ` · ${fmtTokens(tok)}` : '';
+  return tf('dash.act.countLine', { cmd, edits, err, tok: tokBit });
+};
 function ring(pct) {
   const v = pct === null ? '' : `<circle class="ring__v" cx="10" cy="10" r="7.5" stroke-dasharray="${((clampPct(pct) / 100) * 47.12).toFixed(2)} 47.12" transform="rotate(-90 10 10)"/>`;
   return `<svg class="ring ${pct === null ? 'ring--none' : ''}" viewBox="0 0 20 20" aria-hidden="true"><circle class="ring__t" cx="10" cy="10" r="7.5"/>${v}</svg>`;
@@ -262,7 +288,11 @@ function projectsBodyHtml() {
 function meterHtml(m) {
   const pct = clampPct(m.percent);
   const amount = m.limit ? `${Math.round(m.used).toLocaleString()} / ${Math.round(m.limit).toLocaleString()} ${esc(m.unit ?? '')}` : '';
-  const reset = m.resetsAt ? `resets ${new Date(m.resetsAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '';
+  const reset = m.resetsAt
+    ? tf('dash.usage.meterResets', {
+        when: new Date(m.resetsAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+      })
+    : '';
   return `<div class="meter ${pctLevel(pct)}">
     <div class="meter__top"><span>${esc(m.label)}</span><b>${pct.toFixed(pct < 10 ? 1 : 0)}%</b></div>
     <div class="meter__bar"><i style="width:${pct}%"></i></div>
@@ -278,41 +308,51 @@ function usageDetailHtml(g, u) {
   const lim = g.lim;
   const scope = currentProject() ? ` · ${esc(currentProject().name)}` : '';
   const models = u.models.length
-    ? u.models.map(([m, a]) => `<div class="urow">${mchip(m)}<span>${a.tokens ? `${fmtTokens(a.tokens)} tokens · ` : ''}${plural(a.sessions, 'session')}</span></div>${a.tokens ? `<div class="usub">${tokBreakdown(a)}</div>` : ''}`).join('')
-    : `<div class="urow muted">${u.sessions ? `${plural(u.sessions, 'session')}, model not reported yet` : 'no sessions'}</div>`;
+    ? u.models
+        .map(
+          ([m, a]) =>
+            `<div class="urow">${mchip(m)}<span>${a.tokens ? `${fmtTokens(a.tokens)} ${t('dash.usage.tokensWord')} · ` : ''}${plural(a.sessions, 'session')}</span></div>${a.tokens ? `<div class="usub">${tokBreakdown(a)}</div>` : ''}`,
+        )
+        .join('')
+    : `<div class="urow muted">${u.sessions ? esc(tf('dash.usage.sessionsNoModel', { n: plural(u.sessions, 'session') })) : esc(t('dash.usage.noSessions'))}</div>`;
   const limits = lim.meters?.length
-    ? `<div class="meters ${g.stale ? 'stale' : ''}">${lim.meters.map(meterHtml).join('')}</div>${lim.updatedAt && !g.stale ? `<p class="usub">updated ${esc(ago(lim.updatedAt))}</p>` : ''}`
-    : `<p class="note">${esc(lim.note ?? 'This editor shares no plan data.')}</p>`;
+    ? `<div class="meters ${g.stale ? 'stale' : ''}">${lim.meters.map(meterHtml).join('')}</div>${lim.updatedAt && !g.stale ? `<p class="usub">${esc(tf('dash.usage.updated', { ago: ago(lim.updatedAt) }))}</p>` : ''}`
+    : `<p class="note">${esc(lim.note ?? t('dash.usage.noPlanDataNote'))}</p>`;
   return `<div class="ue__detail" id="ue-detail-${g.src}">
     ${g.stale ? `<p class="stale-note">${ICON.warn}<span>${esc(staleText(lim))}</span></p>` : ''}
     <div class="ue__cols">
-      <div><span class="lbl">Plan limits</span>${limits}${lim.meters?.length && lim.note ? `<p class="note">${esc(lim.note)}</p>` : ''}</div>
-      <div class="umodels"><span class="lbl">Models · last 24 h${scope}</span>${models}</div>
+      <div><span class="lbl">${esc(t('dash.usage.lblPlanLimits'))}</span>${limits}${lim.meters?.length && lim.note ? `<p class="note">${esc(lim.note)}</p>` : ''}</div>
+      <div class="umodels"><span class="lbl">${esc(tf('dash.usage.lblModels24h', { scope }))}</span>${models}</div>
     </div>
   </div>`;
 }
 /** Summary first: one row per editor in an aligned grid. A click opens one row in place with the details. */
 function usageBodyHtml() {
   const list = gaugeModel();
-  if (!list.length) return '<p class="pop__empty">No editor was used in the last 24 hours.</p>';
+  if (!list.length) return `<p class="pop__empty">${esc(t('dash.usage.empty24h'))}</p>`;
   const rows = list.map((g) => ({ g, u: editorUsage(g.src) }));
   const tokens = rows.reduce((n, r) => n + r.u.models.reduce((k, [, a]) => k + a.tokens, 0), 0);
   const count = rows.reduce((n, r) => n + r.u.sessions, 0);
   const live = rows.filter((r) => r.u.live).length;
-  const head = `<p class="utotal"><span>Last 24 h${currentProject() ? ` · ${esc(currentProject().name)}` : ''}</span><b>${fmtTokens(tokens)}</b> tokens<i>·</i><b>${count}</b> ${count === 1 ? 'session' : 'sessions'}<i>·</i><b>${rows.length}</b> ${rows.length === 1 ? 'editor' : 'editors'}${live ? `, ${live} in use now` : ''}</p>
-    <div class="ue__cap" aria-hidden="true"><span>Editor</span><span>State</span><span>Model in use</span><span>Plan limits</span></div>`;
+  const scope = currentProject() ? ` · ${esc(currentProject().name)}` : '';
+  const liveBit = live ? tf('dash.usage.inUseNowList', { n: live }) : '';
+  const head = `<p class="utotal"><span>${esc(t('dash.usage.totalHead'))}${scope}</span><b>${fmtTokens(tokens)}</b> ${esc(t('dash.usage.tokensWord'))}<i>·</i><b>${count}</b> ${esc(plural(count, 'session'))}<i>·</i><b>${rows.length}</b> ${esc(plural(rows.length, 'editor'))}${liveBit}</p>
+    <div class="ue__cap" aria-hidden="true"><span>${esc(t('dash.usage.capEditor'))}</span><span>${esc(t('dash.usage.capState'))}</span><span>${esc(t('dash.usage.capModel'))}</span><span>${esc(t('dash.usage.capLimits'))}</span></div>`;
   return (
     head +
     rows
       .map(({ g, u }) => {
         const open = ui.usageOpen === g.src;
         const model = u.current ?? g.lim.model;
-        const st = g.wait ? 'waiting' : u.live ? 'in use now' : 'idle';
+        const st = g.wait ? t('dash.usage.stateWaiting') : u.live ? t('dash.usage.stateInUse') : t('dash.usage.stateIdle');
+        const rowTitle = open
+          ? t('dash.usage.hideDetails')
+          : tf('dash.usage.showDetails', { name: SRC[g.src].name });
         return `<section class="ue ${open ? 'open' : ''} ${u.live ? 'live' : ''} ${g.stale ? 'stale' : ''}" id="ue-${g.src}" style="--c:${SRC[g.src].color}">
-        <button type="button" class="ue__row" data-urow="${g.src}" data-k="ue-${g.src}" aria-expanded="${open}" ${open ? `aria-controls="ue-detail-${g.src}"` : ''} title="${open ? 'Hide the details' : `Show the limits, models and tokens of ${esc(SRC[g.src].name)}`}">
+        <button type="button" class="ue__row" data-urow="${g.src}" data-k="ue-${g.src}" aria-expanded="${open}" ${open ? `aria-controls="ue-detail-${g.src}"` : ''} title="${esc(rowTitle)}">
           <span class="ue__ed"><i class="edot" aria-hidden="true"></i><b>${esc(SRC[g.src].name)}</b></span>
-          <span class="ue__state ${g.wait ? 'wait' : u.live ? 'live' : ''}"><span${g.wait ? ' title="waiting for you"' : ''}>${st}</span>${g.stale ? `<span class="ue__stale" title="Numbers may be behind: last updated ${esc(ago(g.lim.updatedAt))}">${ICON.warn}stale</span>` : ''}</span>
-          <span class="ue__low"><span class="ue__model">${model ? mchip(model) : '<span class="muted">not reported</span>'}</span><span class="ue__lims">${g.lim.meters?.length ? g.lim.meters.map(limHtml).join('') : '<span class="ue__none">no plan data</span>'}</span></span>
+          <span class="ue__state ${g.wait ? 'wait' : u.live ? 'live' : ''}"><span${g.wait ? ` title="${esc(t('dash.usage.waitingYouTitle'))}"` : ''}>${esc(st)}</span>${g.stale ? `<span class="ue__stale" title="${esc(tf('dash.usage.staleRowTitle', { ago: ago(g.lim.updatedAt) }))}">${ICON.warn}${esc(t('dash.usage.staleBadge'))}</span>` : ''}</span>
+          <span class="ue__low"><span class="ue__model">${model ? mchip(model) : `<span class="muted">${esc(t('dash.usage.notReported'))}</span>`}</span><span class="ue__lims">${g.lim.meters?.length ? g.lim.meters.map(limHtml).join('') : `<span class="ue__none">${esc(t('dash.usage.noPlanDataShort'))}</span>`}</span></span>
           ${ICON.chevron}
         </button>
         ${open ? usageDetailHtml(g, u) : ''}
@@ -367,7 +407,6 @@ export function renderTeam() {
 }
 
 // ----- board -----
-const COL_SHORT = { backlog: 'Back', todo: 'Todo', doing: 'Doing', review: 'Rev', qa: 'QA', done: 'Done' };
 /** How long an open card has sat without any role touching it, or '' when it is recent. */
 const STALL_MS = 30 * 60 * 1000;
 function stalledFor(c, live) {
@@ -386,12 +425,17 @@ function cardHtml(c, active) {
   const who = roleById(c.assignee);
   const cls = ['card', c.status === 'cancelled' && 'cancelled', live && 'active', (ui.moved[c.key] ?? 0) > Date.now() && 'moved'].filter(Boolean).join(' ');
   return `<button type="button" class="${cls}" data-card="${esc(c.key)}" data-k="card-${esc(c.key)}" style="--p:${projectColor(c.pid)};--c:${esc(who?.color ?? 'var(--muted)')}">
-    <span class="card__id">${ui.current ? '' : `<span class="card__proj">${esc(projectById(c.pid)?.name)}</span>`}<span>${esc(c.id)}</span>${live ? '<i class="card__live" title="Being worked on right now"></i>' : ''}</span>
+    <span class="card__id">${ui.current ? '' : `<span class="card__proj">${esc(projectById(c.pid)?.name)}</span>`}<span>${esc(c.id)}</span>${live ? `<i class="card__live" title="${esc(t('dash.card.liveTitle'))}"></i>` : ''}</span>
     <span class="card__title">${esc(c.title)}</span>
-    <span class="card__meta">${c.status === 'cancelled' ? '<span class="tag tag--cancel">cancelled</span>' : c.assignee ? (live || c.status === 'done' ? rchip(c.assignee) : `<span class="rchip--held" title="With ${esc(roleById(c.assignee)?.title ?? c.assignee)}: nobody is working on it right now">with ${rchip(c.assignee)}</span>`) : ''}${stalled ? `<span class="cnt cnt--stall" title="No role has touched this card for ${esc(stalled)}">stalled · ${esc(stalled)}</span>` : ''}${c.rejections ? `<span class="cnt cnt--rej" title="Sent back ${Number(c.rejections)}×">${ICON.back}${Number(c.rejections)}</span>` : ''}${c.acceptance?.length ? `<span class="cnt" title="${Number(c.acceptance.length) === 1 ? '1 acceptance criterion' : `${Number(c.acceptance.length)} acceptance criteria`}">${ICON.check}${Number(c.acceptance.length)}</span>` : ''}${c.comments?.length ? `<span class="cnt" title="${plural(c.comments.length, 'comment')}">${ICON.comment}${Number(c.comments.length)}</span>` : ''}${tok ? `<span class="cnt cnt--tok" title="Tokens spent on this card so far (every role)">${fmtTokens(tok)}<small>tok</small></span>` : ''}</span>
+    <span class="card__meta">${c.status === 'cancelled' ? `<span class="tag tag--cancel">${esc(t('dash.card.cancelled'))}</span>` : c.assignee ? (live || c.status === 'done' ? rchip(c.assignee) : `<span class="rchip--held" title="${esc(tf('dash.card.withRoleTitle', { role: roleById(c.assignee)?.title ?? c.assignee }))}">${esc(t('dash.card.with'))} ${rchip(c.assignee)}</span>`) : ''}${stalled ? `<span class="cnt cnt--stall" title="${esc(tf('dash.card.stalledTitle', { time: stalled }))}">${esc(tf('dash.card.stalled', { time: stalled }))}</span>` : ''}${c.rejections ? `<span class="cnt cnt--rej" title="${esc(tf('dash.card.rejectionTitle', { n: Number(c.rejections) }))}">${ICON.back}${Number(c.rejections)}</span>` : ''}${c.acceptance?.length ? `<span class="cnt" title="${esc(Number(c.acceptance.length) === 1 ? t('dash.card.acceptanceOne') : tf('dash.card.acceptanceMany', { n: Number(c.acceptance.length) }))}">${ICON.check}${Number(c.acceptance.length)}</span>` : ''}${c.comments?.length ? `<span class="cnt" title="${esc(plural(c.comments.length, 'comment'))}">${ICON.comment}${Number(c.comments.length)}</span>` : ''}${tok ? `<span class="cnt cnt--tok" title="${esc(t('dash.card.tokensTitle'))}">${fmtTokens(tok)}<small>${esc(t('dash.card.tokAbbr'))}</small></span>` : ''}</span>
   </button>`;
 }
-const EMPTY = `<div class="empty"><h3>No projects yet</h3><p>Run this inside a project, then restart your editors:</p><pre><code>devcrew init</code></pre><p class="muted">Editors that already have devcrew hooks show up here as soon as they start a session.</p></div>`;
+function boardEmptyHtml() {
+  return `<div class="empty"><h3>${esc(t('dash.board.empty.title'))}</h3><p>${esc(t('dash.board.empty.p1'))}</p><pre><code>devcrew init</code></pre><p class="muted">${esc(t('dash.board.empty.p2'))}</p></div>`;
+}
+function boardWatchedHtml(p) {
+  return `<div class="empty"><h3>${esc(t('dash.board.watched.title'))}</h3><p>${esc(t('dash.board.watched.p1'))}</p><p>${esc(t('dash.board.watched.p2'))}</p><pre><code>cd ${esc(p.path)}\ndevcrew init</code></pre></div>`;
+}
 const byDate = (a, b) => String(a ?? '').localeCompare(String(b ?? ''));
 export function renderBoard() {
   const p = currentProject();
@@ -400,12 +444,12 @@ export function renderBoard() {
   if (!state.projects.length) {
     meta.textContent = '';
     setHtml($('#colnav'), '');
-    return void setHtml(board, EMPTY);
+    return void setHtml(board, boardEmptyHtml());
   }
   if (p?.watched) {
     meta.textContent = p.path;
     setHtml($('#colnav'), '');
-    return void setHtml(board, `<div class="empty"><h3>Watching only</h3><p>This folder has no devcrew team, so there is no board. The Activity panel shows what happens here.</p><p>To get the team and the board:</p><pre><code>cd ${esc(p.path)}\ndevcrew init</code></pre></div>`);
+    return void setHtml(board, boardWatchedHtml(p));
   }
   const list = cards();
   const active = activeCardKeys();
@@ -417,15 +461,18 @@ export function renderBoard() {
     col,
     cards: list.filter((c) => c.status === col || (col === 'done' && c.status === 'cancelled')).sort((a, b) => (col === 'done' ? byDate(b.updatedAt, a.updatedAt) : byDate(a.createdAt, b.createdAt))),
   }));
-  setHtml($('#colnav'), cols.map(({ col, cards }) => `<button type="button" data-colnav="${col}" data-k="cn-${col}" class="st st--${col}">${COL_SHORT[col]}<b>${cards.length}</b></button>`).join(''));
+  setHtml($('#colnav'), cols.map(({ col, cards }) => `<button type="button" data-colnav="${col}" data-k="cn-${col}" class="st st--${col}">${esc(colShort(col))}<b>${cards.length}</b></button>`).join(''));
   setHtml(
     board,
     cols
       .map(({ col, cards }) => {
         const cut = col === 'done' && !ui.showAllDone && cards.length > 5;
-        const more = col === 'done' && cards.length > 5 ? `<button type="button" class="col__more" data-act="done-all" data-k="done-all">${ui.showAllDone ? 'Show latest 5' : `Show all (${cards.length})`}</button>` : '';
-        return `<section class="col" data-col="${col}" aria-label="${col}">
-          <header class="col__head"><span class="st st--${col}">${col}</span><i>${cards.length}</i></header>
+        const more =
+          col === 'done' && cards.length > 5
+            ? `<button type="button" class="col__more" data-act="done-all" data-k="done-all">${esc(ui.showAllDone ? t('dash.board.showLatest5') : tf('dash.board.showAll', { n: cards.length }))}</button>`
+            : '';
+        return `<section class="col" data-col="${col}" aria-label="${esc(colLabel(col))}">
+          <header class="col__head"><span class="st st--${col}">${esc(colLabel(col))}</span><i>${cards.length}</i></header>
           ${(cut ? cards.slice(0, 5) : cards).map((c) => cardHtml(c, active)).join('')}${more}
         </section>`;
       })
@@ -435,6 +482,11 @@ export function renderBoard() {
 
 // ----- activity: waiting, Live (turns running now) and History (finished turns, milestones or the raw log) -----
 const TL_GROUP = { tool: 'command', 'file.edit': 'file edit' };
+function tlGroupSummary(kind, n) {
+  if (kind === 'command') return n === 1 ? t('dash.tl.oneCommand') : tf('dash.tl.nCommands', { n });
+  if (kind === 'file edit') return n === 1 ? t('dash.tl.oneFileEdit') : tf('dash.tl.nFileEdits', { n });
+  return `${n} ${kind}`;
+}
 /** Consecutive events of the same kind become one line: "14 commands", "6 file edits". */
 function groupTurn(events) {
   const out = [];
@@ -458,58 +510,58 @@ function timelineHtml(key, events) {
     .map((g) => {
       if (!g.g || g.items.length < 2) return `<li class="tl__e">${line(g.items[0])}</li>`;
       const gk = `${key}#${g.items[0].at}#${g.g}`;
-      return `<li class="tl__g"><details data-group="${esc(gk)}" ${ui.openGroups.has(gk) ? 'open' : ''}><summary><time>${clock(g.items.at(-1).at)}</time><b>${g.items.length} ${g.g}s</b><span class="tl__last">${esc(g.items.at(-1).title)}</span>${ICON.chevron}</summary><ul>${g.items.slice(-40).reverse().map((e) => `<li>${line(e)}</li>`).join('')}</ul></details></li>`;
+      return `<li class="tl__g"><details data-group="${esc(gk)}" ${ui.openGroups.has(gk) ? 'open' : ''}><summary><time>${clock(g.items.at(-1).at)}</time><b>${esc(tlGroupSummary(g.g, g.items.length))}</b><span class="tl__last">${esc(g.items.at(-1).title)}</span>${ICON.chevron}</summary><ul>${g.items.slice(-40).reverse().map((e) => `<li>${line(e)}</li>`).join('')}</ul></details></li>`;
     })
     .join('');
-  return tl ? `<ol class="tl">${tl}</ol>` : '<p class="muted">Nothing yet.</p>';
+  return tl ? `<ol class="tl">${tl}</ol>` : `<p class="muted">${esc(t('dash.tl.nothingYet'))}</p>`;
 }
 /** The story of a finished turn, as the server kept it: prompt, roles starting and finishing, errors, waits, card moves. */
 const TM_CLS = { prompt: 'prompt', error: 'fail', waiting: 'wait', card: 'move', stop: 'dim' };
 function turnTimelineHtml(t) {
   const list = [...(t.milestones ?? [])].reverse();
-  if (!list.length) return '<p class="muted">Nothing recorded.</p>';
+  if (!list.length) return `<p class="muted">${esc(t('dash.tl.nothingRecorded'))}</p>`;
   return `<ol class="tl">${list
     .map((m) => {
       const cls = m.verdict ?? TM_CLS[m.kind] ?? '';
-      const text = m.kind === 'prompt' ? `Prompt: ${m.title}` : m.kind === 'error' ? `Error: ${m.title}` : m.title;
+      const text = m.kind === 'prompt' ? tf('dash.ms.prompt', { title: m.title }) : m.kind === 'error' ? tf('dash.ms.error', { title: m.title }) : m.title;
       return `<li class="tl__e"><time>${clock(m.at)}</time>${m.role ? rchip(m.role) : ''}<span class="tl__t ${cls}">${esc(text)}</span></li>`;
     })
     .join('')}</ol>`;
 }
 const modelsHtml = (models) => {
   const list = Object.entries(models ?? {}).sort((a, b) => tokTotal(b[1]) - tokTotal(a[1]));
-  return `<div class="sd__models">${list.length ? list.map(([m, tk]) => `<span title="${esc(tokBreakdown(tk))}">${mchip(m)}${tokTotal(tk) ? `<b>${fmtTokens(tokTotal(tk))}</b>` : ''}</span>`).join('') : '<span class="muted">not reported yet</span>'}</div>`;
+  return `<div class="sd__models">${list.length ? list.map(([m, tk]) => `<span title="${esc(tokBreakdown(tk))}">${mchip(m)}${tokTotal(tk) ? `<b>${fmtTokens(tokTotal(tk))}</b>` : ''}</span>`).join('') : `<span class="muted">${esc(t('dash.session.notReportedYet'))}</span>`}</div>`;
 };
 function sessionDetailHtml(s) {
-  const t = s.turn;
+  const turn = s.turn;
   return `<div class="sd">
-    ${t ? `<div class="sd__block"><span class="lbl">Prompt</span><p class="sd__prompt">${esc(t.prompt)}</p></div>` : s.prompt ? `<div class="sd__block"><span class="lbl">Latest prompt</span><p class="sd__prompt">${esc(s.prompt)}</p></div>` : ''}
-    <div class="sd__block"><span class="lbl">Models and tokens · this session</span>${modelsHtml(s.models)}</div>
-    <div class="sd__block"><span class="lbl">Timeline of this turn · newest first</span>${timelineHtml(s.key, t?.events ?? [])}</div>
+    ${turn ? `<div class="sd__block"><span class="lbl">${esc(t('dash.session.lblPrompt'))}</span><p class="sd__prompt">${esc(turn.prompt)}</p></div>` : s.prompt ? `<div class="sd__block"><span class="lbl">${esc(t('dash.session.lblLatestPrompt'))}</span><p class="sd__prompt">${esc(s.prompt)}</p></div>` : ''}
+    <div class="sd__block"><span class="lbl">${esc(t('dash.session.lblModelsSession'))}</span>${modelsHtml(s.models)}</div>
+    <div class="sd__block"><span class="lbl">${esc(t('dash.session.lblTimelineTurn'))}</span>${timelineHtml(s.key, turn?.events ?? [])}</div>
   </div>`;
 }
 function turnDetailHtml(t) {
   const links = (t.cards ?? []).map((id) => cardByKey(cardKeyOf(t.project, id))).filter(Boolean);
   return `<div class="sd">
-    <div class="sd__block"><span class="lbl">Prompt</span><p class="sd__prompt">${esc(t.prompt)}</p></div>
-    ${links.length ? `<div class="sd__block"><span class="lbl">Cards</span><div class="held">${links.map((c) => `<button type="button" class="link" data-card="${esc(c.key)}"><b>${esc(c.id)}</b>${esc(c.title)}<span class="st st--${esc(c.status)}">${esc(c.status)}</span></button>`).join('')}</div></div>` : ''}
-    <div class="sd__block"><span class="lbl">Models and tokens · this turn</span>${modelsHtml(t.models)}</div>
-    <div class="sd__block"><span class="lbl">What happened · newest first</span>${turnTimelineHtml(t)}</div>
+    <div class="sd__block"><span class="lbl">${esc(t('dash.session.lblPrompt'))}</span><p class="sd__prompt">${esc(t.prompt)}</p></div>
+    ${links.length ? `<div class="sd__block"><span class="lbl">${esc(t('dash.session.lblCards'))}</span><div class="held">${links.map((c) => `<button type="button" class="link" data-card="${esc(c.key)}"><b>${esc(c.id)}</b>${esc(c.title)}<span class="st st--${esc(c.status)}">${esc(colLabel(c.status) || c.status)}</span></button>`).join('')}</div></div>` : ''}
+    <div class="sd__block"><span class="lbl">${esc(t('dash.session.lblModelsTurn'))}</span>${modelsHtml(t.models)}</div>
+    <div class="sd__block"><span class="lbl">${esc(t('dash.session.lblWhatHappened'))}</span>${turnTimelineHtml(t)}</div>
   </div>`;
 }
 /** One Live row. now is the clock the panel reads: the pause time while paused, so a frozen row does not tick. */
 function nowRowHtml(s, now = Date.now()) {
   const done = !isBusy(s, now);
-  const t = s.turn ?? { startedAt: s.lastAt, tools: 0, edits: 0, errors: 0, events: [] };
+  const turn = s.turn ?? { startedAt: s.lastAt, tools: 0, edits: 0, errors: 0, events: [] };
   const roles = done ? endedTurnRoles(s) : liveTurnRoles(s);
   const open = ui.openSession === s.key;
   const wait = !done && isWaiting(s, now);
-  const action = wait ? s.waiting : done ? s.action || 'Turn finished' : s.action || 'starting';
-  const time = done ? `finished · ${dur(now - (s.doneAt ?? now))} ago` : dur(now - t.startedAt);
+  const action = wait ? s.waiting : done ? s.action || t('dash.act.turnFinished') : s.action || t('dash.act.starting');
+  const time = done ? tf('dash.act.finishedAgo', { dur: dur(now - (s.doneAt ?? now)) }) : dur(now - turn.startedAt);
   return `<div class="now ${open ? 'open' : ''} ${wait ? 'wait' : ''} ${done ? 'done' : ''}">
-    <button type="button" class="now__row" data-session="${esc(s.key)}" data-k="now-${esc(s.key)}" aria-expanded="${open}" ${done ? 'title="This turn finished. It moves to History in a few seconds."' : ''}>
-      <span class="now__l1">${ename(s.source)}${ui.current ? '' : ptag(s.project)}<span class="now__roles">${roles.map((x) => rchip(x.role, x.n)).join('')}</span><span class="now__time">${time}</span>${ICON.chevron}</span>
-      <span class="now__l2"><span class="now__action" title="${esc(action)}">${esc(action)}</span><span class="now__n" title="Commands, file edits and errors in this turn">${t.tools - t.edits - t.errors} cmd · ${t.edits} edit${t.errors ? ` · <b>${t.errors} err</b>` : ''}</span></span>
+    <button type="button" class="now__row" data-session="${esc(s.key)}" data-k="now-${esc(s.key)}" aria-expanded="${open}" ${done ? `title="${esc(t('dash.act.turnFinishedHint'))}"` : ''}>
+      <span class="now__l1">${ename(s.source)}${ui.current ? '' : ptag(s.project)}<span class="now__roles">${roles.map((x) => rchip(x.role, x.n)).join('')}</span><span class="now__time">${esc(time)}</span>${ICON.chevron}</span>
+      <span class="now__l2"><span class="now__action" title="${esc(action)}">${esc(action)}</span><span class="now__n" title="${esc(t('dash.act.turnCountsTitle'))}">${turnCountsHtml(turn.tools - turn.edits - turn.errors, turn.edits, turn.errors)}</span></span>
     </button>
     ${open ? `<div class="now__detail">${sessionDetailHtml(s)}</div>` : ''}
   </div>`;
@@ -522,8 +574,8 @@ function turnRowHtml(t) {
   const c = t.counts ?? { commands: 0, edits: 0, errors: 0 };
   return `<div class="now turn ${open ? 'open' : ''}">
     <button type="button" class="now__row" data-turn="${esc(id)}" data-k="turn-${esc(id)}" aria-expanded="${open}">
-      <span class="now__l1">${ename(t.source)}${ui.current ? '' : ptag(t.project)}<span class="now__roles">${turnRoles(t).map((x) => rchip(x.role, x.n)).join('')}</span><span class="now__time" title="Finished at ${esc(stamp(t.endedAt))}, took ${esc(dur(t.endedAt - t.startedAt))}${t.unfinished ? ' · closed by the next prompt' : ''}">${esc(stampShort(t.endedAt))} · ${dur(t.endedAt - t.startedAt)}</span>${ICON.chevron}</span>
-      <span class="now__l2"><span class="now__action turn__prompt" title="${esc(t.prompt)}">${esc(t.prompt)}</span><span class="now__n" title="Commands, file edits, errors and tokens of this turn">${c.commands - c.errors} cmd · ${c.edits} edit${c.errors ? ` · <b>${c.errors} err</b>` : ''}${tok ? ` · ${fmtTokens(tok)}` : ''}</span></span>
+      <span class="now__l1">${ename(t.source)}${ui.current ? '' : ptag(t.project)}<span class="now__roles">${turnRoles(t).map((x) => rchip(x.role, x.n)).join('')}</span><span class="now__time" title="${esc(tf('dash.act.finishedAtTitle', { stamp: stamp(t.endedAt), dur: dur(t.endedAt - t.startedAt), extra: t.unfinished ? t('dash.act.closedByNextPrompt') : '' }))}">${esc(stampShort(t.endedAt))} · ${esc(dur(t.endedAt - t.startedAt))}</span>${ICON.chevron}</span>
+      <span class="now__l2"><span class="now__action turn__prompt" title="${esc(t.prompt)}">${esc(t.prompt)}</span><span class="now__n" title="${esc(t('dash.act.historyCountsTitle'))}">${turnCountsHtml(c.commands - c.errors, c.edits, c.errors, tok)}</span></span>
     </button>
     ${open ? `<div class="now__detail">${turnDetailHtml(t)}</div>` : ''}
   </div>`;
@@ -531,23 +583,26 @@ function turnRowHtml(t) {
 /** What a milestone says in one line. Returns null for events that are not milestones. */
 function msText(m) {
   // The role chip sits next to the text, so the text does not repeat the role's name.
-  const who = roleById(m.role) ? '' : `${m.role ?? 'agent'} `;
+  const who = roleById(m.role) ? '' : `${m.role ?? t('dash.plural.agent')} `;
   const id = m.card ? String(m.card).split('/').pop() : null;
-  if (m.kind === 'prompt') return { cls: 'prompt', text: `Prompt: ${m.title}` };
-  if (m.kind === 'subagent.start') return { cls: '', text: `${who}started${id ? ` on ${id}` : ''}` };
+  const cardSuffix = id ? tf('dash.ms.cardSuffix', { id }) : '';
+  if (m.kind === 'prompt') return { cls: 'prompt', text: tf('dash.ms.prompt', { title: m.title }) };
+  if (m.kind === 'subagent.start') return { cls: '', text: tf('dash.ms.subagentStart', { who, suffix: id ? tf('dash.ms.onCard', { id }) : '' }) };
   if (m.kind === 'subagent.stop') {
     const v = m.verdict ?? /VERDICT:\s*(pass|fail)/i.exec(m.detail ?? '')?.[1]?.toLowerCase();
-    return v ? { cls: v, text: `${who}verdict: ${v}${id ? ` · ${id}` : ''}` } : { cls: '', text: `${who}finished${id ? ` · ${id}` : ''}` };
+    return v
+      ? { cls: v, text: tf('dash.ms.verdict', { who, v, suffix: cardSuffix }) }
+      : { cls: '', text: tf('dash.ms.subagentFinished', { who, suffix: cardSuffix }) };
   }
   if (m.kind === 'card.move') return { cls: 'move', text: m.title };
-  if (m.kind === 'tool.error') return { cls: 'fail', text: `Error: ${m.title}` };
-  if (m.kind === 'stop') return { cls: 'dim', text: 'Turn finished' };
+  if (m.kind === 'tool.error') return { cls: 'fail', text: tf('dash.ms.error', { title: m.title }) };
+  if (m.kind === 'stop') return { cls: 'dim', text: t('dash.ms.turnFinished') };
   if (m.kind === 'waiting') return { cls: 'wait', text: m.title };
   return null;
 }
 function recentHtml() {
   const list = state.milestones.filter((m) => actVisible(m) && upToPause(m)).sort((a, b) => b.at - a.at).slice(0, 60);
-  if (!list.length) return '<p class="act__empty">Nothing yet. Start a session in one of your editors.</p>';
+  if (!list.length) return `<p class="act__empty">${esc(t('dash.act.emptyMilestones'))}</p>`;
   let bucket = null;
   return list
     .map((m) => {
@@ -563,7 +618,7 @@ function recentHtml() {
 /** The complete stream: time, editor, role, kind, project, model, text. */
 function rawHtml() {
   const list = state.events.filter((e) => e.kind !== 'usage' && actVisible(e) && upToPause(e)).slice(-300).reverse();
-  if (!list.length) return '<p class="act__empty">Nothing yet.</p>';
+  if (!list.length) return `<p class="act__empty">${esc(t('dash.act.emptyRaw'))}</p>`;
   return `<ol class="feed">${list
     .map((e) => {
       const detail = e.detail && e.detail !== e.title && ['prompt', 'response', 'subagent.stop', 'stop', 'run.end', 'tool.error'].includes(e.kind);
@@ -577,16 +632,20 @@ function liveHtml() {
   const now = panelNow();
   const runningN = rows.filter((s) => isBusy(s, now)).length;
   if (!rows.length)
-    return `<div class="act__calm"><span class="act__calm-dot" aria-hidden="true"></span><h3>Nothing running right now</h3><p>Turns show up here while they run.</p><button type="button" class="btn btn--sm" data-act="act-history" data-k="calm-history">Open history</button></div>`;
-  return `<section class="act__sec act__sec--now"><h3>${runningN ? '<span class="now__pulse" aria-hidden="true"></span>' : ''}Now<i>${runningN}</i>${rows.length > runningN ? `<small>${rows.length - runningN} just finished</small>` : ''}</h3>${rows.map((s) => nowRowHtml(s, now)).join('')}</section>`;
+    return `<div class="act__calm"><span class="act__calm-dot" aria-hidden="true"></span><h3>${esc(t('dash.act.calmTitle'))}</h3><p>${esc(t('dash.act.calmHint'))}</p><button type="button" class="btn btn--sm" data-act="act-history" data-k="calm-history">${esc(t('dash.act.openHistory'))}</button></div>`;
+  const justFinished = rows.length > runningN ? tf('dash.act.justFinished', { n: rows.length - runningN }) : '';
+  return `<section class="act__sec act__sec--now"><h3>${runningN ? '<span class="now__pulse" aria-hidden="true"></span>' : ''}${esc(t('dash.act.now'))}<i>${runningN}</i>${justFinished ? `<small>${esc(justFinished)}</small>` : ''}</h3>${rows.map((s) => nowRowHtml(s, now)).join('')}</section>`;
 }
 function historyHtml() {
   if (ui.raw) return rawHtml();
   const all = historyTurns();
   const list = ui.showAllTurns ? all.slice(0, 100) : all.slice(0, 6);
-  const more = all.length > 6 ? `<button type="button" class="col__more" data-act="turns-all" data-k="turns-all">${ui.showAllTurns ? 'Show latest 6' : `Show all (${all.length})`}</button>` : '';
-  return `<section class="act__sec"><h3>Finished turns<i>${all.length}</i></h3>${list.length ? list.map(turnRowHtml).join('') + more : '<p class="act__empty">No finished turn yet.</p>'}</section>
-    <section class="act__sec"><h3>Recent<small>milestones only</small></h3>${recentHtml()}</section>`;
+  const more =
+    all.length > 6
+      ? `<button type="button" class="col__more" data-act="turns-all" data-k="turns-all">${esc(ui.showAllTurns ? t('dash.act.showLatest6') : tf('dash.act.showAllTurns', { n: all.length }))}</button>`
+      : '';
+  return `<section class="act__sec"><h3>${esc(t('dash.act.finishedTurns'))}<i>${all.length}</i></h3>${list.length ? list.map(turnRowHtml).join('') + more : `<p class="act__empty">${esc(t('dash.act.noFinishedTurn'))}</p>`}</section>
+    <section class="act__sec"><h3>${esc(t('dash.act.recent'))}<small>${esc(t('dash.act.recentMilestones'))}</small></h3>${recentHtml()}</section>`;
 }
 export function renderActivity() {
   const work = $('#work');
@@ -600,25 +659,26 @@ export function renderActivity() {
   const paused = ui.actPaused;
   setHtml($('#worktabs'), `<button type="button" role="tab" aria-selected="${ui.tab === 'board'}" data-tab="board" data-k="tab-board">${esc(t('dash.tab.board'))}</button><button type="button" role="tab" aria-selected="${ui.tab === 'activity'}" data-tab="activity" data-k="tab-activity">${esc(t('dash.tab.activity'))}<b>${now.length} ${esc(t('dash.tab.now'))}</b>${waiting.length ? `<b class="wait">${waiting.length} ${esc(t('dash.tab.waiting'))}</b>` : ''}</button>`);
   const pauseBtn = live
-    ? `<button type="button" class="iconbtn act__pause ${paused ? 'on' : ''}" data-act="act-pause" data-k="act-pause" aria-pressed="${paused}" aria-label="${paused ? 'Resume live updates' : 'Pause live updates'}" title="${paused ? 'Resume live' : 'Pause: freeze the list, new events wait'}">${paused ? ICON.play : ICON.pause}</button>`
+    ? `<button type="button" class="iconbtn act__pause ${paused ? 'on' : ''}" data-act="act-pause" data-k="act-pause" aria-pressed="${paused}" aria-label="${esc(paused ? t('dash.act.resumeLiveAria') : t('dash.act.pauseLiveAria'))}" title="${esc(paused ? t('dash.act.resumeLiveTitle') : t('dash.act.pauseLiveTitle'))}">${paused ? ICON.play : ICON.pause}</button>`
     : '';
+  const filterAria = off ? tf('dash.act.filterAriaPartial', { on: srcs.length - off, total: srcs.length }) : t('dash.act.filterAria');
   setHtml(
     $('#act-head'),
     `<h2>${esc(t('dash.activity.title'))}</h2>
-     <div class="seg" role="group" aria-label="Activity view">
-       <button type="button" class="seg__b" data-act="act-live" data-k="seg-live" aria-pressed="${live}" title="${live && !paused ? 'Live: only what runs now' : 'Back to live: what runs now'}">Live<i class="seg__dot ${live && !paused ? 'on' : ''}" aria-hidden="true"></i><b>${now.length}</b></button>
-       <button type="button" class="seg__b" data-act="act-history" data-k="seg-history" aria-pressed="${!live}" title="Everything that happened">History</button>
+     <div class="seg" role="group" aria-label="${esc(t('dash.act.segAria'))}">
+       <button type="button" class="seg__b" data-act="act-live" data-k="seg-live" aria-pressed="${live}" title="${esc(live && !paused ? t('dash.act.segLiveTitle') : t('dash.act.segLiveBackTitle'))}">${esc(t('dash.act.segLive'))}<i class="seg__dot ${live && !paused ? 'on' : ''}" aria-hidden="true"></i><b>${now.length}</b></button>
+       <button type="button" class="seg__b" data-act="act-history" data-k="seg-history" aria-pressed="${!live}" title="${esc(t('dash.act.segHistoryTitle'))}">${esc(t('dash.act.segHistory'))}</button>
      </div>
      <span class="act__gap"></span>
      ${pauseBtn}
-     <button type="button" class="btn btn--sm act__filter ${off ? 'on' : ''}" data-open="filter" data-k="act-filter" aria-haspopup="menu" aria-label="Editors shown here${off ? `: ${srcs.length - off} of ${srcs.length}` : ''}" title="Choose the editors shown here">${ICON.filter}${off ? `<span>${srcs.length - off}/${srcs.length}</span>` : ''}</button>
-     <button type="button" class="iconbtn act__collapse" data-act="activity-toggle" data-k="act-collapse" aria-label="Collapse the activity panel" title="Collapse to a rail">${ICON.panel}</button>`,
+     <button type="button" class="btn btn--sm act__filter ${off ? 'on' : ''}" data-open="filter" data-k="act-filter" aria-haspopup="menu" aria-label="${esc(filterAria)}" title="${esc(t('dash.act.filterTitle'))}">${ICON.filter}${off ? `<span>${srcs.length - off}/${srcs.length}</span>` : ''}</button>
+     <button type="button" class="iconbtn act__collapse" data-act="activity-toggle" data-k="act-collapse" aria-label="${esc(t('dash.act.collapseAria'))}" title="${esc(t('dash.act.collapseTitle'))}">${ICON.panel}</button>`,
   );
   const n = newSincePause();
   setHtml(
     $('#act-paused'),
     paused
-      ? `<span class="act__paused-t">${ICON.pause}<b>Paused</b><span>· <em>${n}</em> new event${n === 1 ? '' : 's'}</span></span>${!live && n ? `<button type="button" class="btn btn--sm" data-act="act-shownew" data-k="act-shownew">Show new</button>` : ''}<button type="button" class="btn btn--sm act__resume" data-act="act-live" data-k="act-resume">Resume live</button>`
+      ? `<span class="act__paused-t">${ICON.pause}<b>${esc(t('dash.act.paused'))}</b><span>· <em>${n}</em> ${esc(n === 1 ? t('dash.act.newEventLabelOne') : t('dash.act.newEventLabelMany'))}</span></span>${!live && n ? `<button type="button" class="btn btn--sm" data-act="act-shownew" data-k="act-shownew">${esc(t('dash.act.showNew'))}</button>` : ''}<button type="button" class="btn btn--sm act__resume" data-act="act-live" data-k="act-resume">${esc(t('dash.act.resumeLive'))}</button>`
       : '',
   );
   setHtml(
@@ -634,11 +694,17 @@ export function renderActivity() {
   setHtml(
     $('#act-foot'),
     live
-      ? `<span class="muted">Only what runs now. Finished turns move to History.</span>`
-      : `<button type="button" class="switch" role="switch" aria-checked="${ui.raw}" data-act="raw" data-k="raw"><i></i><span>Raw log</span></button><span class="muted">${ui.raw ? 'every event, unfiltered' : 'off: turns and milestones only'}</span>`,
+      ? `<span class="muted">${esc(t('dash.act.footLive'))}</span>`
+      : `<button type="button" class="switch" role="switch" aria-checked="${ui.raw}" data-act="raw" data-k="raw"><i></i><span>${esc(t('dash.act.rawLog'))}</span></button><span class="muted">${esc(ui.raw ? t('dash.act.rawOn') : t('dash.act.rawOff'))}</span>`,
   );
-  setHtml($('#act-rail'), `${ICON.panel}<span class="rail__n"><b>${now.length}</b>now</span>${waiting.length ? `<span class="rail__n wait"><b>${waiting.length}</b>waiting</span>` : ''}${paused ? `<span class="rail__n paused" title="Activity is paused">${ICON.pause}paused</span>` : ''}<span class="rail__label">Activity</span>`);
-  $('#act-rail').setAttribute('aria-label', `Open the activity panel: ${now.length} now, ${waiting.length} waiting${paused ? ', paused' : ''}`);
+  setHtml(
+    $('#act-rail'),
+    `${ICON.panel}<span class="rail__n"><b>${now.length}</b>${esc(t('dash.act.railNow'))}</span>${waiting.length ? `<span class="rail__n wait"><b>${waiting.length}</b>${esc(t('dash.act.railWaiting'))}</span>` : ''}${paused ? `<span class="rail__n paused" title="${esc(t('dash.act.railPausedTitle'))}">${ICON.pause}${esc(t('dash.act.paused'))}</span>` : ''}<span class="rail__label">${esc(t('dash.activity.title'))}</span>`,
+  );
+  $('#act-rail').setAttribute(
+    'aria-label',
+    tf('dash.act.railAria', { now: now.length, waiting: waiting.length, paused: paused ? t('dash.act.railPausedSuffix') : '' }),
+  );
 }
 
 // ----- modals: role, card (flow chart), session -----
@@ -652,8 +718,13 @@ export function renderModal() {
     ui.modal = null;
     return void setHtml(root, '');
   }
-  const back = m.back ? `<button type="button" class="btn btn--sm modal__back" data-act="modal-back" data-k="modal-back">← ${esc(roleById(m.back.id)?.title ?? 'Back')}</button>` : '';
-  setHtml($('#modal-head'), `${back}<div class="modal__titles">${view.head}</div><button type="button" class="iconbtn" data-close-modal data-k="modal-close" aria-label="Close">${ICON.close}</button>`);
+  const back = m.back
+    ? `<button type="button" class="btn btn--sm modal__back" data-act="modal-back" data-k="modal-back">← ${esc(roleById(m.back.id)?.title ?? t('dash.common.back'))}</button>`
+    : '';
+  setHtml(
+    $('#modal-head'),
+    `${back}<div class="modal__titles">${view.head}</div><button type="button" class="iconbtn" data-close-modal data-k="modal-close" aria-label="${esc(t('dash.common.close'))}">${ICON.close}</button>`,
+  );
   setHtml($('#modal-body'), view.body);
   if (fresh) $('#modal-box').focus();
 }
@@ -665,32 +736,39 @@ function roleModal(m) {
   const rows = list
     .map((i) => {
       const c = i.card && cardByKey(i.card);
-      const task = c ? `<button type="button" class="link" data-card="${esc(c.key)}" data-from-role="${esc(r.id)}"><b>${esc(c.id)}</b>${esc(c.title)}</button>` : `<span class="muted">${esc(i.s.turn?.prompt ?? i.s.last ?? 'no card')}</span>`;
-      const model = i.model ? mchip(i.model) : `<span class="muted">not reported by ${esc(srcName(i.s.source))}</span>`;
-      return `<tr><td data-l="Project">${ptag(i.s.project)}</td><td data-l="Editor">${ename(i.s.source)}</td><td data-l="Model">${model}</td><td data-l="Task">${task}</td><td data-l="Doing now" class="mono">${esc(doingNow(i))}</td><td data-l="Running for" class="mono num">${dur(Date.now() - i.startedAt)}</td></tr>`;
+      const task = c
+        ? `<button type="button" class="link" data-card="${esc(c.key)}" data-from-role="${esc(r.id)}"><b>${esc(c.id)}</b>${esc(c.title)}</button>`
+        : `<span class="muted">${esc(i.s.turn?.prompt ?? i.s.last ?? t('dash.roleModal.noCard'))}</span>`;
+      const model = i.model ? mchip(i.model) : `<span class="muted">${esc(tf('dash.roleModal.notReportedBy', { editor: srcName(i.s.source) }))}</span>`;
+      return `<tr><td data-l="${esc(t('dash.roleModal.thProject'))}">${ptag(i.s.project)}</td><td data-l="${esc(t('dash.roleModal.thEditor'))}">${ename(i.s.source)}</td><td data-l="${esc(t('dash.roleModal.thModel'))}">${model}</td><td data-l="${esc(t('dash.roleModal.thTask'))}">${task}</td><td data-l="${esc(t('dash.roleModal.thDoing'))}" class="mono">${esc(doingNow(i))}</td><td data-l="${esc(t('dash.roleModal.thRunning'))}" class="mono num">${dur(Date.now() - i.startedAt)}</td></tr>`;
     })
     .join('');
   const busyKeys = new Set(list.map((i) => i.card));
   const held = st.held.filter((c) => !busyKeys.has(c.key));
   const table = list.length
-    ? `<div class="tablewrap"><table class="itable"><thead><tr><th>Project</th><th>Editor</th><th>Model</th><th>Task</th><th>Doing now</th><th>Running for</th></tr></thead><tbody>${rows}</tbody></table></div>`
-    : `<p class="modal__none">${r.main ? 'The main agent is not working on its own in any session right now.' : 'No instance of this role is working right now.'}</p>`;
+    ? `<div class="tablewrap"><table class="itable"><thead><tr><th>${esc(t('dash.roleModal.thProject'))}</th><th>${esc(t('dash.roleModal.thEditor'))}</th><th>${esc(t('dash.roleModal.thModel'))}</th><th>${esc(t('dash.roleModal.thTask'))}</th><th>${esc(t('dash.roleModal.thDoing'))}</th><th>${esc(t('dash.roleModal.thRunning'))}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<p class="modal__none">${esc(r.main ? t('dash.roleModal.noneMain') : t('dash.roleModal.noneRole'))}</p>`;
+  const headStatus = st.n ? tf('dash.roleModal.headActive', { n: st.n }) : t('dash.roleModal.headIdle');
   return {
-    head: `<p class="modal__sub"><span class="rchip" style="--c:${esc(r.color)}">${esc(r.short)}</span>${esc(st.text)}</p><h3 id="modal-title">${esc(r.title)} · ${st.n ? `${st.n} active` : 'idle'}</h3>`,
-    body: `<div><span class="lbl">${r.main ? 'Sessions where the main agent is working on its own' : 'Instances running right now'}</span>${table}</div>
+    head: `<p class="modal__sub"><span class="rchip" style="--c:${esc(r.color)}">${esc(r.short)}</span>${esc(st.text)}</p><h3 id="modal-title">${esc(r.title)} · ${esc(headStatus)}</h3>`,
+    body: `<div><span class="lbl">${esc(r.main ? t('dash.roleModal.lblMainSessions') : t('dash.roleModal.lblInstances'))}</span>${table}</div>
       <div class="facts">
-        <div class="facts__wide"><span class="lbl">Cards it holds while idle</span>${held.length ? `<div class="held">${held.map((c) => `<button type="button" class="link" data-card="${esc(c.key)}" data-from-role="${esc(r.id)}">${ptag(projectById(c.pid)?.path)}<b>${esc(c.id)}</b>${esc(c.title)}<span class="st st--${esc(c.status)}">${esc(c.status)}</span></button>`).join('')}</div>` : '<span class="muted">none</span>'}</div>
-        <div><span class="lbl">Last seen</span><b>${st.n ? 'now' : st.last ? ago(st.last.at) : 'not yet'}</b></div>
-        <div><span class="lbl">Recommended model level</span><b>${esc(r.level ?? (r.main ? 'your session model' : 'not set'))}</b></div>
-        <div><span class="lbl">Edits code</span><b>${esc(r.edits)}</b></div>
+        <div class="facts__wide"><span class="lbl">${esc(t('dash.roleModal.lblHeldCards'))}</span>${held.length ? `<div class="held">${held.map((c) => `<button type="button" class="link" data-card="${esc(c.key)}" data-from-role="${esc(r.id)}">${ptag(projectById(c.pid)?.path)}<b>${esc(c.id)}</b>${esc(c.title)}<span class="st st--${esc(c.status)}">${esc(colLabel(c.status) || c.status)}</span></button>`).join('')}</div>` : `<span class="muted">${esc(t('dash.roleModal.none'))}</span>`}</div>
+        <div><span class="lbl">${esc(t('dash.roleModal.lblLastSeen'))}</span><b>${st.n ? esc(t('dash.roleModal.now')) : st.last ? esc(ago(st.last.at)) : esc(t('dash.roleModal.notYet'))}</b></div>
+        <div><span class="lbl">${esc(t('dash.roleModal.lblModelLevel'))}</span><b>${esc(r.level ?? (r.main ? t('dash.roleModal.sessionModel') : t('dash.roleModal.notSet')))}</b></div>
+        <div><span class="lbl">${esc(t('dash.roleModal.lblEditsCode'))}</span><b>${esc(r.edits)}</b></div>
       </div>`,
   };
 }
 function sessionModal(m) {
   const s = state.sessions.get(m.id);
   if (!s) return null;
+  const sub = isBusy(s)
+    ? t('dash.sessionModal.turnInProgress')
+    : tf('dash.sessionModal.lastActivity', { ago: ago(s.lastAt) });
+  const stats = `${sub} · ${dashPlural(s.prompts, 'prompt')} · ${dashPlural(s.tools, 'tool call')} · ${dashPlural(s.edits, 'edit')} · ${dashPlural(s.errors, 'error')}`;
   return {
-    head: `<p class="modal__sub">${edot(s.source)}${ptag(s.project)}<span>${isBusy(s) ? 'turn in progress' : `last activity ${ago(s.lastAt)}`} · ${plural(s.prompts, 'prompt')} · ${plural(s.tools, 'tool call')} · ${plural(s.edits, 'edit')} · ${plural(s.errors, 'error')}</span></p><h3 id="modal-title">${esc(srcName(s.source))} session</h3>`,
+    head: `<p class="modal__sub">${edot(s.source)}${ptag(s.project)}<span>${esc(stats)}</span></p><h3 id="modal-title">${esc(tf('dash.sessionModal.title', { editor: srcName(s.source) }))}</h3>`,
     body: sessionDetailHtml(s),
   };
 }
@@ -768,7 +846,7 @@ function flowLayout(flow, W) {
   }
   return { vertical, rects, width, height, svg: `<svg class="flow__svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${svg.join('')}</svg>` };
 }
-const LEGACY = 'totals, recorded before 0.11';
+const legacyNote = () => t('dash.flow.legacyNote');
 function flowChartHtml(card, flow, W, sel) {
   const L = flowLayout(flow, W);
   const live = activeCardKeys().has(card.key);
@@ -781,48 +859,66 @@ function flowChartHtml(card, flow, W, sel) {
       const models = Object.keys(n.models);
       const roles = n.roles.length ? n.roles : [COL_OWNER[n.stage]].filter(Boolean);
       const inner = end
-        ? `<span class="fnode__head"><b>${esc(n.stage)}</b><time title="${stamp(lastV.at)}">${stampShort(lastV.at)}</time></span>
-           <span class="fnode__who">${rchip(lastV.by)}<span class="muted">${n.stage === 'done' ? 'closed it' : 'cancelled it'}</span></span>
+        ? `<span class="fnode__head"><b>${esc(colLabel(n.stage) || n.stage)}</b><time title="${stamp(lastV.at)}">${stampShort(lastV.at)}</time></span>
+           <span class="fnode__who">${rchip(lastV.by)}<span class="muted">${esc(n.stage === 'done' ? t('dash.flow.closedIt') : t('dash.flow.cancelledIt'))}</span></span>
            <span class="fnode__models">${esc(lastV.note ?? '')}</span>
-           <span class="fnode__nums">total <b>${dur(flow.total)}</b> · <b>${fmtTokens(cardTokens(card))}</b> tok</span>`
-        : `<span class="fnode__head"><b>${esc(n.stage)}</b>${n.visits.length > 1 ? `<i>${n.visits.length} visits</i>` : ''}${cur ? `<i class="now">${live ? 'working' : 'here now'}</i>` : ''}<time title="${stamp(n.visits[0].at)}">${stampShort(n.visits[0].at)}</time></span>
-           <span class="fnode__who">${roles.map((x) => rchip(x)).join('')}${n.srcs.map(edot).join('')}${n.roles.length ? '' : '<span class="muted">no work recorded</span>'}</span>
-           <span class="fnode__models"${n.legacy ? ` title="Tokens and models are the ${LEGACY}"` : ''}>${models.length ? esc(models.map(modelName).join(', ')) : 'no model reported'}</span>
-           <span class="fnode__nums"><b>${fmtTokens(n.tokens)}</b> tok${n.legacy ? ' <span class="muted">(totals)</span>' : ''} · <b>${dur(n.time)}</b></span>`;
-      return `<button type="button" class="fnode st--${esc(n.stage)} ${end ? 'end' : ''} ${cur ? 'cur' : ''} ${cur && live ? 'live' : ''} ${sel === n.stage ? 'sel' : ''}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px" data-node="${esc(n.stage)}" data-k="fn-${esc(n.stage)}" aria-pressed="${sel === n.stage}" title="Show the details of this stage">${inner}</button>`;
+           <span class="fnode__nums">${esc(t('dash.flow.total'))} <b>${dur(flow.total)}</b> · <b>${fmtTokens(cardTokens(card))}</b> ${esc(t('dash.card.tokAbbr'))}</span>`
+        : `<span class="fnode__head"><b>${esc(colLabel(n.stage) || n.stage)}</b>${n.visits.length > 1 ? `<i>${esc(tf('dash.flow.nVisits', { n: n.visits.length }))}</i>` : ''}${cur ? `<i class="now">${esc(live ? t('dash.flow.working') : t('dash.flow.hereNow'))}</i>` : ''}<time title="${stamp(n.visits[0].at)}">${stampShort(n.visits[0].at)}</time></span>
+           <span class="fnode__who">${roles.map((x) => rchip(x)).join('')}${n.srcs.map(edot).join('')}${n.roles.length ? '' : `<span class="muted">${esc(t('dash.flow.noWork'))}</span>`}</span>
+           <span class="fnode__models"${n.legacy ? ` title="${esc(tf('dash.flow.legacyTitle', { note: legacyNote() }))}"` : ''}>${models.length ? esc(models.map(modelName).join(', ')) : esc(t('dash.flow.noModel'))}</span>
+           <span class="fnode__nums"><b>${fmtTokens(n.tokens)}</b> ${esc(t('dash.card.tokAbbr'))}${n.legacy ? ` <span class="muted">${esc(t('dash.flow.totalsParen'))}</span>` : ''} · <b>${dur(n.time)}</b></span>`;
+      return `<button type="button" class="fnode st--${esc(n.stage)} ${end ? 'end' : ''} ${cur ? 'cur' : ''} ${cur && live ? 'live' : ''} ${sel === n.stage ? 'sel' : ''}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px" data-node="${esc(n.stage)}" data-k="fn-${esc(n.stage)}" aria-pressed="${sel === n.stage}" title="${esc(t('dash.flow.stageTitle'))}">${inner}</button>`;
     })
     .join('');
-  return `<div class="flow ${L.vertical ? 'v' : 'h'}" style="width:${L.width}px;height:${L.height}px" role="group" aria-label="Journey of ${esc(card.id)}: ${esc(flow.path)}">${L.svg}${nodes}</div>`;
+  return `<div class="flow ${L.vertical ? 'v' : 'h'}" style="width:${L.width}px;height:${L.height}px" role="group" aria-label="${esc(tf('dash.flow.chartAria', { id: card.id, path: flow.path }))}">${L.svg}${nodes}</div>`;
 }
 const commentHtml = (c) => `<article class="comment"><header>${roleName(canonRole(c.author))}<span>${esc(new Date(c.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span></header><p>${esc(c.text)}</p></article>`;
 function modelRowsHtml(models) {
   const list = Object.entries(models ?? {}).sort((a, b) => tokTotal(b[1]) - tokTotal(a[1]));
-  return list.length ? list.map(([m, t]) => `<div class="urow">${mchip(m)}<span>${fmtTokens(tokTotal(t))} tokens</span></div><div class="usub">${tokBreakdown(t)}</div>`).join('') : '<span class="muted">no model reported</span>';
+  return list.length
+    ? list
+        .map(
+          ([m, tok]) =>
+            `<div class="urow">${mchip(m)}<span>${fmtTokens(tokTotal(tok))} ${esc(t('dash.usage.tokensWord'))}</span></div><div class="usub">${tokBreakdown(tok)}</div>`,
+        )
+        .join('')
+    : `<span class="muted">${esc(t('dash.flow.noModel'))}</span>`;
 }
 /** Everything about one stage: who moved the card there and why, who worked, what was written, how it left. */
 function nodeDetailHtml(flow, stage) {
   const n = flow.nodes.find((x) => x.stage === stage);
-  if (!n) return '<p class="fdetail__hint">Select a stage in the chart to see who moved the card there and why, what was written at that step, and its models and tokens.</p>';
+  if (!n) return `<p class="fdetail__hint">${esc(t('dash.flow.selectStage'))}</p>`;
   const end = stage === 'done' || stage === 'cancelled';
   const visits = n.visits
     .map((v, k) => {
       const back = v.exit && flow.nodes.findIndex((x) => x.stage === v.exit.to) < flow.nodes.findIndex((x) => x.stage === stage);
-      const worked = v.work.roles.length ? `${v.work.roles.map((x) => rchip(x)).join('')}${v.work.editors.map(ename).join('')}` : n.legacy && !v.hasWork ? `<span class="muted">${LEGACY}: see the stage totals</span>` : '<span class="muted">nobody yet</span>';
-      const models = n.legacy && !v.hasWork ? `<span class="muted">${LEGACY}: see the stage totals</span>` : modelRowsHtml(v.work.models);
+      const legacySee = `<span class="muted">${esc(tf('dash.flow.legacySeeTotals', { note: legacyNote() }))}</span>`;
+      const worked = v.work.roles.length
+        ? `${v.work.roles.map((x) => rchip(x)).join('')}${v.work.editors.map(ename).join('')}`
+        : n.legacy && !v.hasWork
+          ? legacySee
+          : `<span class="muted">${esc(t('dash.flow.nobodyYet'))}</span>`;
+      const models = n.legacy && !v.hasWork ? legacySee : modelRowsHtml(v.work.models);
+      const visitPrefix = n.visits.length > 1 ? tf('dash.flow.visitStep', { visit: k + 1, step: v.i + 1 }) : tf('dash.flow.stepOnly', { step: v.i + 1 });
+      const timeEnd = end ? '' : ` → ${v.exit ? stamp(v.end) : t('dash.flow.now')} · ${dur(v.end - v.at)}`;
       return `<article class="visit">
-        <header><b>${n.visits.length > 1 ? `Visit ${k + 1} · ` : ''}step ${v.i + 1}</b><span>${stamp(v.at)}${end ? '' : ` → ${v.exit ? stamp(v.end) : 'now'} · ${dur(v.end - v.at)}`}</span></header>
+        <header><b>${esc(visitPrefix)}</b><span>${stamp(v.at)}${timeEnd}</span></header>
         <dl>
-          <dt>${v.from ? 'Moved here' : 'Created'}</dt><dd>${v.from ? `from <span class="st st--${esc(v.from)}">${esc(v.from)}</span> ` : ''}by ${roleName(v.by)}${v.note ? ` · ${esc(v.note)}` : ''}</dd>
-          ${end ? '' : `<dt>Worked here</dt><dd>${worked}</dd>
-          <dt>Models</dt><dd class="models">${models}</dd>`}
-          <dt>Written here</dt><dd>${v.comments.length ? `<div class="comments">${v.comments.map(commentHtml).join('')}</div>` : '<span class="muted">no comments at this step</span>'}</dd>
-          ${v.exit ? `<dt>Left</dt><dd class="${back ? 'rej' : ''}">${back ? 'sent back ' : ''}to <span class="st st--${esc(v.exit.to)}">${esc(v.exit.to)}</span> by ${roleName(v.exit.by)}${v.exit.note ? ` · ${esc(v.exit.note)}` : ''}</dd>` : ''}
+          <dt>${esc(v.from ? t('dash.flow.movedHere') : t('dash.flow.created'))}</dt><dd>${v.from ? `${esc(t('dash.flow.from'))} <span class="st st--${esc(v.from)}">${esc(colLabel(v.from) || v.from)}</span> ` : ''}${esc(t('dash.flow.by'))} ${roleName(v.by)}${v.note ? ` · ${esc(v.note)}` : ''}</dd>
+          ${end ? '' : `<dt>${esc(t('dash.flow.workedHere'))}</dt><dd>${worked}</dd>
+          <dt>${esc(t('dash.flow.models'))}</dt><dd class="models">${models}</dd>`}
+          <dt>${esc(t('dash.flow.writtenHere'))}</dt><dd>${v.comments.length ? `<div class="comments">${v.comments.map(commentHtml).join('')}</div>` : `<span class="muted">${esc(t('dash.flow.noCommentsStep'))}</span>`}</dd>
+          ${v.exit ? `<dt>${esc(t('dash.flow.left'))}</dt><dd class="${back ? 'rej' : ''}">${back ? `${esc(t('dash.flow.sentBack'))} ` : ''}${esc(t('dash.flow.to'))} <span class="st st--${esc(v.exit.to)}">${esc(colLabel(v.exit.to) || v.exit.to)}</span> ${esc(t('dash.flow.by'))} ${roleName(v.exit.by)}${v.exit.note ? ` · ${esc(v.exit.note)}` : ''}</dd>` : ''}
         </dl>
       </article>`;
     })
     .join('');
-  const legacy = n.legacy ? `<div class="visit"><header><b>Stage totals</b><span>${LEGACY}</span></header><dl><dt>Worked here</dt><dd>${n.roles.map((x) => rchip(x)).join('') || '<span class="muted">not recorded</span>'}</dd><dt>Models</dt><dd class="models">${modelRowsHtml(n.models)}</dd></dl></div>` : '';
-  return `<h4><span class="st st--${esc(stage)}">${esc(stage)}</span>${end ? '' : `<span class="muted">${plural(n.visits.length, 'visit')} · ${fmtTokens(n.tokens)} tokens${n.legacy ? ' (totals)' : ''} · ${dur(n.time)}</span>`}</h4>${legacy}${visits}`;
+  const legacy = n.legacy
+    ? `<div class="visit"><header><b>${esc(t('dash.flow.stageTotals'))}</b><span>${esc(legacyNote())}</span></header><dl><dt>${esc(t('dash.flow.workedHere'))}</dt><dd>${n.roles.map((x) => rchip(x)).join('') || `<span class="muted">${esc(t('dash.flow.notRecorded'))}</span>`}</dd><dt>${esc(t('dash.flow.models'))}</dt><dd class="models">${modelRowsHtml(n.models)}</dd></dl></div>`
+    : '';
+  const meta =
+    end ? '' : `<span class="muted">${esc(dashPlural(n.visits.length, 'visit'))} · ${fmtTokens(n.tokens)} ${esc(t('dash.usage.tokensWord'))}${n.legacy ? ` ${esc(t('dash.flow.totalsParen'))}` : ''} · ${dur(n.time)}</span>`;
+  return `<h4><span class="st st--${esc(stage)}">${esc(colLabel(stage) || stage)}</span>${meta}</h4>${legacy}${visits}`;
 }
 function cardModal(m) {
   const c = cardByKey(m.id);
@@ -835,27 +931,31 @@ function cardModal(m) {
   const sec = (id, title, n, inner) => `<details class="sec" data-sec="${id}" ${ui.openSecs.has(id) ? 'open' : ''}><summary>${ICON.chevron}<span>${title}</span>${n === null ? '' : `<i>${n}</i>`}</summary><div class="sec__body">${inner}</div></details>`;
   const history = [...(c.history ?? [])]
     .reverse()
-    .map((h) => `<li><span class="st st--${esc(h.to)}">${esc(h.to)}</span><span>${h.from ? `from ${esc(h.from)} · ` : 'created · '}${roleName(canonRole(h.by))}${h.note ? ` · ${esc(h.note)}` : ''}</span><time>${stamp(+new Date(h.at))}</time></li>`)
+    .map(
+      (h) =>
+        `<li><span class="st st--${esc(h.to)}">${esc(colLabel(h.to) || h.to)}</span><span>${h.from ? esc(tf('dash.cardModal.histFrom', { from: colLabel(h.from) || h.from })) : esc(t('dash.cardModal.histCreated'))}${roleName(canonRole(h.by))}${h.note ? ` · ${esc(h.note)}` : ''}</span><time>${stamp(+new Date(h.at))}</time></li>`,
+    )
     .join('');
-  const assignee = c.assignee ? rchip(canonRole(c.assignee)) : '<span class="muted">nobody</span>';
+  const assignee = c.assignee ? rchip(canonRole(c.assignee)) : `<span class="muted">${esc(t('dash.cardModal.nobody'))}</span>`;
+  const withLbl = openCard(c) ? t('dash.cardModal.with') : t('dash.cardModal.closedBy');
   return {
-    head: `<p class="modal__sub">${ptag(p?.path)}<span class="mono">${esc(c.id)}</span><span class="st st--${esc(c.status)}">${esc(c.status)}</span>${live ? '<span class="livetag">being worked on now</span>' : ''}</p><h3 id="modal-title">${esc(c.title)}</h3>`,
+    head: `<p class="modal__sub">${ptag(p?.path)}<span class="mono">${esc(c.id)}</span><span class="st st--${esc(c.status)}">${esc(colLabel(c.status) || c.status)}</span>${live ? `<span class="livetag">${esc(t('dash.cardModal.liveTag'))}</span>` : ''}</p><h3 id="modal-title">${esc(c.title)}</h3>`,
     body: `<div class="csum">
-        <div><span class="lbl">Total time</span><b>${dur(flow.total)}</b></div>
-        <div><span class="lbl">Tokens</span><b>${fmtTokens(cardTokens(c))}</b></div>
-        <div><span class="lbl">Rejections</span><b class="${c.rejections ? 'rej' : ''}">${Number(c.rejections) || 0}</b></div>
-        <div><span class="lbl">${openCard(c) ? 'With' : 'Closed by'}</span>${assignee}</div>
-        <div class="csum__path"><span class="lbl">Path</span><span class="mono">${esc(flow.path || c.status).replace(/↩/g, '<b class="rej">↩</b>')}</span></div>
+        <div><span class="lbl">${esc(t('dash.cardModal.totalTime'))}</span><b>${dur(flow.total)}</b></div>
+        <div><span class="lbl">${esc(t('dash.cardModal.tokens'))}</span><b>${fmtTokens(cardTokens(c))}</b></div>
+        <div><span class="lbl">${esc(t('dash.cardModal.rejections'))}</span><b class="${c.rejections ? 'rej' : ''}">${Number(c.rejections) || 0}</b></div>
+        <div><span class="lbl">${esc(withLbl)}</span>${assignee}</div>
+        <div class="csum__path"><span class="lbl">${esc(t('dash.cardModal.path'))}</span><span class="mono">${esc(flow.path || c.status).replace(/↩/g, '<b class="rej">↩</b>')}</span></div>
       </div>
       ${flow.nodes.length ? `<div class="flowwrap">${flowChartHtml(c, flow, W, m.node)}</div>
-      <div class="fdetail ${m.node ? 'open' : ''}" id="fdetail" aria-live="polite">${nodeDetailHtml(flow, m.node)}</div>` : '<p class="muted">No moves recorded yet.</p>'}
+      <div class="fdetail ${m.node ? 'open' : ''}" id="fdetail" aria-live="polite">${nodeDetailHtml(flow, m.node)}</div>` : `<p class="muted">${esc(t('dash.cardModal.noMoves'))}</p>`}
       <div class="secs">
-        ${sec('desc', 'Description', null, c.description ? `<p class="prose">${esc(c.description)}</p>` : '<p class="muted">No description.</p>')}
-        ${sec('acc', 'Acceptance criteria', c.acceptance?.length ?? 0, c.acceptance?.length ? `<ul class="criteria">${c.acceptance.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : '<p class="muted">No acceptance criteria.</p>')}
-        ${sec('tok', 'Tokens by model', Object.keys(c.tokens ?? {}).length, `<p class="usub">total ${fmtTokens(cardTokens(c))} · ${tokBreakdown(total)}</p>${modelRowsHtml(c.tokens)}<p class="usub">Counted while the card is open, for every role.</p>`)}
-        ${sec('com', 'Comments', c.comments?.length ?? 0, c.comments?.length ? `<div class="comments">${[...c.comments].reverse().map(commentHtml).join('')}</div>` : '<p class="muted">No comments yet.</p>')}
-        ${sec('hist', 'Raw history', c.history?.length ?? 0, history ? `<ol class="history">${history}</ol>` : '<p class="muted">No history.</p>')}
+        ${sec('desc', t('dash.cardModal.secDesc'), null, c.description ? `<p class="prose">${esc(c.description)}</p>` : `<p class="muted">${esc(t('dash.cardModal.noDesc'))}</p>`)}
+        ${sec('acc', t('dash.cardModal.secAcc'), c.acceptance?.length ?? 0, c.acceptance?.length ? `<ul class="criteria">${c.acceptance.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : `<p class="muted">${esc(t('dash.cardModal.noAcc'))}</p>`)}
+        ${sec('tok', t('dash.cardModal.secTok'), Object.keys(c.tokens ?? {}).length, `<p class="usub">${esc(tf('dash.cardModal.tokTotal', { total: fmtTokens(cardTokens(c)) }))} · ${tokBreakdown(total)}</p>${modelRowsHtml(c.tokens)}<p class="usub">${esc(t('dash.cardModal.tokHint'))}</p>`)}
+        ${sec('com', t('dash.cardModal.secCom'), c.comments?.length ?? 0, c.comments?.length ? `<div class="comments">${[...c.comments].reverse().map(commentHtml).join('')}</div>` : `<p class="muted">${esc(t('dash.cardModal.noCom'))}</p>`)}
+        ${sec('hist', t('dash.cardModal.secHist'), c.history?.length ?? 0, history ? `<ol class="history">${history}</ol>` : `<p class="muted">${esc(t('dash.cardModal.noHist'))}</p>`)}
       </div>
-      <p class="modal__foot">The board moves on its own as roles start and finish in your editors. devcrew only watches.</p>`,
+      <p class="modal__foot">${esc(t('dash.cardModal.foot'))}</p>`,
   };
 }

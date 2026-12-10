@@ -60,14 +60,14 @@ export const plural = (n, word) => {
   if (keys && t(keys[0]) !== keys[0]) return pluralLabel(n, keys[0], keys[1]);
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 };
-export function ago(t) {
-  const ms = typeof t === 'number' ? t : Date.parse(String(t ?? ''));
+export function ago(at) {
+  const ms = typeof at === 'number' ? at : Date.parse(String(at ?? ''));
   if (!Number.isFinite(ms)) return '';
   const s = Math.max(0, (Date.now() - ms) / 1000);
-  if (s < 50) return 'now';
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86400)}d ago`;
+  if (s < 50) return t('dash.time.now');
+  if (s < 3600) return tf('dash.time.minutesAgo', { n: Math.round(s / 60) });
+  if (s < 86400) return tf('dash.time.hoursAgo', { n: Math.round(s / 3600) });
+  return tf('dash.time.daysAgo', { n: Math.round(s / 86400) });
 }
 /** A duration people read: 42s, 6m, 1h 12m, 2d 3h. */
 export function dur(ms) {
@@ -364,8 +364,8 @@ export function instancesInPanel(role, panelId, now = Date.now()) {
 export function doingNow(i) {
   if (i.last) return i.last;
   const n = i.s.agents?.length ?? 0;
-  if (i.s.source === 'codex' || i.s.source === 'antigravity' || n > 1) return `not reported by ${srcName(i.s.source)}`;
-  return 'starting';
+  if (i.s.source === 'codex' || i.s.source === 'antigravity' || n > 1) return tf('dash.role.notReported', { editor: srcName(i.s.source) });
+  return t('dash.role.starting');
 }
 /** Role marks of one project, for the chips: [{ role, n }]. */
 export function marksOf(path) {
@@ -376,14 +376,28 @@ export function roleStatus(role) {
   const list = instances(role);
   const held = cards().filter((c) => isRole(role, c.assignee) && openCard(c));
   const last = state.events.findLast((e) => isRole(role, e.role) && inScope(e.project));
-  if (list.length > 1) return { n: list.length, held, last, text: `${list.length} active · ${plural(new Set(list.map((i) => i.s.project)).size, 'project')}` };
+  if (list.length > 1) {
+    return {
+      n: list.length,
+      held,
+      last,
+      text: tf('dash.role.activeMany', { n: list.length, projects: plural(new Set(list.map((i) => i.s.project)).size, 'project') }),
+    };
+  }
   if (list.length === 1) {
     const i = list[0];
     const id = i.card ? i.card.split('/')[1] : null;
-    return { n: 1, held, last, text: ['working', currentProject() ? srcName(i.s.source) : projectName(i.s.project), id].filter(Boolean).join(' · ') };
+    return {
+      n: 1,
+      held,
+      last,
+      text: [t('dash.role.working'), currentProject() ? srcName(i.s.source) : projectName(i.s.project), id].filter(Boolean).join(' · '),
+    };
   }
-  const holds = held.length ? ` · holds ${held.length === 1 ? held[0].id : `${held.length} cards`}` : '';
-  return { n: 0, held, last, text: `idle${holds}${last ? ` · ${dur(Date.now() - last.at).split(' ')[0]}` : ''}` };
+  let text = t('dash.role.idle');
+  if (held.length) text += held.length === 1 ? tf('dash.role.holdsOne', { id: held[0].id }) : tf('dash.role.holdsMany', { n: held.length });
+  if (last) text += tf('dash.role.idleSince', { dur: dur(Date.now() - last.at).split(' ')[0] });
+  return { n: 0, held, last, text };
 }
 /** Cards somebody is working on right now. */
 export function activeCardKeys() {
@@ -409,10 +423,10 @@ export function activeSources() {
 export const isStale = (lim) => !!lim?.updatedAt && !!lim.meters?.length && Date.now() - lim.updatedAt > STALE_MS;
 /** Why the numbers may be behind, in plain words. */
 export function staleText(lim) {
-  const when = `Last updated ${ago(lim.updatedAt)}, so the real usage may be higher.`;
-  if (lim.source === 'app') return `${when} The Claude desktop app saves plan usage only when it opens, when a limit is reached and when the 5-hour window resets. Its Code tab does not run the status line, so devcrew cannot follow it live; the app's own usage panel has the current numbers.`;
-  if (lim.source === 'rollout') return `${when} Codex writes plan usage to its session files while it works, so devcrew only sees it after a Codex turn.`;
-  if (lim.source === 'statusline') return `${when} Claude Code sends it with its status line, which runs only while a terminal session is open.`;
+  const when = tf('dash.stale.when', { ago: ago(lim.updatedAt) });
+  if (lim.source === 'app') return `${when} ${t('dash.stale.appExtra')}`;
+  if (lim.source === 'rollout') return `${when} ${t('dash.stale.rolloutExtra')}`;
+  if (lim.source === 'statusline') return `${when} ${t('dash.stale.statuslineExtra')}`;
   return when;
 }
 /** Sessions, models and tokens one editor had in the last 24 hours (in the selected project). */
@@ -486,7 +500,14 @@ function addModels(acc, models) {
     for (const k of TOK_KEYS) a[k] += t?.[k] ?? 0;
   }
 }
-const backLabel = (v) => (v.from === 'qa' ? 'QA rejected' : canonRole(v.by) === 'security' ? 'Security found problems' : v.from === 'review' ? 'Review sent it back' : 'sent back');
+const backLabel = (v) =>
+  v.from === 'qa'
+    ? t('dash.flow.qaRejected')
+    : canonRole(v.by) === 'security'
+      ? t('dash.flow.securityProblems')
+      : v.from === 'review'
+        ? t('dash.flow.reviewSentBack')
+        : t('dash.flow.sentBack');
 /**
  * The card's journey: one visit per history entry, one node per column, edges between columns.
  * Each visit reads its `work` (0.11 and later). A column visited once without `work` takes the
@@ -856,13 +877,13 @@ export function resumeActivity() {
   Object.assign(ui, { actPaused: false, frozenLive: null });
 }
 export const newSincePause = () => (ui.actPaused ? state.events.filter((e) => e.seq > ui.pauseSeq && e.kind !== 'usage' && actVisible(e)).length : 0);
-export function timeBucket(t, now = Date.now()) {
-  const s = (now - t) / 1000;
-  if (s < 60) return 'just now';
-  if (s < 300) return `${Math.floor(s / 60)} min ago`;
-  if (s < 900) return '5 min ago';
-  if (s < 1800) return '15 min ago';
-  if (s < 3600) return '30 min ago';
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return `${Math.floor(s / 86400)} d ago`;
+export function timeBucket(at, now = Date.now()) {
+  const s = (now - at) / 1000;
+  if (s < 60) return t('dash.time.justNow');
+  if (s < 300) return tf('dash.time.minutesAgoLong', { n: Math.floor(s / 60) });
+  if (s < 900) return t('dash.time.fiveMinAgo');
+  if (s < 1800) return t('dash.time.fifteenMinAgo');
+  if (s < 3600) return t('dash.time.thirtyMinAgo');
+  if (s < 86400) return tf('dash.time.hoursAgoLong', { n: Math.floor(s / 3600) });
+  return tf('dash.time.daysAgoLong', { n: Math.floor(s / 86400) });
 }

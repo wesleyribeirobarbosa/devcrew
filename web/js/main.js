@@ -5,21 +5,28 @@ import { $, extra, fitTop, invalidate, placePop, remeasure, renderActivity, rend
 import { handoff, motionOn, resetFloor } from './floor.js';
 import { hubDemoSnapshot, isHubDemo } from './hub-demo.js';
 import { hubApi, initHub, wireHub } from './hub.js';
-import { apiErrorMessage, loadLocale, tf, t } from './i18n.js';
+import { apiErrorMessage, applyChromeI18n, connLabel, loadLocale, tf, t } from './i18n.js';
 
 const SPLASH_MIN_MS = 600;
-const SPLASH_MSGS = ['Connecting to dashboard…', 'Loading projects…', 'Syncing board…'];
+const splashMessages = () => [t('dash.splash.connecting'), t('dash.splash.loadingProjects'), t('dash.splash.syncingBoard')];
 let splashStarted = 0;
 let splashTicker;
 let splashFinished = false;
+
+function refreshSplashStatus() {
+  const el = $('#splash-status');
+  if (el && !splashFinished) el.textContent = splashMessages()[0];
+}
 
 function startSplash() {
   splashStarted = performance.now();
   const el = $('#splash-status');
   if (!el) return;
+  const msgs = splashMessages();
   let i = 0;
+  el.textContent = msgs[0];
   splashTicker = setInterval(() => {
-    el.textContent = SPLASH_MSGS[i++ % SPLASH_MSGS.length];
+    el.textContent = msgs[i++ % msgs.length];
   }, 700);
 }
 function endSplash() {
@@ -59,26 +66,27 @@ async function load() {
     console.error('devcrew: render failed after load', err);
   }
 }
-function setConn(cls, text) {
+function setConn(cls) {
   const conn = $('#conn');
   if (!conn) return;
   conn.className = `conn ${cls}`;
-  conn.lastChild.textContent = text;
+  const kind = cls === 'down' ? 'down' : cls === 'demo' ? 'demo' : cls === 'live' ? 'live' : 'connecting';
+  conn.lastChild.textContent = connLabel(kind);
 }
 function connect() {
   if (isHubDemo()) {
-    setConn('live', 'demo');
+    setConn('demo');
     return;
   }
   const es = new EventSource('/api/stream');
   let first = true;
   es.addEventListener('open', () => {
-    setConn('live', 'live');
+    setConn('live');
     // A reconnect after the server restarts: take a fresh snapshot (no walkers are replayed from it).
     if (!first) load().catch(() => {});
     first = false;
   });
-  es.onerror = () => setConn('down', 'offline');
+  es.onerror = () => setConn('down');
   const on = (type, fn) => es.addEventListener(type, (m) => {
     try {
       fn(JSON.parse(m.data));
@@ -318,6 +326,8 @@ let hubReady = false;
 const boot = () =>
   loadLocale()
     .then(() => {
+      applyChromeI18n();
+      refreshSplashStatus();
       startSplash();
       renderAll();
     })
@@ -331,7 +341,7 @@ const boot = () =>
       connect();
     })
     .catch((e) => {
-      setConn('down', 'offline');
+      setConn('down');
       if (!told) toast(tf('dash.error.server', { message: e.message ?? e }), true);
       told = true;
       // Keep trying: the server may be starting.

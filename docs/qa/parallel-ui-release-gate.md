@@ -58,7 +58,22 @@ npm run check:locale        # paridade en/pt + anti-regressão de strings fixas
 
 1. Disparar **QA A** e **QA B** em **paralelo** (dois subagentes `qa`).
 2. Se um falhar → card volta para `dev`; corrigir; repetir gate.
-3. Só após **dois** `VERDICT: pass` + `npm test` verde → bump `package.json`, `CHANGELOG`, tag `v*`.
+3. Só após **dois** `VERDICT: pass` + `npm test` verde → preparar `CHANGELOG` e **pedir aprovação explícita do usuário** antes de tag/npm.
+4. **Nunca** publicar release sem o usuário mandar.
+
+### Dois dev em paralelo (i18n completo)
+
+| Dev | Escopo | Run |
+| --- | --- | --- |
+| [Dev A](9c9d480c-cfae-49a8-8859-23a9c2780ecf) | `model.js`, `main.js`, splash, `i18n.js`, chaves base | OK |
+| [Dev B](ff19361c-1a6a-4dc5-9461-4a4ead707765) | `view.js` inteiro + chaves `dash.*` | OK |
+
+### Dois QA por idioma
+
+| QA | Locale | Run |
+| --- | --- | --- |
+| [QA PT](db277f9b-4710-4284-8f1f-d00553ae079f) | pt | fail → corrigido (shell HTML, `#conn`, `col.short` PT) |
+| [QA EN](4e2ed8bc-a831-4fe4-b7a9-81522c79b8ee) | en | pass estático; `npm test` verde local |
 
 ## Histórico
 
