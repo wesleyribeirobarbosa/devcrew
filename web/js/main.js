@@ -4,8 +4,8 @@ import { hooks, loadSnapshot, onProjects, pauseActivity, projectById, receive, r
 import { $, extra, fitTop, invalidate, placePop, remeasure, renderActivity, renderAll, renderModal, renderPop, toast } from './view.js';
 import { handoff, motionOn, resetFloor } from './floor.js';
 import { hubApi, initHub, wireHub } from './hub.js';
+import { tf } from './i18n.js';
 
-const MOTION_KEY = 'devcrew.motion';
 const SPLASH_MIN_MS = 600;
 const SPLASH_MSGS = ['Connecting to dashboard…', 'Loading projects…', 'Syncing board…'];
 let splashStarted = 0;
@@ -33,9 +33,7 @@ function endSplash() {
 }
 hooks.invalidate = invalidate;
 hooks.handoff = handoff;
-try {
-  ui.motion = localStorage.getItem(MOTION_KEY) !== 'off';
-} catch {}
+ui.motion = true;
 // ---------- server ----------
 async function api(method, path, body) {
   const res = await fetch(path, body === undefined ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -57,6 +55,7 @@ async function load() {
 }
 function setConn(cls, text) {
   const conn = $('#conn');
+  if (!conn) return;
   conn.className = `conn ${cls}`;
   conn.lastChild.textContent = text;
 }
@@ -141,7 +140,18 @@ async function projectAction(act, pid) {
   const p = projectById(pid);
   if (act === 'cancel') ui.rowConfirm = null;
   else if (act === 'remove') ui.rowConfirm = pid;
-  else if (p && ['remove-yes', 'archive', 'restore'].includes(act)) {
+  else if (act === 'hub-inbox' && p?.panelId) {
+    try {
+      await api('DELETE', `/api/panels/${encodeURIComponent(p.panelId)}/projects/${encodeURIComponent(pid)}`, {});
+      toast(tf('hub.projectToInbox', { project: p.name }));
+      if (ui.current === pid) ui.current = null;
+    } catch (e) {
+      toast(String(e.message ?? e), true);
+    }
+    ui.rowMenu = null;
+    renderAll();
+    return;
+  } else if (p && ['remove-yes', 'archive', 'restore'].includes(act)) {
     try {
       if (act === 'remove-yes') await api('POST', `/api/projects/${encodeURIComponent(pid)}/remove`, {});
       else await api('POST', `/api/projects/${encodeURIComponent(pid)}/archive`, { archived: act === 'archive' });
@@ -203,17 +213,13 @@ document.addEventListener('click', (ev) => {
   const act = d.act;
   if (act === 'settings') return void import('./settings.js').then((m) => m.openSettings()).catch((e) => toast(String(e.message ?? e), true));
   if (act === 'hub-back') {
+    ev.preventDefault();
     ui.panelId = null;
     ui.current = null;
     renderAll();
     return;
   }
-  if (act === 'motion') {
-    ui.motion = !ui.motion;
-    try {
-      localStorage.setItem(MOTION_KEY, ui.motion ? 'on' : 'off');
-    } catch {}
-  } else if (act === 'activity-toggle') ui.activityOpen = !ui.activityOpen;
+  if (act === 'activity-toggle') ui.activityOpen = !ui.activityOpen;
   else if (act === 'raw') ui.raw = !ui.raw;
   else if (act === 'act-live') (ui.actMode = 'live'), resumeActivity();
   else if (act === 'act-history') {

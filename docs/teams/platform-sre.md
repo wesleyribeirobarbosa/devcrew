@@ -7,5 +7,6 @@
 | `sre` | SLO/SLI, incidentes, capacidade | [Google SRE book](https://sre.google/sre-book/table-of-contents/) |
 | `security` | IAM, supply chain | SSDF; CNCF security |
 | `qa` | Smoke pós-deploy, resiliência | DORA — change fail rate, MTTR |
+| `coordinator` | Roteamento, board, escopo com o usuário | Team Topologies; [DORA capabilities](https://dora.dev/capabilities/) |
 
 **Última revisão:** 2026-12-10

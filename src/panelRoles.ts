@@ -5,8 +5,15 @@ import { sync } from './init.js';
 import { homeDir, projectDir, TEMPLATES } from './paths.js';
 import { listProjects } from './registry.js';
 import type { Panel } from './panels.js';
-import { takeRoleWarnings } from './roles.js';
-import { deleteRole, listRoleFiles, saveRole, type RoleFile, RoleError } from './server/rolesapi.js';
+import { canonicalRole, takeRoleWarnings } from './roles.js';
+import { loadTeamGuide } from './teamGuide.js';
+import { teamTemplateDir } from './teamTemplates.js';
+import { deleteRole, listRoleFiles, listRoleMarkdownDir, saveRole, type RoleFile, RoleError } from './server/rolesapi.js';
+
+export type TemplateRoleFile = RoleFile & {
+  accountability: string;
+  references: string;
+};
 
 /** Team template id for user-defined panels (one panel per devcrew install). */
 export const CUSTOM_TEAM_TEMPLATE = 'custom';
@@ -29,6 +36,28 @@ export function ensureCustomPanelTemplate(panelId: string) {
 export function listPanelRoleFiles(panelId: string): RoleFile[] {
   ensureCustomPanelTemplate(panelId);
   return listRoleFiles(panelProjectRoot(panelId));
+}
+
+/** Benchmark roles shipped under `templates/teams/<id>/roles` (read-only in the dashboard). */
+export function listOfficialTeamRoleFiles(teamTemplateId: string): RoleFile[] {
+  const root = teamTemplateDir(teamTemplateId);
+  if (!root) return [];
+  return listRoleMarkdownDir(join(root, 'roles'));
+}
+
+/** Official roles plus accountability/references from `docs/teams/<id>.md`. */
+export function listOfficialTeamRoleFilesEnriched(teamTemplateId: string): TemplateRoleFile[] {
+  const roles = listOfficialTeamRoleFiles(teamTemplateId);
+  const guide = loadTeamGuide(teamTemplateId);
+  const byId = new Map((guide?.roles ?? []).map((r) => [canonicalRole(r.id), r]));
+  return roles.map((role) => {
+    const row = byId.get(canonicalRole(role.id));
+    return {
+      ...role,
+      accountability: row?.accountability ?? '',
+      references: row?.references ?? '',
+    };
+  });
 }
 
 export function savePanelRole(panelId: string, id: string, input: unknown): RoleFile {

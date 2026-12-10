@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "next": 16,
+  "next": 17,
   "cards": [
     {
       "id": "C-001",
@@ -3261,12 +3261,697 @@
       "title": "Execute TUDO que falta",
       "description": "",
       "acceptance": [],
-      "status": "doing",
+      "status": "done",
       "assignee": "coordinator",
       "comments": [],
       "history": [
         {
           "at": "2026-12-10T14:38:19.054Z",
+          "from": null,
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 60733,
+                "output": 409,
+                "cacheRead": 59904,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:40:40.397Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:43:08.203Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 828861,
+                "output": 2556,
+                "cacheRead": 821120,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:44:52.986Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:45:58.691Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 1037250,
+                "output": 6742,
+                "cacheRead": 1023360,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:46:14.599Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:47:52.305Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 1035101,
+                "output": 8636,
+                "cacheRead": 1018624,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:48:18.721Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:50:59.032Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 1004049,
+                "output": 4744,
+                "cacheRead": 992128,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:51:10.625Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:52:38.408Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 1887646,
+                "output": 5613,
+                "cacheRead": 1876224,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:53:48.188Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T14:58:18.213Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 3530571,
+                "output": 18198,
+                "cacheRead": 3437056,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T15:00:15.660Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T16:53:36.471Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 385687,
+                "output": 1873,
+                "cacheRead": 381056,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T16:54:15.679Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T16:56:03.229Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 1811321,
+                "output": 11465,
+                "cacheRead": 1786368,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T16:57:00.592Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T16:58:33.484Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 370222,
+                "output": 2015,
+                "cacheRead": 366976,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T16:58:40.010Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T16:59:40.043Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 1373185,
+                "output": 4280,
+                "cacheRead": 1365120,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T17:00:48.910Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T17:02:17.520Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 572258,
+                "output": 2327,
+                "cacheRead": 567424,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T17:02:28.872Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "turns": 0
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T17:05:50.948Z",
+          "from": "review",
+          "to": "doing",
+          "by": "devcrew",
+          "note": "work started in Grok Build",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 1227294,
+                "output": 12224,
+                "cacheRead": 1210240,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T17:06:52.124Z",
+          "from": "doing",
+          "to": "review",
+          "by": "devcrew",
+          "note": "turn finished, waiting for you",
+          "work": {
+            "roles": [
+              "coordinator"
+            ],
+            "editors": [
+              "cursor"
+            ],
+            "models": {
+              "composer-2.5": {
+                "input": 2354926,
+                "output": 8466,
+                "cacheRead": 2267648,
+                "cacheWrite": 0,
+                "turns": 1
+              }
+            }
+          }
+        },
+        {
+          "at": "2026-12-10T17:10:50.789Z",
+          "from": "review",
+          "to": "done",
+          "by": "devcrew",
+          "note": "turn finished with the work handed over"
+        }
+      ],
+      "rejections": 0,
+      "session": "cursor:a7da09bf-6715-4093-87c6-eb246db2a614",
+      "tokens": {
+        "composer-2.5": {
+          "input": 17479104,
+          "output": 89548,
+          "cacheRead": 17173248,
+          "cacheWrite": 0,
+          "turns": 14
+        }
+      },
+      "stages": {
+        "doing": {
+          "models": {
+            "composer-2.5": {
+              "input": 15124178,
+              "output": 81082,
+              "cacheRead": 14905600,
+              "cacheWrite": 0,
+              "turns": 13
+            }
+          },
+          "roles": [
+            "coordinator"
+          ]
+        },
+        "review": {
+          "models": {
+            "composer-2.5": {
+              "input": 2354926,
+              "output": 8466,
+              "cacheRead": 2267648,
+              "cacheWrite": 0,
+              "turns": 1
+            }
+          },
+          "roles": [
+            "coordinator"
+          ]
+        }
+      },
+      "createdAt": "2026-12-10T14:38:19.054Z",
+      "updatedAt": "2026-12-10T17:10:50.789Z"
+    },
+    {
+      "id": "C-016",
+      "title": "Agora vamos lançar. E depois que lançar atualize minha maquina com a versão oficial, deix…",
+      "description": "Agora vamos lançar.\n\nE depois que lançar atualize minha maquina com a versão oficial, deixe a oficial rodando tudo certinho sem nada do local que usamos pra desenvoler.",
+      "acceptance": [],
+      "status": "doing",
+      "assignee": "coordinator",
+      "comments": [],
+      "history": [
+        {
+          "at": "2026-12-10T17:21:53.460Z",
           "from": null,
           "to": "doing",
           "by": "devcrew",
@@ -3309,8 +3994,8 @@
           ]
         }
       },
-      "createdAt": "2026-12-10T14:38:19.054Z",
-      "updatedAt": "2026-12-10T14:38:19.054Z"
+      "createdAt": "2026-12-10T17:21:53.460Z",
+      "updatedAt": "2026-12-10T17:21:53.460Z"
     }
   ]
 }

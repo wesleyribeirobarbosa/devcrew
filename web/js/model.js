@@ -48,7 +48,9 @@ export const tokTotal = (t) => (t ? TOK_KEYS.reduce((n, k) => n + (t[k] ?? 0), 0
 export const sumTokens = (models) => Object.values(models ?? {}).reduce((n, t) => n + tokTotal(t), 0);
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function ago(t) {
-  const s = Math.max(0, (Date.now() - t) / 1000);
+  const ms = typeof t === 'number' ? t : Date.parse(String(t ?? ''));
+  if (!Number.isFinite(ms)) return '';
+  const s = Math.max(0, (Date.now() - ms) / 1000);
   if (s < 50) return 'now';
   if (s < 3600) return `${Math.round(s / 60)}m ago`;
   if (s < 86400) return `${Math.round(s / 3600)}h ago`;
@@ -286,10 +288,9 @@ const CUSTOM_PANEL_TEAM = 'custom';
 export function rolesForPanel(panelId) {
   const panel = panelById(panelId);
   if (!panel) return [];
-  if (panel.teamTemplateId === CUSTOM_PANEL_TEAM) {
-    const list = state.panelRoles?.[panelId] ?? [];
-    return orderRoles(list.map((r) => viewRole(r)));
-  }
+  const fromApi = state.panelRoles?.[panelId];
+  if (fromApi?.length) return orderRoles(fromApi.map((r) => viewRole(r)));
+  if (panel.teamTemplateId === CUSTOM_PANEL_TEAM) return [];
   return rolesForTeamTemplate(panel.teamTemplateId);
 }
 export const sessions = () => [...state.sessions.values()];

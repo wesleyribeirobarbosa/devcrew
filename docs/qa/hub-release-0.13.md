@@ -11,7 +11,7 @@
 | 2 | CRUD painéis + duplicata de template oficial | Coberto por `test/panels.test.ts` |
 | 3 | `columnOwners` / `roleKinds` nos 5 templates | Coberto por `test/teamBoard.test.ts`, `test/teamTemplateContent.test.ts` |
 | 4 | Frontend `node --check` (hub, settings, view) | CI local `npm run check:web` |
-| 5 | Prévia escritório antes de `POST /api/panels` | Implementado em `web/js/hub.js` (`panel-preview-open`) |
+| 5 | Criar time no picker → `POST /api/panels` direto | `data-act="panel-create"` em `hub.js` |
 | 6 | Demo `?demo` removido | Sem `demo.js` / controles demo no bundle |
 | 7 | Help hub só texto | `renderHubHelp()` |
 | 8 | Card Novo time (`hub.newTeam`) | `addTeamHubCard()` |

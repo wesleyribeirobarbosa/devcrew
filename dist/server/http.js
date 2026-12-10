@@ -4,9 +4,9 @@ import { extname, join, normalize as normPath, sep } from 'node:path';
 import { COLUMNS, openCardOf, readBoard } from '../board.js';
 import { loadConfig } from '../config.js';
 import { VERSION, WEB_ROOT, projectDir } from '../paths.js';
-import { PanelDuplicateTeamError, assignProjectToPanel, createPanel, deletePanel, renamePanel, ensurePanelsMigrated, listPanels, panelActivity, panelById, touchPanel, } from '../panels.js';
+import { PanelDuplicateTeamError, assignProjectToPanel, unassignProjectFromPanel, createPanel, deletePanel, renamePanel, ensurePanelsMigrated, listPanels, panelActivity, panelById, touchPanel, } from '../panels.js';
 import { listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
-import { CUSTOM_TEAM_TEMPLATE, listPanelRoleFiles, savePanelRole, deletePanelRole, syncPanelToProjects } from '../panelRoles.js';
+import { CUSTOM_TEAM_TEMPLATE, listOfficialTeamRoleFilesEnriched, listPanelRoleFiles, savePanelRole, deletePanelRole, syncPanelToProjects, } from '../panelRoles.js';
 import { loadTeamGuide } from '../teamGuide.js';
 import { listTeamTemplates, teamTemplateDir } from '../teamTemplates.js';
 import { hostCtx, isProbeable, samePath } from '../pathmap.js';
@@ -109,9 +109,12 @@ export function startServer(opts) {
             active: panelActivity(pan, sessions),
         }));
     };
-    const panelRolesPayload = () => Object.fromEntries(listPanels()
-        .filter((p) => p.teamTemplateId === CUSTOM_TEAM_TEMPLATE)
-        .map((p) => [p.id, listPanelRoleFiles(p.id)]));
+    const panelRolesPayload = () => Object.fromEntries(listPanels().map((p) => [
+        p.id,
+        p.teamTemplateId === CUSTOM_TEAM_TEMPLATE
+            ? listPanelRoleFiles(p.id)
+            : listOfficialTeamRoleFilesEnriched(p.teamTemplateId),
+    ]));
     const watchBoard = (p) => {
         if (watchers.has(p.path))
             return;
@@ -350,6 +353,12 @@ export function startServer(opts) {
             if (method === 'GET' && parts[0] === 'api' && parts[1] === 'team-templates') {
                 if (!parts[2])
                     return json(res, 200, { templates: listTeamTemplates() });
+                if (parts[3] === 'roles' && !parts[4]) {
+                    const roles = listOfficialTeamRoleFilesEnriched(parts[2]);
+                    if (!roles.length)
+                        throw new HttpError(404, 'Team template not found.');
+                    return json(res, 200, { roles, template: true });
+                }
                 if (parts[3] === 'guide' && !parts[4]) {
                     const guide = loadTeamGuide(parts[2]);
                     if (!guide)
@@ -378,8 +387,7 @@ export function startServer(opts) {
                         throw e;
                     }
                     broadcast('panels', panelsPayload());
-                    if (tid === CUSTOM_TEAM_TEMPLATE)
-                        broadcast('panelRoles', panelRolesPayload());
+                    broadcast('panelRoles', panelRolesPayload());
                     return json(res, 201, { panel });
                 }
                 const pan = panelById(parts[2]);
@@ -399,6 +407,17 @@ export function startServer(opts) {
                     broadcast('panelRoles', panelRolesPayload());
                     return json(res, 200, { ok: true });
                 }
+                if (method === 'DELETE' && parts[3] === 'projects' && parts[4] && !parts[5]) {
+                    const proj = projects().find((p) => p.id === parts[4]);
+                    if (!proj)
+                        throw new HttpError(404, 'Project not found.');
+                    if (proj.panelId !== pan.id)
+                        throw new HttpError(400, 'Project is not on this panel.');
+                    unassignProjectFromPanel(proj.path);
+                    broadcast('panels', panelsPayload());
+                    broadcast('projects', projects());
+                    return json(res, 200, { ok: true });
+                }
                 if (method === 'POST' && parts[3] === 'projects' && !parts[4]) {
                     const data = (await body(req));
                     const proj = projects().find((p) => p.id === data.projectId);
@@ -414,10 +433,17 @@ export function startServer(opts) {
                     broadcast('panels', panelsPayload());
                     return json(res, 200, { ok: true });
                 }
-                if (pan.teamTemplateId === CUSTOM_TEAM_TEMPLATE && (parts[3] === 'roles' || parts[3] === 'sync')) {
+                if (parts[3] === 'roles' || parts[3] === 'sync') {
+                    const official = pan.teamTemplateId !== CUSTOM_TEAM_TEMPLATE;
                     try {
-                        if (method === 'GET' && parts[3] === 'roles' && !parts[4])
-                            return json(res, 200, { roles: listPanelRoleFiles(pan.id) });
+                        if (method === 'GET' && parts[3] === 'roles' && !parts[4]) {
+                            const roles = official
+                                ? listOfficialTeamRoleFilesEnriched(pan.teamTemplateId)
+                                : listPanelRoleFiles(pan.id);
+                            return json(res, 200, { roles, template: official });
+                        }
+                        if (official)
+                            throw new HttpError(403, 'Official team templates are read-only. Customize a custom panel instead.');
                         if (method === 'PUT' && parts[3] === 'roles' && parts[4] && !parts[5]) {
                             const role = savePanelRole(pan.id, decodeURIComponent(parts[4]), await body(req));
                             broadcast('panelRoles', panelRolesPayload());

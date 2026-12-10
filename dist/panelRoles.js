@@ -4,8 +4,10 @@ import { atomicWrite } from './files.js';
 import { sync } from './init.js';
 import { homeDir, projectDir, TEMPLATES } from './paths.js';
 import { listProjects } from './registry.js';
-import { takeRoleWarnings } from './roles.js';
-import { deleteRole, listRoleFiles, saveRole, RoleError } from './server/rolesapi.js';
+import { canonicalRole, takeRoleWarnings } from './roles.js';
+import { loadTeamGuide } from './teamGuide.js';
+import { teamTemplateDir } from './teamTemplates.js';
+import { deleteRole, listRoleFiles, listRoleMarkdownDir, saveRole, RoleError } from './server/rolesapi.js';
 /** Team template id for user-defined panels (one panel per devcrew install). */
 export const CUSTOM_TEAM_TEMPLATE = 'custom';
 /** Fake project root: `panel-templates/<id>/.devcrew/roles/*.md` */
@@ -26,6 +28,27 @@ export function ensureCustomPanelTemplate(panelId) {
 export function listPanelRoleFiles(panelId) {
     ensureCustomPanelTemplate(panelId);
     return listRoleFiles(panelProjectRoot(panelId));
+}
+/** Benchmark roles shipped under `templates/teams/<id>/roles` (read-only in the dashboard). */
+export function listOfficialTeamRoleFiles(teamTemplateId) {
+    const root = teamTemplateDir(teamTemplateId);
+    if (!root)
+        return [];
+    return listRoleMarkdownDir(join(root, 'roles'));
+}
+/** Official roles plus accountability/references from `docs/teams/<id>.md`. */
+export function listOfficialTeamRoleFilesEnriched(teamTemplateId) {
+    const roles = listOfficialTeamRoleFiles(teamTemplateId);
+    const guide = loadTeamGuide(teamTemplateId);
+    const byId = new Map((guide?.roles ?? []).map((r) => [canonicalRole(r.id), r]));
+    return roles.map((role) => {
+        const row = byId.get(canonicalRole(role.id));
+        return {
+            ...role,
+            accountability: row?.accountability ?? '',
+            references: row?.references ?? '',
+        };
+    });
 }
 export function savePanelRole(panelId, id, input) {
     ensureCustomPanelTemplate(panelId);

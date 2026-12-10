@@ -54,7 +54,7 @@
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && node -e \"require('fs').chmodSync('dist/cli.js',0o755)\"",
     "dev": "tsc -p tsconfig.json --watch",
-    "check:web": "node --check web/js/main.js && node --check web/js/hub.js && node --check web/js/settings.js && node --check web/js/model.js && node --check web/js/view.js && node --check web/js/floor.js",
+    "check:web": "node --check web/js/main.js && node --check web/js/hub.js && node --check web/js/hub-mission.js && node --check web/js/settings.js && node --check web/js/model.js && node --check web/js/view.js && node --check web/js/floor.js",
     "test": "npm run check:web && vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/cli.js serve",

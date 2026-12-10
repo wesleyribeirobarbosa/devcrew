@@ -7,6 +7,7 @@ import {
   CUSTOM_TEAM_TEMPLATE,
   PanelDuplicateTeamError,
   assignProjectToPanel,
+  unassignProjectFromPanel,
   createPanel,
   ensurePanelsMigrated,
   listPanels,
@@ -56,6 +57,18 @@ describe('panels', () => {
     expect(panels).toHaveLength(0);
     expect(loadConfig(project).panelId).toBeUndefined();
     expect(JSON.parse(readFileSync(file, 'utf8')).hubVersion).toBe(1);
+  });
+
+  it('unassigns a project back to the hub inbox', () => {
+    const project = tempDir();
+    init(project, { mcp: { command: 'devcrew', args: ['mcp'] } });
+    ensurePanelsMigrated();
+    const design = createPanel('product-design');
+    assignProjectToPanel(design.id, project);
+    expect(loadConfig(project).panelId).toBe(design.id);
+    unassignProjectFromPanel(project);
+    expect(loadConfig(project).panelId).toBeUndefined();
+    expect(panelById(design.id)!.projectIds).not.toContain(listProjects().find((p) => p.path === project)!.id);
   });
 
   it('creates a panel and assigns a project', () => {

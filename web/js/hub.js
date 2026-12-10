@@ -1,17 +1,25 @@
 /* Multi-panel hub: splash-like office preview per team template. */
+import { hubSummaryHtml, panelHeatmapHtml } from './hub-mission.js';
 import { deskSceneSvg } from './floor.js';
 import { currentLocale, loadLocale, t, tf } from './i18n.js';
 import {
+  ago,
   esc,
   hubInboxProjects,
   instancesInPanel,
+  isBusy,
   loadSnapshot,
+  openCard,
   panelById,
   panelIsLive,
+  projectById,
+  projectName,
   rolesForPanel,
   rolesForTeamTemplate,
+  sessions,
   state,
   ui,
+  waitingSessions,
 } from './model.js';
 
 const CUSTOM_TEAM = 'custom';
@@ -38,8 +46,6 @@ let guideTemplateId = null;
 const guideCache = new Map();
 let guideOpener = null;
 let addTeamOpen = false;
-/** @type {string | null} */
-let officePreviewTemplateId = null;
 let hubHelpOpen = false;
 let hubHelpAutoOffered = false;
 const HUB_HELP_SEEN_KEY = 'devcrew-hub-help-seen';
@@ -204,6 +210,19 @@ function infoBtn(templateId, className = 'hub-panel__info') {
   return `<button type="button" class="${className} iconbtn" data-act="team-info" data-template="${esc(templateId)}" title="${esc(t('hub.teamInfo'))}" aria-label="${esc(t('hub.teamInfo'))}">${INFO_ICON}</button>`;
 }
 
+function panelOpenCardCount(panel) {
+  return (panel.projectIds ?? []).reduce((n, pid) => n + (state.boards[pid]?.cards ?? []).filter(openCard).length, 0);
+}
+
+function panelDoingLabel(panel) {
+  const paths = new Set((panel.projectIds ?? []).map((id) => projectById(id)?.path).filter(Boolean));
+  const busy = sessions().filter((s) => s.project && paths.has(s.project) && isBusy(s));
+  if (!busy.length) return '';
+  const names = [...new Set(busy.map((s) => projectName(s.project)).filter(Boolean))];
+  const lead = names.slice(0, 2).join(', ');
+  return `<span class="hub-panel__doing" title="${esc(lead)}">${esc(lead)}${busy.length > 1 ? ` · ${busy.length}` : ''}</span>`;
+}
+
 function inboxSection() {
   const items = hubInboxProjects();
   if (!items.length) return '';
@@ -300,14 +319,22 @@ function panelTile(p) {
   const isCustom = p.teamTemplateId === CUSTOM_TEAM;
   const live = panelIsLive(p);
   const n = p.projectIds?.length ?? 0;
+  const openN = panelOpenCardCount(p);
   const title = panelLabel(p);
   const cardTitle = panelCardTitle(p);
   const status = live
     ? `<span class="hub-panel__live">${t('hub.live')}</span>`
     : `<span class="hub-panel__idle">${t('hub.idleBadge')}</span>`;
+  const cardStat = openN ? `<span class="hub-panel__cards">${tf('hub.cardOpenCards', { n: openN })}</span>` : '';
+  const lastTxt = p.lastActiveAt ? ago(p.lastActiveAt) : '';
+  const lastAt = lastTxt
+    ? `<time class="hub-panel__when muted" datetime="${esc(String(p.lastActiveAt))}">${esc(lastTxt)}</time>`
+    : '';
+  const doing = live ? panelDoingLabel(p) : '';
   const roleN = rolesForPanel(p.id).length;
   const roleSlots = roleN > 0 ? roleN : 6;
-  return `<article class="hub-panel ${live ? 'hub-panel--live' : 'hub-panel--idle'} ${isCustom ? 'hub-panel--custom' : ''}" data-panel="${esc(p.id)}" data-roles="${roleN}" style="--hub-roles: ${roleSlots}">
+  const heatClass = openN ? ' hub-panel--has-heat' : '';
+  return `<article class="hub-panel ${live ? 'hub-panel--live' : 'hub-panel--idle'}${heatClass} ${isCustom ? 'hub-panel--custom' : ''}" data-panel="${esc(p.id)}" data-roles="${roleN}" style="--hub-roles: ${roleSlots}">
     <div class="hub-panel__open" role="button" tabindex="0" data-act="panel-open" data-id="${esc(p.id)}" aria-label="${esc(t('hub.open'))}: ${esc(title)}">
       <div class="hub-panel__glow" aria-hidden="true"></div>
       <header class="hub-panel__head">
@@ -315,9 +342,10 @@ function panelTile(p) {
         <h2 class="hub-panel__title">${esc(cardTitle)}</h2>
       </header>
       <div class="hub-panel__sub">
-        <p class="hub-panel__meta">${n} ${t('hub.projects')}</p>
-        ${status}
+        <p class="hub-panel__meta">${n} ${t('hub.projects')}${cardStat ? ` · ${cardStat}` : ''} ${status}</p>
+        <span class="hub-panel__status">${doing}${lastAt}</span>
       </div>
+      ${openN ? panelHeatmapHtml(p) : ''}
       <div class="hub-panel__floor">${officeForPanel(p, false)}</div>
     </div>
     <button type="button" class="hub-panel__del iconbtn" data-act="panel-delete" data-id="${esc(p.id)}" title="${esc(t('hub.delete'))}" aria-label="${esc(t('hub.delete'))}">×</button>
@@ -458,81 +486,22 @@ function closeAddTeamPicker() {
   renderHub();
 }
 
-function closeOfficePreview({ reopenPicker = false } = {}) {
-  officePreviewTemplateId = null;
-  document.body.classList.remove('hub-office-preview-open');
-  const shell = document.getElementById('hub-office-setup');
-  if (shell) {
-    shell.classList.remove('hub-office-setup--open');
-    shell.hidden = true;
-    setHtml(shell, '');
-  }
-  if (reopenPicker) {
-    addTeamOpen = true;
-    document.body.classList.add('hub-add-open');
-  }
-  renderHub();
-}
-
-export function renderOfficeSetup() {
-
-  const shell = document.getElementById('hub-office-setup');
-  if (!shell) return;
-  if (!officePreviewTemplateId) {
-    shell.hidden = true;
-    setHtml(shell, '');
-    return;
-  }
-  const tid = officePreviewTemplateId;
-  const title = tid === CUSTOM_TEAM ? t('hub.customPanel') : templateTitle(teamTemplateMeta(tid));
-  const lead = tid === CUSTOM_TEAM ? t('hub.customHint') : t('hub.officePreviewLead');
-  const floor =
-    tid === CUSTOM_TEAM
-      ? officeHtmlRoles(rolesForTeamTemplate('software-delivery').filter((r) => r.id === 'coordinator'), new Map(), false, { stagger: true })
-      : officeHtml(tid, new Map(), false, { stagger: true, allBusy: false });
-  shell.hidden = false;
-  document.body.classList.add('hub-office-preview-open');
-  setHtml(
-    shell,
-    `<div class="hub-office-setup__backdrop" data-act="office-preview-close"></div>
-    <div class="hub-office-setup__panel" role="dialog" aria-modal="true" aria-labelledby="hub-office-setup-title" tabindex="-1">
-      <header class="hub-office-setup__head">
-        <h2 id="hub-office-setup-title">${esc(title)}</h2>
-        <p class="muted hub-office-setup__lead">${lead}</p>
-        <button type="button" class="iconbtn hub-office-setup__close" data-act="office-preview-close" aria-label="${esc(t('hub.guideClose'))}">×</button>
-      </header>
-      <div class="hub-office-setup__stage">${floor}</div>
-      <footer class="hub-office-setup__foot">
-        <button type="button" class="btn" data-act="office-preview-close" data-back="picker">${t('hub.officePreviewBack')}</button>
-        <button type="button" class="btn btn--pri" data-act="panel-create" data-template="${esc(tid)}">${t('hub.officePreviewCreate')}</button>
-      </footer>
-    </div>`,
-  );
-  requestAnimationFrame(() => {
-    shell.classList.add('hub-office-setup--open');
-    shell.querySelector('.hub-office-setup__panel')?.focus();
-  });
-}
-
-function teamTemplateMeta(id) {
-  return state.teamTemplates.find((x) => x.id === id) ?? { id, title: id, titlePt: id };
-}
-
 async function createPanelFromTemplate(tid, btn) {
   if (panelCreateBusy || (tid !== CUSTOM_TEAM && state.panels.some((p) => p.teamTemplateId === tid))) return;
   panelCreateBusy = tid;
   if (btn) btn.disabled = true;
-  closeOfficePreview();
   addTeamOpen = false;
   document.body.classList.remove('hub-add-open');
   try {
     const created = await api('POST', '/api/panels', { teamTemplateId: tid }, { headers: { 'x-devcrew': 'dashboard' } });
     const snap = await api('GET', '/api/panels');
     state.panels = snap.panels ?? state.panels;
-    if (tid === CUSTOM_TEAM && created.panel?.id) {
+    if (created.panel?.id) {
       const r = await hubApi('GET', `/api/panels/${encodeURIComponent(created.panel.id)}/roles`);
       state.panelRoles = { ...state.panelRoles, [created.panel.id]: r.roles ?? [] };
       state.rolesRev = (state.rolesRev ?? 0) + 1;
+    }
+    if (tid === CUSTOM_TEAM && created.panel?.id) {
       renderAll?.();
       const { openSettings } = await import('./settings.js');
       await openSettings({ panelId: created.panel.id, focusName: true, pendingCustomSetup: true });
@@ -552,22 +521,29 @@ async function createPanelFromTemplate(tid, btn) {
 function buildAddTeamTiles(existing) {
   const official = state.teamTemplates
     .filter((tm) => !existing.has(tm.id))
-    .map(
-      (tm) => `<article class="hub-add-wrap">
-        ${infoBtn(tm.id, 'hub-add__info')}
-        <button type="button" class="hub-add" data-act="panel-preview-open" data-template="${esc(tm.id)}">
-          <span class="hub-add__label">${esc(templateTitle(tm))}</span>
-          ${officeHtml(tm.id, new Map(), true)}
-          <span class="hub-add__cta">${t('hub.addTeam')}</span>
+    .map((tm) => {
+      const roleN = tm.benchmarkRoles?.length ?? 6;
+      return `<article class="hub-picker-card" style="--hub-roles:${roleN}">
+        <header class="hub-picker-card__head">
+          <h3 class="hub-picker-card__title">${esc(templateTitle(tm))}</h3>
+          ${infoBtn(tm.id, 'hub-picker-card__info')}
+        </header>
+        <button type="button" class="hub-picker-card__hit" data-act="panel-create" data-template="${esc(tm.id)}">
+          <div class="hub-picker-card__floor">${officeHtml(tm.id, new Map(), true)}</div>
+          <span class="hub-picker-card__cta">${t('hub.addTeam')}</span>
         </button>
-      </article>`,
-    )
+      </article>`;
+    })
     .join('');
-  const customAdd = `<article class="hub-add-wrap hub-add-wrap--custom">
-        <button type="button" class="hub-add" data-act="panel-preview-open" data-template="${CUSTOM_TEAM}">
-          <span class="hub-add__label">${t('hub.customPanel')}</span>
-          <p class="hub-add__hint muted">${t('hub.customHint')}</p>
-          <span class="hub-add__cta">${t('hub.customCta')}</span>
+  const customAdd = `<article class="hub-picker-card hub-picker-card--custom">
+        <header class="hub-picker-card__head hub-picker-card__head--solo">
+          <h3 class="hub-picker-card__title">${t('hub.customPanel')}</h3>
+        </header>
+        <button type="button" class="hub-picker-card__hit" data-act="panel-create" data-template="${CUSTOM_TEAM}">
+          <div class="hub-picker-card__floor hub-picker-card__floor--text">
+            <p class="hub-picker-card__hint muted">${t('hub.customHint')}</p>
+          </div>
+          <span class="hub-picker-card__cta">${t('hub.customCta')}</span>
         </button>
       </article>`;
   return { official, customAdd, hasOfficial: official.length > 0 };
@@ -580,7 +556,19 @@ export function renderHub() {
   root.hidden = onDashboard;
   document.body.classList.toggle('app--hub', !onDashboard && document.body.classList.contains('app--ready'));
   document.body.classList.toggle('app--panel', onDashboard);
-  if (onDashboard) return;
+  if (onDashboard) {
+    addTeamOpen = false;
+    document.body.classList.remove('hub-add-open', 'hub-guide-active', 'hub-help-active');
+    if (hubHelpOpen) {
+      hubHelpOpen = false;
+      renderHubHelp();
+    }
+    if (guideTemplateId) {
+      guideTemplateId = null;
+      renderTeamGuide();
+    }
+    return;
+  }
 
   const active = state.panels.filter((p) => panelIsLive(p));
   const idle = state.panels.filter((p) => !panelIsLive(p));
@@ -608,7 +596,7 @@ export function renderHub() {
             <p class="muted hub-picker__lead">${t('hub.addTeamLead')}</p>
             <button type="button" class="iconbtn hub-picker__close" data-act="add-team-close" aria-label="${esc(t('hub.guideClose'))}">×</button>
           </header>
-          <div class="hub__panels hub__panels--add">
+          <div class="hub-picker__grid">
             ${hasOfficial ? addTiles : `<p class="muted hub-picker__none">${t('hub.addTeamAllOfficial')}</p>`}
             ${customAdd}
           </div>
@@ -632,6 +620,7 @@ export function renderHub() {
           </select>
         </label>
       </header>
+      ${hubSummaryHtml()}
       ${inboxBlock}
       ${panelsBlock}
       ${addPicker}
@@ -683,17 +672,10 @@ export async function initHub() {
     if (act === 'hub-help-open') return openHubHelp();
     if (act === 'hub-help-close') return closeHubHelp();
     if (act === 'panel-open') return openPanel(btn.dataset.id);
-    if (act === 'panel-preview-open') {
-      ev.stopPropagation();
-      officePreviewTemplateId = btn.dataset.template;
-      addTeamOpen = false;
-      document.body.classList.remove('hub-add-open');
-      renderHub();
-      renderOfficeSetup();
-      return;
-    }
     if (act === 'panel-create') {
       ev.stopPropagation();
+      addTeamOpen = false;
+      document.body.classList.remove('hub-add-open');
       const tid = btn.dataset.template;
       return createPanelFromTemplate(tid, btn);
     }
@@ -721,25 +703,8 @@ export async function initHub() {
     const btn = ev.target.closest('[data-act="hub-help-close"]');
     if (btn || ev.target.matches('.hub-help__backdrop')) closeHubHelp();
   });
-  document.getElementById('hub-office-setup')?.addEventListener('click', async (ev) => {
-    const btn = ev.target.closest('[data-act]');
-    if (!btn) return;
-    const act = btn.dataset.act;
-    if (act === 'office-preview-close') {
-      const back = btn.dataset.back === 'picker';
-      return closeOfficePreview({ reopenPicker: back });
-    }
-    if (act === 'panel-create') {
-      ev.stopPropagation();
-      return createPanelFromTemplate(btn.dataset.template, btn);
-    }
-  });
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape' || ui.panelId) return;
-    if (officePreviewTemplateId) {
-      ev.preventDefault();
-      return closeOfficePreview({ reopenPicker: true });
-    }
     if (addTeamOpen) {
       ev.preventDefault();
       return closeAddTeamPicker();

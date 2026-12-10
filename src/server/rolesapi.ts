@@ -54,6 +54,12 @@ function toFile(id: string, text: string): RoleFile {
 export function listRoleFiles(project: string): RoleFile[] {
   const dir = rolesDir(project);
   if (!existsSync(dir)) return [];
+  return listRoleMarkdownDir(dir);
+}
+
+/** Reads `*.md` role files from an arbitrary directory (team templates, panel blueprints). */
+export function listRoleMarkdownDir(dir: string): RoleFile[] {
+  if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((f) => f.endsWith('.md'))
     .sort()

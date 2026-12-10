@@ -7,5 +7,6 @@
 | `data-engineer` | Pipelines, qualidade de dados | DAMA; modern data stack |
 | `ml-ops` | Deploy, monitoramento, drift | Princípios MLOps (Google/Microsoft) |
 | `qa` | Validação de dados, reprodutibilidade | Boas práticas de testes em ML |
+| `coordinator` | Roteamento, board, escopo com o usuário | CRISP-DM; devcrew `TEAM.md` |
 
 **Última revisão:** 2026-12-10

@@ -7,5 +7,6 @@
 | `game-dev` | Gameplay, engine, tools | Lanes gameplay/tools/AI |
 | `game-art` | Assets, animação | Pipeline de arte em jogos |
 | `qa` | Playability, regressão, compat | QA em games (Pearson/Mencher) |
+| `coordinator` | Roteamento, board, escopo com o usuário | Game Production Handbook (O'Reilly); devcrew `TEAM.md` |
 
 **Última revisão:** 2026-12-10

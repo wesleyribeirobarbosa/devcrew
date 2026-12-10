@@ -7,6 +7,11 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 ## [0.13.0] - 2026-12-10
 
 - **Panel hub:** after the splash, a multi-panel hub (PT/EN) lists team panels, **My projects** inbox chips, drag-and-drop assignment, create/delete panels, and filtered dashboard per panel. Custom panels with Settings > Roles scoped to the panel blueprint.
+- **Hub summary:** a compact three-column strip (IDE sessions in 24h, recently active projects, per-team activity bars) instead of a noisy mission-control feed.
+- **Team panel cards:** per-column board heatmap on each panel card, larger cards with readable project names, and an inline **Live** badge next to counts.
+- **Inbox return:** removing a project from a panel (Projects menu **Send to My projects**) unassigns it from the panel via `DELETE /api/panels/:id/projects/:projectId`.
+- **Dashboard chrome:** two-row top bar (brand + Hub/Settings; chips, Projects, usage), hub overlays dismissed when you open a panel floor, and safer relative-time formatting for hub timestamps.
+- **Panel role blueprint:** official template roles exposed for Settings and covered by `officialPanelRoles` tests.
 - **Five team templates:** `software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml` under `templates/teams/` with docs in `docs/teams/` and `devcrew init --team <id>`.
 - **Inbox migration:** first load on this version clears legacy auto-panels and leaves projects unassigned until you organize them on the hub (`hubVersion: 1`).
 - **Autoboard per template:** column owners and automatic board moves respect each template’s `meta.json` (`columnOwners`, `autoboard.roleKinds`).

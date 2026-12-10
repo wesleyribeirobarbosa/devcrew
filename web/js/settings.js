@@ -1,6 +1,6 @@
 // Settings: edit roles on a project or on a custom panel blueprint, then sync editors.
-import { loadLocale, t, tf } from './i18n.js';
-import { hooks, panelById, state } from './model.js';
+import { currentLocale, loadLocale, t, tf } from './i18n.js';
+import { esc, hooks, panelById, state, ui } from './model.js';
 
 const KIRO_TOOLS = ['read', 'write', 'shell', 'web', '@devcrew'];
 const LEVELS = ['', 'strong', 'balanced', 'light'];
@@ -51,6 +51,8 @@ const S = {
   setupCommitted: true,
   didSyncOk: false,
   closePrompt: false,
+  /** Official benchmark template: roles are read-only in Settings. */
+  templateReadonly: false,
 };
 
 const projectsWithTeam = () => state.projects.filter((p) => !p.watched);
@@ -76,6 +78,42 @@ function rolesApiBase() {
 
 function needsSetupGuard() {
   return S.mode === 'panel' && S.pendingCustomSetup && !S.setupCommitted;
+}
+
+function panelIsOfficialTemplate(panelId) {
+  const p = panelById(panelId);
+  return !!p && p.teamTemplateId !== CUSTOM_TEAM;
+}
+
+function templateDisplayName(teamTemplateId) {
+  const meta = state.teamTemplates?.find((x) => x.id === teamTemplateId);
+  if (!meta) return teamTemplateId;
+  return currentLocale() === 'pt' ? meta.titlePt || meta.title : meta.title;
+}
+
+async function fetchPanelRoles() {
+  const panel = panelById(S.panelId);
+  if (!panel) throw new Error('Panel not found');
+  const panelUrl = `/api/panels/${encodeURIComponent(S.panelId)}/roles`;
+  if (panel.teamTemplateId === CUSTOM_TEAM) return call('GET', panelUrl);
+  try {
+    return await call('GET', panelUrl);
+  } catch {
+    return call('GET', `/api/team-templates/${encodeURIComponent(panel.teamTemplateId)}/roles`);
+  }
+}
+
+function applyRolesList(roles, { template } = {}) {
+  S.roles = Array.isArray(roles) ? roles : [];
+  if (S.mode === 'panel') S.templateReadonly = !!template || panelIsOfficialTemplate(S.panelId);
+  const keep = S.sel && S.roles.find((r) => r.id === S.sel);
+  S.sel = keep ? keep.id : (S.roles[0]?.id ?? null);
+  S.draft = keep || S.roles[0] ? { ...(keep || S.roles[0]) } : null;
+  if (S.mode === 'panel' && S.panelId && S.roles.length) {
+    state.panelRoles = { ...state.panelRoles, [S.panelId]: S.roles };
+    state.rolesRev = (state.rolesRev ?? 0) + 1;
+    hooks.invalidate?.();
+  }
 }
 
 function panelNeedsSyncToFinish() {
@@ -112,26 +150,26 @@ export async function openSettings(opts = {}) {
   S.setupCommitted = !S.pendingCustomSetup;
   S.didSyncOk = false;
   S.closePrompt = false;
-  if (opts.panelId) {
+  const dashboardPanel = ui.panelId ? panelById(ui.panelId) : null;
+  if (opts.panelId || dashboardPanel) {
     S.mode = 'panel';
-    S.panelId = opts.panelId;
+    S.panelId = opts.panelId ?? dashboardPanel.id;
     S.pid = null;
-    const rawName = panelById(opts.panelId)?.name?.trim() ?? '';
+    const rawName = panelById(S.panelId)?.name?.trim() ?? '';
     S.panelNameDraft = DEFAULT_PANEL_NAMES.has(rawName) ? '' : rawName;
   } else {
     S.mode = 'project';
     S.panelId = null;
     if (!S.pid || !list.some((p) => p.id === S.pid)) {
-      S.pid = (state.ui?.current && list.some((p) => p.id === state.ui.current) ? state.ui.current : list[0]?.id) ?? null;
-    }
-    const panel = state.ui?.panelId ? panelById(state.ui.panelId) : null;
-    if (!S.pid && panel?.teamTemplateId === CUSTOM_TEAM) {
-      S.mode = 'panel';
-      S.panelId = panel.id;
+      S.pid = (ui.current && list.some((p) => p.id === ui.current) ? ui.current : list[0]?.id) ?? null;
     }
   }
+  S.templateReadonly = S.mode === 'panel' && panelIsOfficialTemplate(S.panelId);
   S.msg = null;
   S.report = null;
+  const cached = S.mode === 'panel' ? state.panelRoles?.[S.panelId] : null;
+  if (cached?.length) applyRolesList(cached, { template: S.templateReadonly });
+  else S.roles = [];
   render();
   if (!S.dlg.open) S.dlg.showModal();
   load();
@@ -142,12 +180,21 @@ async function load() {
   S.busy = true;
   render();
   try {
-    S.roles = (await call('GET', `${rolesApiBase()}/roles`)).roles;
-    const keep = S.sel && S.roles.find((r) => r.id === S.sel);
-    S.sel = keep ? keep.id : (S.roles[0]?.id ?? null);
-    S.draft = keep || S.roles[0] ? { ...(keep || S.roles[0]) } : null;
+    const data =
+      S.mode === 'panel' ? await fetchPanelRoles() : await call('GET', `${rolesApiBase()}/roles`);
+    applyRolesList(data.roles, { template: data.template });
+    S.msg = null;
   } catch (e) {
-    S.msg = { bad: true, text: e.message };
+    const cached = S.mode === 'panel' ? state.panelRoles?.[S.panelId] : null;
+    if (cached?.length) {
+      applyRolesList(cached, { template: panelIsOfficialTemplate(S.panelId) });
+      S.msg = null;
+    } else {
+      S.roles = [];
+      S.draft = null;
+      S.sel = null;
+      S.msg = { bad: true, text: e.message };
+    }
   }
   S.busy = false;
   render();
@@ -250,6 +297,7 @@ function select(id) {
 }
 
 async function save() {
+  if (S.templateReadonly) return;
   const d = S.draft;
   const id = (d.isNew ? d.id : S.sel)?.trim();
   if (!id) return ((S.msg = { bad: true, text: t('settings.roleIdRequired') }), render());
@@ -308,10 +356,83 @@ function field(label, input, hint) {
   return h('label', { class: 'set-field' }, h('span', { class: 'set-field__l', text: label }), input, hint ? h('small', { class: 'set-field__h', text: hint }) : null);
 }
 
+/** Markdown links in team doc reference cells → safe HTML. */
+function refsHtml(raw) {
+  if (!raw?.trim()) return '<span class="muted">—</span>';
+  return raw
+    .split(/(\[[^\]]+\]\([^)]+\))/g)
+    .map((part) => {
+      const m = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      if (!m) return esc(part);
+      const u = m[2].trim();
+      if (!/^https?:\/\//i.test(u)) return esc(m[1]);
+      return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(m[1])}</a>`;
+    })
+    .join('');
+}
+
+function roleTagFor(d) {
+  const bench = benchmarkRoleIds();
+  if (d.main) return t('settings.roleTagMain');
+  if (bench.has(d.id)) return t('settings.roleTagBenchmark');
+  if (d.readonly) return t('settings.roleTagReadonly');
+  return t('settings.roleTagEdits');
+}
+
+/** Compact read-only detail for official team templates (all info, fewer controls). */
+function editorTemplateView(d) {
+  const sw = h('i', { class: 'set-swatch set-swatch--lg' });
+  if (HEX.test(d.color)) sw.style.setProperty('--c', d.color);
+  const tag = roleTagFor(d);
+  const model = d.modelLevel ? d.modelLevel : t('settings.modelNone');
+  const tools = (d.kiroTools ?? []).length ? (d.kiroTools ?? []).join(', ') : '—';
+  const metaBits = [tag, model, d.readonly ? t('settings.accessReadonlyShort') : t('settings.accessEditsShort')].filter(Boolean);
+  const specRow = (label, value) => [h('dt', { text: label }), h('dd', { text: value || '—' })];
+  const meta = h(
+    'dl',
+    { class: 'set-spec__meta' },
+    ...specRow(t('settings.specId'), d.id),
+    ...specRow(t('settings.specShort'), d.short || '—'),
+    ...specRow(t('settings.specTools'), tools),
+    ...(d.accountability ? specRow(t('settings.specAccountability'), d.accountability) : []),
+  );
+  const refsBlock = h('div', { class: 'set-spec__refs' }, h('span', { class: 'set-spec__refs-l', text: t('settings.specRefs') }));
+  const refsVal = document.createElement('div');
+  refsVal.className = 'set-spec__refs-v';
+  refsVal.innerHTML = refsHtml(d.references || '');
+  refsBlock.append(refsVal);
+
+  const prompt = (d.prompt ?? '').trim();
+  return h('div', { class: 'set-spec' },
+    h('header', { class: 'set-spec__head' },
+      sw,
+      h('div', { class: 'set-spec__titles' },
+        h('h3', { class: 'set-spec__title', text: d.title || d.id }),
+        h('p', { class: 'set-spec__tags', text: metaBits.join(' · ') }),
+      ),
+    ),
+    d.description
+      ? h('p', { class: 'set-spec__desc', text: d.description })
+      : null,
+    meta,
+    refsBlock,
+    prompt
+      ? h('details', { class: 'set-spec__fold' },
+          h('summary', { text: t('settings.specPromptOpen') }),
+          h('pre', { class: 'set-spec__prompt', text: prompt }),
+        )
+      : null,
+    d.main ? h('p', { class: 'set-spec__foot muted', text: t('settings.coordinatorNote') }) : null,
+  );
+}
+
 function editor() {
   const d = S.draft;
+  const ro = S.templateReadonly;
   if (!d) return h('div', { class: 'set-empty', text: S.roles.length ? t('settings.emptyPickRole') : t('settings.emptyNoRoles') });
+  if (ro) return editorTemplateView(d);
   const set = (k) => (e) => {
+    if (ro) return;
     d[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     if (k === 'color' && HEX.test(d.color)) S.dlg.querySelector('.set-swatch')?.style.setProperty('--c', d.color);
   };
@@ -319,21 +440,26 @@ function editor() {
     h('label', { class: 'set-check' }, h('input', { type: 'checkbox', checked: d.kiroTools.includes(tool), onchange: (e) => { d.kiroTools = e.target.checked ? [...new Set([...d.kiroTools, tool])] : d.kiroTools.filter((x) => x !== tool); } }), tool)));
   const swatch = h('i', { class: 'set-swatch' });
   if (HEX.test(d.color)) swatch.style.setProperty('--c', d.color);
-  return h('form', { class: 'set-form', onsubmit: (e) => (e.preventDefault(), save()) },
+  const modelLevel = d.modelLevel ?? '';
+  const dis = ro ? { disabled: true, readOnly: true } : {};
+  return h('form', { class: `set-form${ro ? ' set-form--ro' : ''}`, onsubmit: (e) => (e.preventDefault(), save()) },
+    ro ? h('p', { class: 'set-ro-note muted', text: t('settings.templateReadonlyNote') }) : null,
     h('div', { class: 'set-grid' },
-      field(t('settings.fieldId'), h('input', { value: d.isNew ? d.id : S.sel, disabled: !d.isNew, required: true, maxlength: 64, pattern: '[A-Za-z0-9][A-Za-z0-9._\\-]{0,63}', oninput: set('id'), placeholder: t('settings.placeholderId') }), d.isNew ? t('settings.fieldIdHintNew') : t('settings.fieldIdHintRename')),
-      field(t('settings.fieldTitle'), h('input', { value: d.title, required: true, maxlength: 60, oninput: set('title'), placeholder: t('settings.placeholderTitle') })),
-      field(t('settings.fieldShort'), h('input', { value: d.short, required: true, maxlength: 6, oninput: set('short'), placeholder: t('settings.placeholderShort') })),
-      field(t('settings.fieldColour'), h('span', { class: 'set-color' }, swatch, h('input', { value: d.color, required: true, maxlength: 9, oninput: set('color'), placeholder: '#ff8a3d' }))),
-      field(t('settings.fieldModel'), h('select', { onchange: set('modelLevel') }, LEVELS.map((l) => h('option', { value: l, selected: d.modelLevel === l ? 'selected' : null, text: l || t('settings.modelNone') })))),
-      field(t('settings.fieldAccess'), h('label', { class: 'set-check' }, h('input', { type: 'checkbox', checked: d.readonly, onchange: set('readonly') }), t('settings.accessReadonly'))),
+      field(t('settings.fieldId'), h('input', { value: d.isNew ? d.id ?? '' : S.sel ?? '', disabled: ro || !d.isNew, required: !ro, maxlength: 64, pattern: '[A-Za-z0-9][A-Za-z0-9._\\-]{0,63}', oninput: set('id'), placeholder: t('settings.placeholderId') }), d.isNew ? t('settings.fieldIdHintNew') : t('settings.fieldIdHintRename')),
+      field(t('settings.fieldTitle'), h('input', { value: d.title ?? '', required: !ro, maxlength: 60, oninput: set('title'), placeholder: t('settings.placeholderTitle'), ...dis })),
+      field(t('settings.fieldShort'), h('input', { value: d.short ?? '', required: !ro, maxlength: 6, oninput: set('short'), placeholder: t('settings.placeholderShort'), ...dis })),
+      field(t('settings.fieldColour'), h('span', { class: 'set-color' }, swatch, h('input', { value: d.color ?? '', required: !ro, maxlength: 9, oninput: set('color'), placeholder: '#ff8a3d', ...dis }))),
+      field(t('settings.fieldModel'), h('select', { onchange: set('modelLevel'), disabled: ro }, LEVELS.map((l) => h('option', { value: l, selected: modelLevel === l ? 'selected' : null, text: l || t('settings.modelNone') })))),
+      field(t('settings.fieldAccess'), h('label', { class: 'set-check' }, h('input', { type: 'checkbox', checked: d.readonly, onchange: set('readonly'), disabled: ro }), t('settings.accessReadonly'))),
     ),
-    field(t('settings.fieldDescription'), h('textarea', { rows: 3, required: true, maxlength: 1000, oninput: set('description'), value: d.description }), t('settings.fieldDescriptionHint')),
+    field(t('settings.fieldDescription'), h('textarea', { rows: 3, required: !ro, maxlength: 1000, oninput: set('description'), value: d.description ?? '', ...dis }), t('settings.fieldDescriptionHint')),
     field(t('settings.fieldKiro'), tools, t('settings.fieldKiroHint')),
-    field(t('settings.fieldPrompt'), h('textarea', { class: 'set-prompt', rows: 14, required: true, oninput: set('prompt'), value: d.prompt }), t('settings.fieldPromptHint')),
-    h('div', { class: 'set-actions' },
-      h('button', { type: 'submit', class: 'btn btn--pri', disabled: S.busy, text: d.isNew ? t('settings.createRole') : t('settings.save') }),
-      !d.isNew && !d.main ? h('button', { type: 'button', class: 'btn btn--danger', disabled: S.busy, onclick: remove, text: t('settings.delete') }) : null,
+    field(t('settings.fieldPrompt'), h('textarea', { class: 'set-prompt', rows: 14, required: !ro, oninput: set('prompt'), value: d.prompt ?? '', ...dis }), t('settings.fieldPromptHint')),
+  h('div', { class: 'set-actions' },
+      ro
+        ? null
+        : h('button', { type: 'submit', class: 'btn btn--pri', disabled: S.busy, text: d.isNew ? t('settings.createRole') : t('settings.save') }),
+      !ro && !d.isNew && !d.main ? h('button', { type: 'button', class: 'btn btn--danger', disabled: S.busy, onclick: remove, text: t('settings.delete') }) : null,
       d.main ? h('span', { class: 'muted', text: t('settings.coordinatorNote') }) : null,
     ),
   );
@@ -360,9 +486,16 @@ function render() {
         : r.readonly
           ? t('settings.roleTagReadonly')
           : t('settings.roleTagEdits');
-    return h('button', { type: 'button', class: `set-role${r.id === S.sel && !S.draft?.isNew ? ' on' : ''}`, onclick: () => select(r.id) },
-      sw, h('span', { class: 'set-role__t' }, h('b', { text: r.title }), h('small', { text: `${r.short} · ${r.id}` })),
-      h('span', { class: 'set-role__m' }, tag, r.modelLevel ? ` · ${r.modelLevel}` : ''));
+    const compact = S.templateReadonly;
+    const metaLine = `${r.modelLevel ? `${tag} · ${r.modelLevel}` : tag}`;
+    return h('button', {
+      type: 'button',
+      class: `set-role${compact ? ' set-role--compact' : ''}${r.id === S.sel && !S.draft?.isNew ? ' on' : ''}`,
+      onclick: () => select(r.id),
+    },
+      sw,
+      h('span', { class: 'set-role__t' }, h('b', { text: r.title || r.id }), compact ? null : h('small', { text: `${r.short || '—'} · ${r.id}` })),
+      compact ? null : h('span', { class: 'set-role__m', text: metaLine }));
   });
 
   let report = null;
@@ -388,7 +521,7 @@ function render() {
   const emptyPanel = panelMode && !S.panelId;
   const emptyProject = !panelMode && !list.length;
   const title = panelMode ? t('settings.titlePanel') : t('settings.titleProject');
-  const hint = panelMode ? t('settings.panelHint') : null;
+  const hint = panelMode && !S.templateReadonly ? t('settings.panelHint') : null;
   const setupBanner =
     panelMode && needsSetupGuard()
       ? h('div', { class: 'set-setup' },
@@ -411,42 +544,54 @@ function render() {
     : null;
 
   const panelNameField = panelMode
-    ? h('label', { class: 'set-panel-name' }, h('span', { class: 'set-panel-name__l', text: t('settings.panelNameLabel') }), h('input', {
-        id: 'set-panel-name',
-        type: 'text',
-        maxlength: 80,
-        value: S.panelNameDraft ?? panel?.name ?? '',
-        oninput: (e) => {
-          S.panelNameDraft = e.target.value;
-        },
-        onchange: () => savePanelName(),
-        placeholder: t('settings.panelNamePlaceholder'),
-      }))
+    ? S.templateReadonly
+      ? h('p', { class: 'set-panel-name__v', text: templateDisplayName(panel?.teamTemplateId) || panel?.name || '' })
+      : h('label', { class: 'set-panel-name' }, h('input', {
+          id: 'set-panel-name',
+          type: 'text',
+          maxlength: 80,
+          'aria-label': t('settings.panelNameLabel'),
+          value: S.panelNameDraft ?? panel?.name ?? '',
+          oninput: (e) => {
+            S.panelNameDraft = e.target.value;
+          },
+          onchange: () => savePanelName(),
+          placeholder: t('settings.panelNamePlaceholder'),
+        }))
     : null;
 
   const body =
     emptyPanel || emptyProject
       ? h('div', { class: 'set-empty', text: emptyProject ? t('settings.emptyNoProject') : t('settings.emptyUnknownPanel') })
       : h('div', { class: 'set-cols' },
-          h('aside', { class: 'set-list' },
-            panelMode ? h('p', { class: 'set-panel-hint muted', text: hint }) : null,
-            h('div', { class: 'set-list__head' }, h('span', { text: tf('settings.rolesCount', { n: S.roles.length }) }), h('button', { type: 'button', class: 'btn btn--sm', disabled: S.busy, onclick: () => ((S.sel = null), (S.draft = blank()), (S.msg = null), render()), text: t('settings.newRole') })),
+          h('aside', { class: `set-list${S.templateReadonly ? ' set-list--template' : ''}` },
+            panelMode && hint ? h('p', { class: 'set-panel-hint muted', text: hint }) : null,
+            S.templateReadonly
+              ? null
+              : h('div', { class: 'set-list__head' },
+                  h('span', { text: tf('settings.rolesCount', { n: S.roles.length }) }),
+                  h('button', { type: 'button', class: 'btn btn--sm', disabled: S.busy, onclick: () => ((S.sel = null), (S.draft = blank()), (S.msg = null), render()), text: t('settings.newRole') }),
+                ),
             items,
-            h('button', { type: 'button', class: 'btn set-sync', disabled: S.busy, onclick: runSync, text: S.busy ? t('settings.syncWorking') : t('settings.sync') }),
-            h('small', { class: 'set-field__h', text: panelMode ? t('settings.syncHintPanel') : t('settings.syncHintProject') }),
+            S.templateReadonly
+              ? null
+              : h('button', { type: 'button', class: 'btn set-sync', disabled: S.busy, onclick: runSync, text: S.busy ? t('settings.syncWorking') : t('settings.sync') }),
+            S.templateReadonly
+              ? null
+              : h('small', { class: 'set-field__h', text: panelMode ? t('settings.syncHintPanel') : t('settings.syncHintProject') }),
           ),
           h('section', { class: 'set-edit' }, S.msg ? h('p', { class: `set-msg${S.msg.bad ? ' bad' : ''}`, role: 'status', text: S.msg.text }) : null, report, editor()),
         );
 
-  S.dlg.replaceChildren(
-    h('header', { class: 'set-head' },
-      h('div', { class: 'set-head__titles' }, h('h2', { id: 'set-title', text: title }), panelNameField),
+  const head = h('header', { class: 'set-head' },
+    h('div', { class: 'set-head__titles' },
+      h('h2', { id: 'set-title', text: title }),
+      panelNameField,
       h('nav', { class: 'set-tabs', role: 'tablist' }, h('button', { type: 'button', role: 'tab', class: 'on', 'aria-selected': 'true', text: t('settings.tabRoles') })),
-      projSel,
-      h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('settings.close'), onclick: requestCloseSettings, text: '✕' }),
     ),
-    setupBanner,
-    body,
-    closeGuard,
+    projSel,
+    h('button', { type: 'button', class: 'iconbtn set-head__close', 'aria-label': t('settings.close'), onclick: requestCloseSettings, text: '✕' }),
   );
+  const chunks = [head, setupBanner, body, closeGuard].filter((n) => n instanceof Node);
+  S.dlg.replaceChildren(...chunks);
 }

@@ -37,6 +37,12 @@ export function listRoleFiles(project) {
     const dir = rolesDir(project);
     if (!existsSync(dir))
         return [];
+    return listRoleMarkdownDir(dir);
+}
+/** Reads `*.md` role files from an arbitrary directory (team templates, panel blueprints). */
+export function listRoleMarkdownDir(dir) {
+    if (!existsSync(dir))
+        return [];
     return readdirSync(dir)
         .filter((f) => f.endsWith('.md'))
         .sort()

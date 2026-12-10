@@ -187,7 +187,22 @@ export function deletePanel(id: string): boolean {
   return true;
 }
 
-/** Assigns a project to a panel (one panel per project). */
+/** Removes a project from its panel and clears `panelId` so it shows in the hub inbox. */
+export function unassignProjectFromPanel(projectPath: string): ProjectEntry | null {
+  const projects = listProjects();
+  const entry = projects.find((p) => p.path === projectPath || p.id === projectPath);
+  if (!entry || entry.watched) return null;
+  const cfg = loadConfig(entry.path);
+  const panelId = cfg.panelId;
+  if (!panelId) return entry;
+  const store = readStore();
+  const panel = store.panels.find((p) => p.id === panelId);
+  if (panel) panel.projectIds = panel.projectIds.filter((x) => x !== entry.id);
+  writeStore(store);
+  saveConfig(entry.path, { panelId: undefined });
+  return entry;
+}
+
 export function assignProjectToPanel(panelId: string, projectPath: string): ProjectEntry | null {
   const panel = panelById(panelId);
   if (!panel) return null;

@@ -6,7 +6,7 @@ import {
   roleStatus, sessions, srcName, srcShown, stamp, stampShort, state, staleText, sumTokens, timeBucket, tokTotal, turnRoles, ui, upToPause, waitingSessions,
 } from './model.js';
 import { teamHtml } from './floor.js';
-import { renderHub, renderOfficeSetup } from './hub.js';
+import { renderHub } from './hub.js';
 import { t } from './i18n.js';
 
 // ---------- helpers ----------
@@ -25,7 +25,15 @@ export function toast(msg, bad = false) {
   const el = document.createElement('div');
   el.className = `toast${bad ? ' bad' : ''}`;
   el.textContent = msg;
-  $('#toasts').append(el);
+  const tray = $('#toasts') ?? (() => {
+    const t = document.createElement('div');
+    t.className = 'toasts';
+    t.id = 'toasts';
+    t.setAttribute('aria-live', 'polite');
+    document.body.append(t);
+    return t;
+  })();
+  tray.append(el);
   setTimeout(() => el.remove(), bad ? 5000 : 2800);
 }
 export const extra = { title: 'devcrew' };
@@ -53,10 +61,7 @@ export function invalidate() {
 }
 export function renderAll() {
   renderHub();
-  if (!ui.panelId) {
-    renderOfficeSetup();
-    return;
-  }
+  if (!ui.panelId) return;
   renderTop();
   renderTeam();
   renderBoard();
@@ -140,13 +145,22 @@ function gaugesHtml(level) {
 const topCache = { key: '', chips: [], gauges: [], cw: [], gw: [] };
 /** Order in which detail is given up as the bar gets narrower: [chip level, usage level]. */
 const FIT_ORDER = [[0, 0], [1, 0], [1, 1], [1, 2], [2, 2], [3, 2], [3, 3], [4, 3], [5, 3]];
+const SETTINGS_BTN = `<button type="button" class="setbtn" data-act="settings" data-k="settings" aria-label="Settings" title="Settings: edit roles and sync editors"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="setbtn__l">Settings</span></button>`;
+
 function renderTop() {
   const waiting = waitingSessions().length;
-  const back = ui.panelId
-    ? `<button type="button" class="tab hub-back" data-act="hub-back" data-k="hub-back" title="${esc(t('hub.back'))}"><span class="tab__txt">${esc(t('hub.back'))}</span></button>`
-    : '';
-  const topPanels = $('#top-panels');
-  if (topPanels) setHtml(topPanels, back);
+  const onPanel = !!ui.panelId;
+  const topActions = $('#top-actions');
+  if (topActions) {
+    const hubBtn = onPanel
+      ? `<button type="button" class="tab top-hub" data-act="hub-back" data-k="hub-back" title="${esc(t('hub.back'))}"><span class="tab__txt">${esc(t('hub.topHub'))}</span></button>`
+      : '';
+    const conn = topActions.querySelector('#conn');
+    const ro = topActions.querySelector('#ro');
+    const tail = `${conn ? conn.outerHTML : ''}${ro ? ro.outerHTML : ''}`;
+    setHtml(topActions, `${hubBtn}${SETTINGS_BTN}${tail}`);
+  }
+  document.body.classList.toggle('no-motion', false);
   const panelProjects = state.projects.filter((p) => !ui.panelId || p.panelId === ui.panelId);
   setHtml($('#projects-tab'), `<svg class="ic tab__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v6.5H2Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="tab__txt">Projects</span><b>${panelProjects.length}</b>${ICON.chevron}`);
   $('#projects-tab').setAttribute('aria-label', `Projects, ${panelProjects.length}`);
@@ -154,8 +168,6 @@ function renderTop() {
   alert.hidden = !waiting;
   setHtml(alert, waiting ? `${ICON.warn}<b>${waiting}</b><span class="alert__txt">waiting for you</span>` : '');
   alert.title = waiting ? `${plural(waiting, 'agent')} waiting for your approval` : '';
-  $('#motion').setAttribute('aria-pressed', String(ui.motion));
-  document.body.classList.toggle('no-motion', !ui.motion);
   topCache.chips = [0, 1, 2, 3, 4, 5].map(chipsHtml);
   topCache.gauges = [0, 1, 2, 3].map(gaugesHtml);
   const key = topCache.chips.join('\u0001') + topCache.gauges.join('\u0001');
@@ -177,10 +189,10 @@ function renderTop() {
 export const remeasure = () => (topCache.key = '');
 /** Pick the most detailed levels that fit in one row. Runs on every render and on every resize of the bar. */
 export function fitTop() {
-  const top = $('#top');
+  const top = $('#top-tools');
   const chipsEl = $('#chips');
   const gaugesEl = $('#gauges');
-  if (!topCache.key) return;
+  if (!top || !topCache.key) return;
   const cs = getComputedStyle(top);
   const kids = [...top.children].filter((k) => k.id === 'chips' || k.id === 'gauges' || k.id === 'top-spacer' || k.getBoundingClientRect().width > 0);
   let fixed = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + (parseFloat(cs.columnGap) || 0) * (kids.length - 1);
@@ -208,7 +220,11 @@ function rowMenuHtml(p) {
   const first = p.archived
     ? `<button type="button" class="menu__item" role="menuitem" data-pact="restore" data-target="${id}" data-k="pact-a"><b>Restore</b><span>Show it in the main view again.</span></button>`
     : `<button type="button" class="menu__item" role="menuitem" data-pact="archive" data-target="${id}" data-k="pact-a"><b>Archive</b><span>Hide it from the main view and keep its history. It comes back when something runs in it.</span></button>`;
-  return `<div class="prow__menu" role="menu">${first}<button type="button" class="menu__item danger" role="menuitem" data-pact="remove" data-target="${id}" data-k="pact-r"><b>Remove from the dashboard</b><span>Delete its events and sessions here. Its code and board stay untouched.</span></button></div>`;
+  const inbox =
+    p.panelId && ui.panelId
+      ? `<button type="button" class="menu__item" role="menuitem" data-pact="hub-inbox" data-target="${id}" data-k="pact-inbox"><b>${esc(t('hub.projectToInboxAction'))}</b><span>${esc(t('hub.projectToInboxHint'))}</span></button>`
+      : '';
+  return `<div class="prow__menu" role="menu">${first}${inbox}<button type="button" class="menu__item danger" role="menuitem" data-pact="remove" data-target="${id}" data-k="pact-r"><b>Remove from the dashboard</b><span>Delete its events and sessions here. Its code and board stay untouched.</span></button></div>`;
 }
 function projectRowHtml(p) {
   const st = projectStatus(p);
