@@ -1,5 +1,6 @@
 /* devcrew dashboard: state, stream reducers and selectors. No DOM here, so vitest can import it.
    The server sends: /api/state (snapshot) and the SSE messages crew, board, limits, projects, turn. */
+import { pluralLabel, t, tf } from './i18n.js';
 
 // ---------- constants ----------
 /** Editor keys stay as the hooks name them; only the labels people read change (Cursor is now Grok Build). */
@@ -46,7 +47,19 @@ export const modelName = (m) =>
 export const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)));
 export const tokTotal = (t) => (t ? TOK_KEYS.reduce((n, k) => n + (t[k] ?? 0), 0) : 0);
 export const sumTokens = (models) => Object.values(models ?? {}).reduce((n, t) => n + tokTotal(t), 0);
-export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const PLURAL_WORDS = {
+  agent: ['dash.plural.agent', 'dash.plural.agents'],
+  card: ['dash.plural.card', 'dash.plural.cards'],
+  project: ['dash.plural.project', 'dash.plural.projects'],
+  session: ['dash.plural.session', 'dash.plural.sessions'],
+  editor: ['dash.plural.editor', 'dash.plural.editors'],
+  comment: ['dash.plural.comment', 'dash.plural.comments'],
+};
+export const plural = (n, word) => {
+  const keys = PLURAL_WORDS[word];
+  if (keys && t(keys[0]) !== keys[0]) return pluralLabel(n, keys[0], keys[1]);
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+};
 export function ago(t) {
   const ms = typeof t === 'number' ? t : Date.parse(String(t ?? ''));
   if (!Number.isFinite(ms)) return '';
@@ -444,7 +457,11 @@ export function projectStatus(p) {
   const wait = waitingIn(p.path);
   const run = running(p.path);
   const last = Math.max(0, ...sessions().filter((s) => s.project === p.path).map((s) => s.lastAt));
-  return { wait, run, text: wait ? 'waiting for you' : run ? 'running' : last ? `idle · ${ago(last)}` : 'idle' };
+  return {
+    wait,
+    run,
+    text: wait ? t('dash.status.waitingYou') : run ? t('dash.status.running') : last ? tf('dash.status.idleAgo', { ago: ago(last) }) : t('dash.status.idle'),
+  };
 }
 /** The Projects popover: Active now, Idle, Watched, Archived. */
 export function projectGroups(q = '') {
@@ -452,10 +469,10 @@ export function projectGroups(q = '') {
   const all = state.projects.filter((p) => inPanel(p) && (!query || p.name.toLowerCase().includes(query)));
   const active = (p) => !p.archived && (running(p.path) || waitingIn(p.path));
   return [
-    ['active', 'Active now', all.filter(active), ''],
-    ['idle', 'Idle', all.filter((p) => !p.archived && !p.watched && !active(p)), ''],
-    ['watched', 'Watched', all.filter((p) => !p.archived && p.watched && !active(p)), 'no team here, only the activity is shown'],
-    ['archived', 'Archived', all.filter((p) => p.archived), 'hidden from the main view'],
+    ['active', t('dash.group.active'), all.filter(active), ''],
+    ['idle', t('dash.group.idle'), all.filter((p) => !p.archived && !p.watched && !active(p)), ''],
+    ['watched', t('dash.group.watched'), all.filter((p) => !p.archived && p.watched && !active(p)), t('dash.group.watchedHint')],
+    ['archived', t('dash.group.archived'), all.filter((p) => p.archived), t('dash.group.archivedHint')],
   ];
 }
 

@@ -5,7 +5,7 @@ import { $, extra, fitTop, invalidate, placePop, remeasure, renderActivity, rend
 import { handoff, motionOn, resetFloor } from './floor.js';
 import { hubDemoSnapshot, isHubDemo } from './hub-demo.js';
 import { hubApi, initHub, wireHub } from './hub.js';
-import { tf } from './i18n.js';
+import { apiErrorMessage, loadLocale, tf, t } from './i18n.js';
 
 const SPLASH_MIN_MS = 600;
 const SPLASH_MSGS = ['Connecting to dashboard…', 'Loading projects…', 'Syncing board…'];
@@ -39,7 +39,7 @@ ui.motion = true;
 async function api(method, path, body) {
   const res = await fetch(path, body === undefined ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  if (!res.ok) throw new Error(apiErrorMessage(data.error) || `HTTP ${res.status}`);
   return data;
 }
 /** A full snapshot: on load, after a reconnect and when the list of projects changes. */
@@ -156,7 +156,7 @@ async function projectAction(act, pid) {
       toast(tf('hub.projectToInbox', { project: p.name }));
       if (ui.current === pid) ui.current = null;
     } catch (e) {
-      toast(String(e.message ?? e), true);
+      toast(apiErrorMessage(e.message ?? e), true);
     }
     ui.rowMenu = null;
     renderAll();
@@ -166,11 +166,24 @@ async function projectAction(act, pid) {
       if (act === 'remove-yes') await api('POST', `/api/projects/${encodeURIComponent(pid)}/remove`, {});
       else await api('POST', `/api/projects/${encodeURIComponent(pid)}/archive`, { archived: act === 'archive' });
       if (ui.current === pid && act !== 'restore') ui.current = null;
-      toast(act === 'remove-yes' ? `${p.name} removed from the dashboard` : act === 'archive' ? `${p.name} archived` : `${p.name} is back`);
+      toast(
+        act === 'remove-yes'
+          ? tf('dash.toast.removed', { name: p.name })
+          : act === 'archive'
+            ? tf('dash.toast.archived', { name: p.name })
+            : tf('dash.toast.restored', { name: p.name }),
+      );
       ui.rowMenu = ui.rowConfirm = null;
       await load();
     } catch (e) {
-      toast(`Could not ${act === 'remove-yes' ? 'remove' : act} ${p.name}: ${e.message}`, true);
+      toast(
+        tf('dash.toast.actionFailed', {
+          action: act === 'remove-yes' ? t('dash.toast.actionRemove') : t('dash.toast.actionArchive'),
+          name: p.name,
+          message: e.message ?? e,
+        }),
+        true,
+      );
     }
   }
   renderAll();
@@ -300,14 +313,17 @@ window.addEventListener('resize', invalidate);
 window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', invalidate);
 setInterval(invalidate, 1000);
 
-startSplash();
-renderAll();
 let told = false;
 let hubReady = false;
 const boot = () =>
-  (hubReady ? Promise.resolve() : initHub().then(() => {
-    hubReady = true;
-  }))
+  loadLocale()
+    .then(() => {
+      startSplash();
+      renderAll();
+    })
+    .then(() => (hubReady ? Promise.resolve() : initHub().then(() => {
+      hubReady = true;
+    })))
     .then(() => load())
     .then(() => {
       endSplash();
@@ -316,7 +332,7 @@ const boot = () =>
     })
     .catch((e) => {
       setConn('down', 'offline');
-      if (!told) toast(`Could not reach the devcrew server: ${e.message}`, true);
+      if (!told) toast(tf('dash.error.server', { message: e.message ?? e }), true);
       told = true;
       // Keep trying: the server may be starting.
       setTimeout(boot, 5000);

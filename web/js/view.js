@@ -7,7 +7,7 @@ import {
 } from './model.js';
 import { teamHtml } from './floor.js';
 import { renderHub } from './hub.js';
-import { t } from './i18n.js';
+import { t, tf } from './i18n.js';
 
 // ---------- helpers ----------
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -69,7 +69,7 @@ export function renderAll() {
   renderPop();
   renderModal();
   const n = waitingSessions().length;
-  document.title = n ? `⚠ ${n} waiting · ${extra.title}` : extra.title;
+  document.title = n ? `⚠ ${tf('dash.title.waiting', { n })}` : extra.title;
 }
 
 // Shared pieces.
@@ -97,24 +97,24 @@ function ring(pct) {
 // ----- top bar: project chips and usage gauges, compacted by the width that is really free -----
 function chipHtml(c, level, bare = false) {
   const cls = ['pchip', c.run && 'run', c.wait && 'wait', c.on && 'on'].filter(Boolean).join(' ');
-  const status = c.wait ? 'waiting for your approval' : c.run ? 'running now' : 'idle';
+  const status = c.wait ? t('dash.chip.waitingApproval') : c.run ? t('dash.chip.runningNow') : t('dash.chip.idle');
   const marks = level === 0 && c.marks.length ? `<span class="rmarks">${c.marks.map((m) => `<b style="color:${esc(m.role.color)}">${esc(m.role.short)}${m.n > 1 ? `×${m.n}` : ''}</b>`).join('')}</span>` : '';
-  const clear = c.on && !bare ? `<button type="button" class="pchip__x" data-pid="" data-k="chip-clear" aria-label="Clear the project filter" title="Show all projects">${ICON.close}</button>` : '';
-  return `<span class="${cls}" style="--p:${projectColor(c.p.id)}"><button type="button" data-pid="${esc(c.p.id)}" data-k="chip-${esc(c.p.id)}" aria-pressed="${c.on}" title="${esc(c.p.name)} · ${status}${c.on ? ' · selected' : ''}"><i class="dot"></i><span class="pchip__name">${esc(level >= 2 ? initials(c.p.name) : c.p.name)}</span>${marks}</button>${clear}</span>`;
+  const clear = c.on && !bare ? `<button type="button" class="pchip__x" data-pid="" data-k="chip-clear" aria-label="${esc(t('dash.chip.clearFilter'))}" title="${esc(t('dash.chip.showAllProjects'))}">${ICON.close}</button>` : '';
+  return `<span class="${cls}" style="--p:${projectColor(c.p.id)}"><button type="button" data-pid="${esc(c.p.id)}" data-k="chip-${esc(c.p.id)}" aria-pressed="${c.on}" title="${esc(c.p.name)} · ${status}${c.on ? t('dash.chip.selected') : ''}"><i class="dot"></i><span class="pchip__name">${esc(level >= 2 ? initials(c.p.name) : c.p.name)}</span>${marks}</button>${clear}</span>`;
 }
 /** "All" comes first at every level: it is the no-filter state, selected by default.
     L0 name + role marks · L1 name · L2 initials · L3 one "N active" chip. The selected project always keeps its own chip.
     Level 4 is L3 for the narrowest phones; level 5 drops the dots too. */
 function chipsHtml(level) {
   const list = chipModel();
-  const all = `<span class="pchip pchip--all ${ui.current ? '' : 'on'}"><button type="button" data-pid="" data-k="chip-all" aria-pressed="${!ui.current}" title="${ui.current ? 'Show every project again' : 'Every project at once, no filter · selected'}">All</button></span>`;
+  const all = `<span class="pchip pchip--all ${ui.current ? '' : 'on'}"><button type="button" data-pid="" data-k="chip-all" aria-pressed="${!ui.current}" title="${ui.current ? esc(t('dash.chip.showAllAgain')) : esc(t('dash.chip.everySelected'))}">${esc(t('dash.chip.all'))}</button></span>`;
   if (level < 3) return all + list.map((c) => chipHtml(c, level)).join('');
   const sel = list.find((c) => c.on);
   const act = list.filter((c) => c.run || c.wait);
   const tight = level >= 4;
   const names = act.map((c) => c.p.name).join(', ');
   const sum = act.length
-    ? `<button type="button" class="pchip pchip--sum ${act.some((c) => c.wait) ? 'wait' : 'run'}" data-open="projects" data-section="active" data-k="chip-sum" title="${esc(names)}" aria-label="${act.length} active: ${esc(names)}">${level === 5 ? '' : `<span class="stack">${act.slice(0, tight ? 3 : 5).map((c) => `<i style="--p:${c.wait ? 'var(--amber)' : projectColor(c.p.id)}"></i>`).join('')}</span>`}<span>${act.length}${tight ? '' : ' active'}</span></button>`
+    ? `<button type="button" class="pchip pchip--sum ${act.some((c) => c.wait) ? 'wait' : 'run'}" data-open="projects" data-section="active" data-k="chip-sum" title="${esc(names)}" aria-label="${esc(tf('dash.chip.activeAria', { n: act.length, names }))}">${level === 5 ? '' : `<span class="stack">${act.slice(0, tight ? 3 : 5).map((c) => `<i style="--p:${c.wait ? 'var(--amber)' : projectColor(c.p.id)}"></i>`).join('')}</span>`}<span>${tight ? act.length : tf('dash.chip.active', { n: act.length })}</span></button>`
     : '';
   return all + (sel ? chipHtml(sel, 2, tight) + (tight ? '' : sum) : sum);
 }
@@ -123,7 +123,7 @@ function gaugeHtml(g, level) {
   const n = g.worst === null ? '–' : Math.round(g.worst);
   // The name is never abbreviated: it is either written in full or left to the tooltip.
   const named = level === 0 || (level === 1 && (g.live || (g.worst ?? 0) >= 70));
-  const title = `${s.name}: ${g.worst === null ? 'no plan data' : `${n}% of its tightest limit`}${g.wait ? ' · waiting for you' : g.live ? ' · in use now' : ''}${g.stale ? ' · numbers may be behind' : ''}`;
+  const title = `${s.name}: ${g.worst === null ? t('dash.usage.noPlan') : tf('dash.usage.tightestOne', { n })}${g.wait ? t('dash.usage.waiting') : g.live ? t('dash.usage.inUse') : ''}${g.stale ? t('dash.usage.stale') : ''}`;
   const cls = ['g', g.level, g.live && 'live', g.stale && 'stale', g.wait && 'wait', !named && 'g--mini'].filter(Boolean).join(' ');
   const stale = g.stale ? '<i class="g__stale" aria-hidden="true">!</i>' : '';
   const text = named ? `<span class="g__name">${esc(s.name)}</span>` : '';
@@ -139,13 +139,16 @@ function gaugesHtml(level) {
   const data = list.filter((g) => g.worst !== null);
   const worst = data.length ? Math.max(...data.map((g) => g.worst)) : null;
   const cls = ['g', 'g--all', worst === null ? '' : pctLevel(worst), list.some((g) => g.live) && 'live', list.some((g) => g.stale) && 'stale', list.some((g) => g.wait) && 'wait'].filter(Boolean).join(' ');
-  const title = `Usage: ${worst === null ? 'no plan data' : `the tightest limit is at ${Math.round(worst)}%`} · ${plural(list.length, 'editor')}`;
-  return `<button type="button" class="${cls}" data-open="usage" data-k="g-all" title="${esc(title)}" aria-label="${esc(title)}"><span class="g__label">Usage</span>${ring(worst)}<span class="g__n">${worst === null ? '–' : `${Math.round(worst)}<small>%</small>`}</span>${list.some((g) => g.stale) ? '<i class="g__stale" aria-hidden="true">!</i>' : ''}</button>`;
+  const detail = worst === null ? t('dash.usage.noPlan') : tf('dash.usage.tightest', { n: Math.round(worst) });
+  const title = tf('dash.usage.title', { detail, n: list.length });
+  return `<button type="button" class="${cls}" data-open="usage" data-k="g-all" title="${esc(title)}" aria-label="${esc(title)}"><span class="g__label">${esc(t('dash.usage.label'))}</span>${ring(worst)}<span class="g__n">${worst === null ? '–' : `${Math.round(worst)}<small>%</small>`}</span>${list.some((g) => g.stale) ? '<i class="g__stale" aria-hidden="true">!</i>' : ''}</button>`;
 }
 const topCache = { key: '', chips: [], gauges: [], cw: [], gw: [] };
 /** Order in which detail is given up as the bar gets narrower: [chip level, usage level]. */
 const FIT_ORDER = [[0, 0], [1, 0], [1, 1], [1, 2], [2, 2], [3, 2], [3, 3], [4, 3], [5, 3]];
-const SETTINGS_BTN = `<button type="button" class="setbtn" data-act="settings" data-k="settings" aria-label="Settings" title="Settings: edit roles and sync editors"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="setbtn__l">Settings</span></button>`;
+function settingsBtnHtml() {
+  return `<button type="button" class="setbtn" data-act="settings" data-k="settings" aria-label="${esc(t('dash.top.settingsAria'))}" title="${esc(t('dash.top.settingsTitle'))}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="setbtn__l">${esc(t('dash.top.settings'))}</span></button>`;
+}
 
 function renderTop() {
   const waiting = waitingSessions().length;
@@ -158,16 +161,16 @@ function renderTop() {
     const conn = topActions.querySelector('#conn');
     const ro = topActions.querySelector('#ro');
     const tail = `${conn ? conn.outerHTML : ''}${ro ? ro.outerHTML : ''}`;
-    setHtml(topActions, `${hubBtn}${SETTINGS_BTN}${tail}`);
+    setHtml(topActions, `${hubBtn}${settingsBtnHtml()}${tail}`);
   }
   document.body.classList.toggle('no-motion', false);
   const panelProjects = state.projects.filter((p) => !ui.panelId || p.panelId === ui.panelId);
-  setHtml($('#projects-tab'), `<svg class="ic tab__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v6.5H2Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="tab__txt">Projects</span><b>${panelProjects.length}</b>${ICON.chevron}`);
-  $('#projects-tab').setAttribute('aria-label', `Projects, ${panelProjects.length}`);
+  setHtml($('#projects-tab'), `<svg class="ic tab__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v6.5H2Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="tab__txt">${esc(t('dash.top.projects'))}</span><b>${panelProjects.length}</b>${ICON.chevron}`);
+  $('#projects-tab').setAttribute('aria-label', tf('dash.top.projectsAria', { n: panelProjects.length }));
   const alert = $('#alert');
   alert.hidden = !waiting;
-  setHtml(alert, waiting ? `${ICON.warn}<b>${waiting}</b><span class="alert__txt">waiting for you</span>` : '');
-  alert.title = waiting ? `${plural(waiting, 'agent')} waiting for your approval` : '';
+  setHtml(alert, waiting ? `${ICON.warn}<b>${waiting}</b><span class="alert__txt">${esc(t('dash.alert.waiting'))}</span>` : '');
+  alert.title = waiting ? tf('dash.alert.waitingTitle', { n: waiting }) : '';
   topCache.chips = [0, 1, 2, 3, 4, 5].map(chipsHtml);
   topCache.gauges = [0, 1, 2, 3].map(gaugesHtml);
   const key = topCache.chips.join('\u0001') + topCache.gauges.join('\u0001');
@@ -215,16 +218,16 @@ export function fitTop() {
 function rowMenuHtml(p) {
   const id = esc(p.id);
   if (ui.rowConfirm === p.id)
-    return `<div class="prow__menu"><p>Remove "${esc(p.name)}" from the dashboard? Its events and sessions are deleted here. Its code and its board stay as they are. It shows up again the next time something runs in it.</p>
-      <div class="row"><button type="button" class="btn btn--sm btn--danger" data-pact="remove-yes" data-target="${id}" data-k="pact-yes">Remove</button><button type="button" class="btn btn--sm" data-pact="cancel" data-k="pact-no">Cancel</button></div></div>`;
+    return `<div class="prow__menu"><p>${esc(tf('dash.projects.removeConfirm', { name: p.name }))}</p>
+      <div class="row"><button type="button" class="btn btn--sm btn--danger" data-pact="remove-yes" data-target="${id}" data-k="pact-yes">${esc(t('dash.projects.removeYes'))}</button><button type="button" class="btn btn--sm" data-pact="cancel" data-k="pact-no">${esc(t('dash.common.cancel'))}</button></div></div>`;
   const first = p.archived
-    ? `<button type="button" class="menu__item" role="menuitem" data-pact="restore" data-target="${id}" data-k="pact-a"><b>Restore</b><span>Show it in the main view again.</span></button>`
-    : `<button type="button" class="menu__item" role="menuitem" data-pact="archive" data-target="${id}" data-k="pact-a"><b>Archive</b><span>Hide it from the main view and keep its history. It comes back when something runs in it.</span></button>`;
+    ? `<button type="button" class="menu__item" role="menuitem" data-pact="restore" data-target="${id}" data-k="pact-a"><b>${esc(t('dash.projects.restore'))}</b><span>${esc(t('dash.projects.restoreHint'))}</span></button>`
+    : `<button type="button" class="menu__item" role="menuitem" data-pact="archive" data-target="${id}" data-k="pact-a"><b>${esc(t('dash.projects.archive'))}</b><span>${esc(t('dash.projects.archiveHint'))}</span></button>`;
   const inbox =
     p.panelId && ui.panelId
       ? `<button type="button" class="menu__item" role="menuitem" data-pact="hub-inbox" data-target="${id}" data-k="pact-inbox"><b>${esc(t('hub.projectToInboxAction'))}</b><span>${esc(t('hub.projectToInboxHint'))}</span></button>`
       : '';
-  return `<div class="prow__menu" role="menu">${first}${inbox}<button type="button" class="menu__item danger" role="menuitem" data-pact="remove" data-target="${id}" data-k="pact-r"><b>Remove from the dashboard</b><span>Delete its events and sessions here. Its code and board stay untouched.</span></button></div>`;
+  return `<div class="prow__menu" role="menu">${first}${inbox}<button type="button" class="menu__item danger" role="menuitem" data-pact="remove" data-target="${id}" data-k="pact-r"><b>${esc(t('dash.projects.remove'))}</b><span>${esc(t('dash.projects.removeHint'))}</span></button></div>`;
 }
 function projectRowHtml(p) {
   const st = projectStatus(p);
@@ -235,25 +238,26 @@ function projectRowHtml(p) {
   return `<li class="${cls}" style="--p:${projectColor(p.id)}">
     <button type="button" class="prow__main" data-pid="${esc(p.id)}" data-k="prow-${esc(p.id)}" title="${esc(p.path)}">
       <i class="dot"></i><span class="prow__name">${esc(p.name)}</span>
-      <span class="prow__meta">${p.watched ? '' : `<span>${open} open</span>`}${eds.map(edot).join('')}</span>
-      <span class="prow__status">${esc(st.text)}${p.watched ? ' · no team here' : ''}</span>
+      <span class="prow__meta">${p.watched ? '' : `<span>${esc(tf('dash.projects.open', { n: open }))}</span>`}${eds.map(edot).join('')}</span>
+      <span class="prow__status">${esc(st.text)}${p.watched ? esc(t('dash.projects.watchedSuffix')) : ''}</span>
     </button>
-    ${p.archived ? `<button type="button" class="btn btn--sm" data-pact="restore" data-target="${esc(p.id)}" data-k="prest-${esc(p.id)}">Restore</button>` : ''}
-    <button type="button" class="prow__more" data-rowmenu="${esc(p.id)}" data-k="pmore-${esc(p.id)}" aria-expanded="${menu}" aria-label="Options for ${esc(p.name)}" title="Archive or remove">⋯</button>
+    ${p.archived ? `<button type="button" class="btn btn--sm" data-pact="restore" data-target="${esc(p.id)}" data-k="prest-${esc(p.id)}">${esc(t('dash.projects.restore'))}</button>` : ''}
+    <button type="button" class="prow__more" data-rowmenu="${esc(p.id)}" data-k="pmore-${esc(p.id)}" aria-expanded="${menu}" aria-label="${esc(tf('dash.projects.optionsAria', { name: p.name }))}" title="${esc(t('dash.projects.optionsTitle'))}">⋯</button>
     ${menu ? rowMenuHtml(p) : ''}
   </li>`;
 }
 function projectsBodyHtml() {
-  if (!state.projects.length) return '<p class="pop__empty">No projects yet. Run <code>devcrew init</code> inside a project, then restart your editors.</p>';
+  if (!state.projects.length) return `<p class="pop__empty">${esc(t('dash.projects.empty'))}</p>`;
   const q = ui.projSearch.trim();
   const groups = projectGroups(q);
   const total = cards(false).filter(openCard).length;
-  const head = q ? '' : `<button type="button" class="prow__all ${ui.current ? '' : 'on'}" data-pid="" data-k="prow-all"><b>All projects</b><span>${state.projects.filter((p) => !p.archived).length} in view · ${total} open cards</span></button>`;
+  const inView = state.projects.filter((p) => !p.archived).length;
+  const head = q ? '' : `<button type="button" class="prow__all ${ui.current ? '' : 'on'}" data-pid="" data-k="prow-all"><b>${esc(t('dash.projects.all'))}</b><span>${esc(tf('dash.projects.allMeta', { inView, open: total }))}</span></button>`;
   const body = groups
     .filter((g) => g[2].length)
     .map(([id, title, list, hint]) => `<section class="psec psec--${id}" id="psec-${id}"><h3>${title}<i>${list.length}</i>${hint ? `<small>${hint}</small>` : ''}</h3><ul>${list.map(projectRowHtml).join('')}</ul></section>`)
     .join('');
-  return head + (body || `<p class="pop__empty">No project matches "${esc(ui.projSearch)}".</p>`);
+  return head + (body || `<p class="pop__empty">${esc(tf('dash.projects.noMatch', { q: ui.projSearch }))}</p>`);
 }
 function meterHtml(m) {
   const pct = clampPct(m.percent);
@@ -319,25 +323,25 @@ function usageBodyHtml() {
 }
 function filterBodyHtml() {
   const list = activeSources();
-  return `<p class="pop__title">Editors shown in Activity</p>${list
+  return `<p class="pop__title">${esc(t('dash.pop.filterTitle'))}</p>${list
     .map((src) => `<button type="button" class="fitem" role="menuitemcheckbox" aria-checked="${srcShown(src)}" data-src="${src}" data-k="f-${src}"><i class="cb"></i>${ename(src)}</button>`)
-    .join('')}<button type="button" class="fitem fitem--all" data-src="all" data-k="f-all">Show all editors</button>`;
+    .join('')}<button type="button" class="fitem fitem--all" data-src="all" data-k="f-all">${esc(t('dash.pop.filterAll'))}</button>`;
 }
-const POP_LABEL = { projects: 'Projects', usage: 'Usage', filter: 'Activity filter' };
+const POP_LABEL = { projects: 'dash.projects.title', usage: 'dash.pop.usage', filter: 'dash.pop.filter' };
 export function renderPop() {
   const root = $('#pop-root');
-  const t = ui.pop;
-  $('#projects-tab').setAttribute('aria-expanded', String(t === 'projects'));
-  if (!t) return void setHtml(root, '');
-  const close = `<button type="button" class="iconbtn" data-close-pop data-k="pop-close" aria-label="Close">${ICON.close}</button>`;
+  const pop = ui.pop;
+  $('#projects-tab').setAttribute('aria-expanded', String(pop === 'projects'));
+  if (!pop) return void setHtml(root, '');
+  const close = `<button type="button" class="iconbtn" data-close-pop data-k="pop-close" aria-label="${esc(t('dash.common.close'))}">${ICON.close}</button>`;
   const head =
-    t === 'projects'
-      ? `<header class="pop__head"><h2>Projects</h2><span class="muted">pick one to filter the whole dashboard</span>${close}</header>${state.projects.length > 6 ? '<div class="pop__searchbox"><input type="search" id="proj-search" class="pop__search" placeholder="Search projects" aria-label="Search projects" data-k="proj-search" autocomplete="off" /></div>' : ''}`
-      : t === 'usage'
-        ? `<header class="pop__head"><h2>Usage</h2><span class="muted">click a row for its limits, models and tokens</span>${close}</header>`
+    pop === 'projects'
+      ? `<header class="pop__head"><h2>${esc(t('dash.projects.title'))}</h2><span class="muted">${esc(t('dash.projects.subtitle'))}</span>${close}</header>${state.projects.length > 6 ? `<div class="pop__searchbox"><input type="search" id="proj-search" class="pop__search" placeholder="${esc(t('dash.projects.search'))}" aria-label="${esc(t('dash.projects.search'))}" data-k="proj-search" autocomplete="off" /></div>` : ''}`
+      : pop === 'usage'
+        ? `<header class="pop__head"><h2>${esc(t('dash.pop.usage'))}</h2><span class="muted">${esc(t('dash.pop.usageHint'))}</span>${close}</header>`
         : '';
-  const fresh = setHtml(root, `<div class="pop__backdrop" data-close-pop></div><div class="pop pop--${t}" id="pop" role="dialog" aria-label="${POP_LABEL[t]}" tabindex="-1">${head}<div class="pop__body" id="pop-body"></div></div>`);
-  setHtml($('#pop-body'), t === 'projects' ? projectsBodyHtml() : t === 'usage' ? usageBodyHtml() : filterBodyHtml());
+  const fresh = setHtml(root, `<div class="pop__backdrop" data-close-pop></div><div class="pop pop--${pop}" id="pop" role="dialog" aria-label="${esc(t(POP_LABEL[pop]))}" tabindex="-1">${head}<div class="pop__body" id="pop-body"></div></div>`);
+  setHtml($('#pop-body'), pop === 'projects' ? projectsBodyHtml() : pop === 'usage' ? usageBodyHtml() : filterBodyHtml());
   if (fresh) placePop();
 }
 export function placePop() {
@@ -594,13 +598,13 @@ export function renderActivity() {
   const off = srcs.filter((x) => !srcShown(x)).length;
   const live = ui.actMode === 'live';
   const paused = ui.actPaused;
-  setHtml($('#worktabs'), `<button type="button" role="tab" aria-selected="${ui.tab === 'board'}" data-tab="board" data-k="tab-board">Board</button><button type="button" role="tab" aria-selected="${ui.tab === 'activity'}" data-tab="activity" data-k="tab-activity">Activity<b>${now.length} now</b>${waiting.length ? `<b class="wait">${waiting.length} waiting</b>` : ''}</button>`);
+  setHtml($('#worktabs'), `<button type="button" role="tab" aria-selected="${ui.tab === 'board'}" data-tab="board" data-k="tab-board">${esc(t('dash.tab.board'))}</button><button type="button" role="tab" aria-selected="${ui.tab === 'activity'}" data-tab="activity" data-k="tab-activity">${esc(t('dash.tab.activity'))}<b>${now.length} ${esc(t('dash.tab.now'))}</b>${waiting.length ? `<b class="wait">${waiting.length} ${esc(t('dash.tab.waiting'))}</b>` : ''}</button>`);
   const pauseBtn = live
     ? `<button type="button" class="iconbtn act__pause ${paused ? 'on' : ''}" data-act="act-pause" data-k="act-pause" aria-pressed="${paused}" aria-label="${paused ? 'Resume live updates' : 'Pause live updates'}" title="${paused ? 'Resume live' : 'Pause: freeze the list, new events wait'}">${paused ? ICON.play : ICON.pause}</button>`
     : '';
   setHtml(
     $('#act-head'),
-    `<h2>Activity</h2>
+    `<h2>${esc(t('dash.activity.title'))}</h2>
      <div class="seg" role="group" aria-label="Activity view">
        <button type="button" class="seg__b" data-act="act-live" data-k="seg-live" aria-pressed="${live}" title="${live && !paused ? 'Live: only what runs now' : 'Back to live: what runs now'}">Live<i class="seg__dot ${live && !paused ? 'on' : ''}" aria-hidden="true"></i><b>${now.length}</b></button>
        <button type="button" class="seg__b" data-act="act-history" data-k="seg-history" aria-pressed="${!live}" title="Everything that happened">History</button>

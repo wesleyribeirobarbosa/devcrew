@@ -4,6 +4,11 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.13.6] - 2026-12-10
+
+- **Dashboard i18n:** Projects menu (archive, restore, remove, send to inbox), popover sections, top bar and chips use `web/locales` — no more English mixed with Portuguese when PT is selected.
+- **Errors:** API `Forbidden` toasts show a localized hint to open `http://127.0.0.1:4747` in the browser.
+
 ## [0.13.5] - 2026-12-10
 
 - **Docs:** Hub illustration back at the top of README (EN) and `docs/README.pt-BR.md`, with **absolute** image URLs (jsDelivr) so npmjs.com and GitHub render them; relative `docs/*.png` broke on the registry after `hub.png` was removed.

@@ -39,3 +39,17 @@ export function tf(key, vars = {}) {
   for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
   return s;
 }
+
+/** Pluralize using dash.plural.{one|many} keys. */
+export function pluralLabel(n, oneKey, manyKey) {
+  const key = n === 1 ? oneKey : manyKey;
+  return `${n} ${t(key)}`;
+}
+
+/** Map common API error strings to locale text. */
+export function apiErrorMessage(msg) {
+  const s = String(msg ?? '').trim();
+  if (s === 'Forbidden.' || s === 'Forbidden') return t('dash.error.forbidden');
+  if (s === 'Forbidden host.') return t('dash.error.forbiddenHost');
+  return s || t('dash.error.forbidden');
+}
