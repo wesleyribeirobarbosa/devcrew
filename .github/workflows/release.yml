@@ -69,7 +69,17 @@ jobs:
         run: |
           PKG="$(node -p "require('./package.json').name")"
           VER="$(node -p "require('./package.json').version")"
-          test "$(npm view "${PKG}@${VER}" version)" = "$VER"
+          for i in $(seq 1 12); do
+            got="$(npm view "${PKG}@${VER}" version 2>/dev/null || true)"
+            if [ "$got" = "$VER" ]; then
+              echo "npm has ${PKG}@${VER}"
+              exit 0
+            fi
+            echo "waiting for npm index (${i}/12)…"
+            sleep 15
+          done
+          echo "npm registry still missing ${PKG}@${VER} after retries"
+          exit 1
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
