@@ -1,0 +1,36 @@
+{
+  "id": "product-design",
+  "title": "Product & design",
+  "titlePt": "Produto e design",
+  "description": "Product & design team template (benchmark roles).",
+  "descriptionPt": "Template de time Produto e design (papéis benchmark).",
+  "version": 1,
+  "benchmarkRoles": [
+    "design-lead",
+    "ux-researcher",
+    "product-designer",
+    "ui-designer",
+    "design-system",
+    "design-qa",
+    "coordinator"
+  ],
+  "doc": "docs/teams/product-design.md",
+  "columnOwners": {
+    "backlog": "design-lead",
+    "todo": "product-designer",
+    "doing": "ui-designer",
+    "review": "design-lead",
+    "qa": "design-qa"
+  },
+  "autoboard": {
+    "roleKinds": {
+      "design-lead": "tech-lead",
+      "ux-researcher": "po",
+      "product-designer": "designer",
+      "ui-designer": "dev",
+      "design-system": "dev",
+      "design-qa": "qa",
+      "coordinator": "po"
+    }
+  }
+}

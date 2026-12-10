@@ -1,0 +1,34 @@
+{
+  "id": "platform-sre",
+  "title": "Platform / SRE",
+  "titlePt": "Plataforma / SRE",
+  "description": "Platform / SRE team template (benchmark roles).",
+  "descriptionPt": "Template de time Plataforma / SRE (papéis benchmark).",
+  "version": 1,
+  "benchmarkRoles": [
+    "platform-pm",
+    "platform-engineer",
+    "sre",
+    "security",
+    "qa",
+    "coordinator"
+  ],
+  "doc": "docs/teams/platform-sre.md",
+  "columnOwners": {
+    "backlog": "platform-pm",
+    "todo": "platform-engineer",
+    "doing": "platform-engineer",
+    "review": "sre",
+    "qa": "qa"
+  },
+  "autoboard": {
+    "roleKinds": {
+      "platform-pm": "po",
+      "platform-engineer": "dev",
+      "sre": "tech-lead",
+      "security": "security",
+      "qa": "qa",
+      "coordinator": "po"
+    }
+  }
+}

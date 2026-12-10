@@ -1,0 +1,28 @@
+{
+  "id": "software-delivery",
+  "title": "Software delivery",
+  "titlePt": "Entrega de software",
+  "description": "PO, Tech Lead, Developer, Security, QA and Designer for product engineering.",
+  "descriptionPt": "PO, Tech Lead, Dev, Security, QA e Designer para engenharia de produto.",
+  "version": 1,
+  "benchmarkRoles": ["po", "tech-lead", "dev", "security", "qa", "designer", "coordinator"],
+  "doc": "docs/teams/software-delivery.md",
+  "columnOwners": {
+    "backlog": "po",
+    "todo": "tech-lead",
+    "doing": "dev",
+    "review": "tech-lead",
+    "qa": "qa"
+  },
+  "autoboard": {
+    "roleKinds": {
+      "po": "po",
+      "tech-lead": "tech-lead",
+      "dev": "dev",
+      "security": "security",
+      "qa": "qa",
+      "designer": "designer",
+      "coordinator": "po"
+    }
+  }
+}

@@ -14,7 +14,7 @@ export const motionOn = () => ui.motion && !reduced();
 
 const GHOST = (dx, dy, o) => `<g class="ghost" transform="translate(${dx} ${dy})" opacity="${o}"><circle cx="17" cy="13" r="5.2"/><path d="M17 21.5 16 34"/></g>`;
 /** A desk with a seated operator: head without a face, simple body, one accent band in the role colour. */
-function sceneSvg(n) {
+export function deskSceneSvg(n) {
   return `<svg class="scene" viewBox="0 0 72 46" aria-hidden="true">
     ${n > 2 ? GHOST(-11, -2, 0.2) : ''}${n > 1 ? GHOST(-6, -1, 0.36) : ''}
     <path class="chair" d="M9 24v12h13M15 36v10"/>
@@ -36,7 +36,7 @@ export function teamHtml() {
       const empty = ui.seat[r.id]?.at !== 'in';
       const recv = (ui.recv[r.id] ?? 0) > Date.now();
       return `<button type="button" class="station ${st.n ? 'busy' : ''} ${empty ? 'vacant' : ''} ${recv ? 'recv' : ''}" data-role="${esc(r.id)}" data-k="st-${esc(r.id)}" style="--c:${esc(r.color)}" aria-label="${esc(r.title)}: ${esc(st.text)}" title="${esc(r.title)} · ${esc(st.text)}">
-      <span class="station__scene">${sceneSvg(empty ? 0 : st.n)}${st.n > 1 && !empty ? `<span class="station__badge">×${st.n}</span>` : ''}</span>
+      <span class="station__scene">${deskSceneSvg(empty ? 0 : st.n)}${st.n > 1 && !empty ? `<span class="station__badge">×${st.n}</span>` : ''}</span>
       <span class="station__label"><b>${esc(r.short)}</b><span>${esc(r.label)}</span></span>
       <span class="station__status">${esc(st.text).replace(/^working · |holds /, '<span class="xw">$&</span>')}</span>
     </button>`;

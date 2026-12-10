@@ -11,7 +11,7 @@
 
 ![Demo do devcrew: três projetos ao mesmo tempo, Claude Code, Grok Build e Kiro trabalhando, cards andando pelo quadro, o QA reprovando e depois aprovando um card](docs/demo.gif)
 
-<sub>Uma demo com projetos e eventos inventados: três projetos, três editores, cards criados e movidos pelos papéis, uma reprovação do QA, um card cancelado, a barra de uso do plano e os detalhes de um card.</sub>
+<sub>Captura de exemplo: três projetos, três editores, cards no quadro, uso do plano e detalhes de um card.</sub>
 
 Você escreve os papéis uma vez. O devcrew transforma esses papéis em subagentes nos cinco editores, ensina quando vale chamar cada um, dá a eles um quadro compartilhado e roda um painel local que mostra o que cada agente está fazendo, em cada editor, na hora.
 
@@ -266,6 +266,10 @@ O painel roda onde o devcrew está instalado, em `127.0.0.1:4747`. Editores de o
 - **Hooks sem painel.** Quando um hook do Windows não alcança o painel, ele guarda os eventos num spool na pasta do usuário do Windows. Um painel no WSL recolhe os eventos de lá.
 - **O WSL precisa estar rodando** para um painel dentro dele receber eventos.
 Linux e macOS não precisam de nada extra.
+## Painéis e templates de time
+
+Depois da splash, o dashboard abre o **hub de painéis**: em **Meus projetos** ficam os repositórios sem time; crie um painel (**Novo time**), arraste cada projeto para o card do time certo e clique no card para abrir o dashboard daquele painel. Cada painel é um tipo de time (entrega de software, produto/design, plataforma/SRE, jogos, dados/ML). Um projeto pertence a **um** painel (`panelId` em `.devcrew/config.json`). Templates em `templates/teams/<id>/`; accountability e referências em [docs/teams/](docs/teams/README.md). Novo projeto com outro template: `devcrew init --team product-design .`. Detalhes em [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
+
 ## O painel
 Ele roda sozinho em `http://127.0.0.1:4747` (veja o [Começo rápido](#começo-rápido)). O devcrew não inicia com o sistema operacional: o painel sobe quando um editor abre um projeto devcrew ou um hook dispara. Ele só observa: nenhum botão inicia, para ou manda mensagem a um agente, e o selo **monitor only** na barra do topo avisa isso. Além de arquivar, restaurar ou remover um projeto da visão dele, a única coisa que ele altera são os arquivos de papéis da sua equipe, em **Settings > Roles** (veja abaixo).
 ![O painel](docs/dashboard.png)
@@ -287,7 +291,6 @@ O devcrew lê isso de arquivos que os editores já guardam. Ele nunca faz login 
 Clique num card para ver o caminho dele: um fluxograma com uma caixa por coluna por onde passou, setas entre elas e setas de volta com *QA rejected*, *Security found problems* ou *Review sent it back*. Cada caixa mostra quem trabalhou ali, os editores, os modelos, os tokens e o tempo. Clique numa caixa para ver cada passagem pela coluna: quem moveu o card para lá e por quê, quem trabalhou, os modelos com os tokens, os comentários escritos ali e como saiu. Cards de antes da 0.11 não têm registro por passagem: uma coluna visitada uma vez usa os totais da etapa, e uma coluna visitada várias vezes mostra os totais, marcados *totals, recorded before 0.11*. Abaixo do fluxograma, seções fechadas guardam a descrição, os critérios de aceite, os tokens por modelo, os comentários e o histórico bruto.
 **Atividade.** **Live** mostra os turnos rodando agora: editor, projeto, papéis, o que o agente está fazendo e a contagem de comandos, edições e erros. Clique numa linha para ver o prompt, os modelos e uma linha do tempo. Um turno que terminou fica 25 segundos, apagado, e depois vai para **History**. Quando nada roda, o Live avisa. **History** lista os turnos terminados (prompt, papéis, duração, contagens, tokens) e os marcos recentes: prompts, papéis começando e terminando, veredictos, cards movidos, erros e esperas. **Raw log** mostra todos os eventos. O botão de pausa congela a lista; os eventos novos esperam até você retomar. Um filtro escolhe os editores mostrados. No celular, **Board** e **Activity** são duas abas.
 **Esperando você.** Quando um agente do Claude Code pede permissão (um comando, uma edição, uma ferramenta) ou faz uma pergunta, o chip do projeto fica amarelo, a barra do topo mostra **waiting for you**, a Atividade mostra uma linha **Waiting for you** com o editor, o projeto e o que ele quer rodar, e o título da aba conta quantos são. Tudo volta ao normal assim que acontece qualquer outra coisa naquela sessão. O Codex também avisa. O Grok Build, o Kiro e o Antigravity não avisam os hooks quando pedem permissão.
-**Demo.** `http://127.0.0.1:4747/?demo` roda o painel com dados falsos gerados na própria página, com um pequeno painel para controlar. Ele não chama o servidor. Use para imagens e para experimentar a interface.
 **Navegadores.** Chrome 111+, Firefox 113+ e Safari 16.4+.
 ## Comandos
 

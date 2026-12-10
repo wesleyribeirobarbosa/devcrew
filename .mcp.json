@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "devcrew": {
+      "type": "stdio",
+      "command": "devcrew",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

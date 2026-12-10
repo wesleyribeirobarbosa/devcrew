@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { type Card, type Column, OPEN, addCardTokens, cardForSession, commentCard, createCard, findCard, noteCardStage, readBoard, stageHas, updateCard } from '../board.js';
 import { projectDir } from '../paths.js';
 import { type Role, canonicalRole, findRole, loadRoles } from '../roles.js';
+import { type AutoboardRoleKind, columnOwnersForProject, roleKindForProject } from '../teamBoard.js';
 import { type CrewEvent, clip, verdict } from './normalize.js';
 import type { Session } from './store.js';
 import type { Tokens } from './usage.js';
@@ -120,6 +121,10 @@ export class AutoBoard {
     }
     this.seen.set(s.key, structuredClone(s.models));
     return Object.keys(out).length ? out : null;
+  }
+
+  private boardKind(project: string, roleId: string): AutoboardRoleKind | string {
+    return roleKindForProject(project, roleId);
   }
 
   private roles(project: string): Role[] {
@@ -271,16 +276,19 @@ export class AutoBoard {
         }
         const card: Card | null = this.resolveOpen(project, key, e, where);
         if (!card) {
+          const kind = this.boardKind(project, team.id);
           const title = clip(s?.prompt || s?.last || e.detail || `${team.title} work`, 90);
+          const col = NEW_STATUS[kind as keyof typeof NEW_STATUS] ?? NEW_STATUS[team.id] ?? 'doing';
           createCard(
             project,
-            { title, description: s?.prompt && s.prompt.length > 90 ? s.prompt : '', status: NEW_STATUS[team.id] ?? 'doing', assignee: team.id, session: key },
+            { title, description: s?.prompt && s.prompt.length > 90 ? s.prompt : '', status: col, assignee: team.id, session: key },
             'devcrew',
             `${team.title} started in ${where}`,
           );
           return;
         }
-        const to = (START[team.id] ?? (() => 'doing'))(card.status);
+        const kind = this.boardKind(project, team.id);
+        const to = (START[kind as keyof typeof START] ?? START[team.id] ?? (() => 'doing'))(card.status);
         this.claimOpen(project, card, key, where);
         updateCard(project, card.id, { status: to, assignee: team.id, session: key }, 'devcrew', `${team.title} started in ${where}`);
         return;
@@ -289,23 +297,30 @@ export class AutoBoard {
         if (!team) return;
         const card = current();
         if (!card) return;
-        if (team.id === 'po' && card.status === 'backlog') updateCard(project, card.id, { status: 'todo', assignee: 'tech-lead' }, 'po', 'Product Owner finished the card');
-        if (team.id === 'dev' && card.status === 'doing') updateCard(project, card.id, { status: 'review', assignee: 'dev' }, 'devcrew', 'Developer finished');
-        if (team.id === 'security') {
+        const kind = this.boardKind(project, team.id);
+        const owners = columnOwnersForProject(project);
+        const doingRole = owners.doing ?? 'dev';
+        if (kind === 'po' && card.status === 'backlog') {
+          updateCard(project, card.id, { status: 'todo', assignee: owners.todo ?? 'tech-lead' }, team.id, 'Backlog refined');
+        }
+        if (kind === 'dev' && card.status === 'doing') {
+          updateCard(project, card.id, { status: 'review', assignee: team.id }, 'devcrew', 'Implementation finished');
+        }
+        if (kind === 'security') {
           const v = verdictOf(e);
           if (v === 'fail') {
-            updateCard(project, card.id, { status: 'doing', assignee: 'dev', reject: true }, 'security', 'Security found problems');
+            updateCard(project, card.id, { status: 'doing', assignee: doingRole, reject: true }, 'security', 'Security found problems');
             if (e.detail) commentCard(project, card.id, 'security', `Security findings:\n${e.detail}`);
           } else if (card.status === 'doing') {
             updateCard(project, card.id, { status: 'review', assignee: 'security' }, 'security', 'Security check finished');
             if (e.detail) commentCard(project, card.id, 'security', e.detail);
           }
         }
-        if (team.id === 'qa') {
+        if (kind === 'qa') {
           const v = verdictOf(e);
-          if (v === 'pass') updateCard(project, card.id, { status: 'done', assignee: 'qa' }, 'qa', 'QA passed');
+          if (v === 'pass') updateCard(project, card.id, { status: 'done', assignee: team.id }, team.id, 'QA passed');
           if (v === 'fail') {
-            updateCard(project, card.id, { status: 'doing', assignee: 'dev', reject: true }, 'qa', 'QA rejected');
+            updateCard(project, card.id, { status: 'doing', assignee: doingRole, reject: true }, team.id, 'QA rejected');
             if (e.detail) commentCard(project, card.id, 'qa', `Rejected:\n${e.detail}`);
           }
         }

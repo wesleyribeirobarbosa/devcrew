@@ -47,7 +47,7 @@ function parseArgs(argv) {
             const [k, v] = a.slice(2).split('=');
             if (v !== undefined)
                 flags[k] = v;
-            else if (['tools', 'port'].includes(k) && argv[i + 1] && !argv[i + 1].startsWith('--'))
+            else if (['tools', 'port', 'team'].includes(k) && argv[i + 1] && !argv[i + 1].startsWith('--'))
                 flags[k] = argv[++i];
             else
                 flags[k] = true;
@@ -230,7 +230,8 @@ async function main() {
             const dir = resolve(rest[0] ?? '.');
             console.log(`devcrew init ${dir}\n`);
             const chosen = tools(flags.tools);
-            report(init(dir, { tools: chosen, force: !!flags.force }));
+            const team = typeof flags.team === 'string' ? flags.team : undefined;
+            report(init(dir, { tools: chosen, force: !!flags.force, team }));
             codexHint(chosen);
             antigravityHint(chosen);
             console.log(`

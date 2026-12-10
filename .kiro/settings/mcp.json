@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "devcrew": {
+      "command": "devcrew",
+      "args": [
+        "mcp"
+      ],
+      "disabled": false
+    }
+  }
+}

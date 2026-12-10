@@ -125,7 +125,7 @@ describe('server', () => {
       }
       if (ext === '.css') for (const m of (await res.text()).matchAll(/url\('?(\/[^')]+)'?\)/g)) queue.push(m[1]);
     }
-    for (const want of ['/js/main.js', '/js/model.js', '/js/view.js', '/js/floor.js', '/js/demo.js', '/style.css', '/favicon.svg', '/fonts/space-grotesk-latin-400-normal.woff2', '/fonts/jetbrains-mono-latin-700-normal.woff2']) expect(seen, want).toContain(want);
+    for (const want of ['/js/main.js', '/js/model.js', '/js/view.js', '/js/floor.js', '/style.css', '/favicon.svg', '/fonts/space-grotesk-latin-400-normal.woff2', '/fonts/jetbrains-mono-latin-700-normal.woff2']) expect(seen, want).toContain(want);
     expect((await call('/fonts/LICENSE-space-grotesk.txt')).status).toBe(200);
     expect((await call('/fonts/LICENSE-jetbrains-mono.txt')).status).toBe(200);
     expect((await call('/app.js')).status).toBe(404);

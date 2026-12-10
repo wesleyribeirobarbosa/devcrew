@@ -24,9 +24,15 @@
       <div class="splash__bar" aria-hidden="true"><i></i></div>
     </div>
 
+    <main class="hub" id="hub" hidden aria-label="Team panels"></main>
+    <div class="hub-guide" id="hub-guide" hidden></div>
+    <div class="hub-help" id="hub-help" hidden></div>
+    <div class="hub-office-setup" id="hub-office-setup" hidden></div>
+
     <!-- 1. Top bar: one row, never wraps. Chips and gauges compact by measured width (fitTop in js/view.js). -->
     <header class="top" id="top">
-      <a class="brand" href="/" aria-label="devcrew">
+      <span id="top-panels"></span>
+      <a class="brand" href="/" aria-label="devcrew" data-act="hub-back">
         <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0c0c14" /><rect x="6" y="6" width="9" height="9" rx="2" fill="#ffb22e" /><rect x="17" y="6" width="9" height="9" rx="2" fill="#8b5cff" /><rect x="6" y="17" width="9" height="9" rx="2" fill="#05f5ff" /><rect x="17" y="17" width="9" height="9" rx="2" fill="#b6ff3b" /></svg>
         <span class="brand__name">dev<b>crew</b></span>
       </a>
@@ -70,7 +76,6 @@
 
     <div id="pop-root"></div>
     <div id="modal-root"></div>
-    <aside class="demo" id="demo" aria-label="Demo controls" hidden></aside>
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <div class="measure" id="measure" aria-hidden="true"></div>
   </body>

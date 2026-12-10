@@ -6,6 +6,8 @@ import {
   roleStatus, sessions, srcName, srcShown, stamp, stampShort, state, staleText, sumTokens, timeBucket, tokTotal, turnRoles, ui, upToPause, waitingSessions,
 } from './model.js';
 import { teamHtml } from './floor.js';
+import { renderHub, renderOfficeSetup } from './hub.js';
+import { t } from './i18n.js';
 
 // ---------- helpers ----------
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -26,8 +28,7 @@ export function toast(msg, bad = false) {
   $('#toasts').append(el);
   setTimeout(() => el.remove(), bad ? 5000 : 2800);
 }
-/** Extra renderers (the demo controls), called at the end of every render. */
-export const extra = { render: null, title: 'devcrew' };
+export const extra = { title: 'devcrew' };
 export const ICON = {
   warn: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 1.5 13.5h13L8 2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   check: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m5 8.2 2.1 2.1L11 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -51,13 +52,17 @@ export function invalidate() {
   });
 }
 export function renderAll() {
+  renderHub();
+  if (!ui.panelId) {
+    renderOfficeSetup();
+    return;
+  }
   renderTop();
   renderTeam();
   renderBoard();
   renderActivity();
   renderPop();
   renderModal();
-  extra.render?.();
   const n = waitingSessions().length;
   document.title = n ? `⚠ ${n} waiting · ${extra.title}` : extra.title;
 }
@@ -137,8 +142,14 @@ const topCache = { key: '', chips: [], gauges: [], cw: [], gw: [] };
 const FIT_ORDER = [[0, 0], [1, 0], [1, 1], [1, 2], [2, 2], [3, 2], [3, 3], [4, 3], [5, 3]];
 function renderTop() {
   const waiting = waitingSessions().length;
-  setHtml($('#projects-tab'), `<svg class="ic tab__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v6.5H2Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="tab__txt">Projects</span><b>${state.projects.length}</b>${ICON.chevron}`);
-  $('#projects-tab').setAttribute('aria-label', `Projects, ${state.projects.length}`);
+  const back = ui.panelId
+    ? `<button type="button" class="tab hub-back" data-act="hub-back" data-k="hub-back" title="${esc(t('hub.back'))}"><span class="tab__txt">${esc(t('hub.back'))}</span></button>`
+    : '';
+  const topPanels = $('#top-panels');
+  if (topPanels) setHtml(topPanels, back);
+  const panelProjects = state.projects.filter((p) => !ui.panelId || p.panelId === ui.panelId);
+  setHtml($('#projects-tab'), `<svg class="ic tab__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v6.5H2Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="tab__txt">Projects</span><b>${panelProjects.length}</b>${ICON.chevron}`);
+  $('#projects-tab').setAttribute('aria-label', `Projects, ${panelProjects.length}`);
   const alert = $('#alert');
   alert.hidden = !waiting;
   setHtml(alert, waiting ? `${ICON.warn}<b>${waiting}</b><span class="alert__txt">waiting for you</span>` : '');
@@ -185,7 +196,6 @@ export function fitTop() {
   if (ui.chipLevel !== c || ui.usageLevel !== u) {
     ui.chipLevel = c;
     ui.usageLevel = u;
-    extra.render?.();
   }
 }
 

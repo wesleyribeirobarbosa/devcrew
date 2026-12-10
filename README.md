@@ -11,7 +11,7 @@
 
 ![devcrew demo: three projects at once, Claude Code, Grok Build and Kiro working, cards moving through the board, QA rejecting and then passing a card](docs/demo.gif)
 
-<sub>A demo with made-up projects and events: three projects, three editors, cards created and moved by the roles, a QA rejection, a cancelled card, the plan-usage bar and the details of a card.</sub>
+<sub>Example screenshot: three projects, three editors, cards moving on the board, plan usage, and card details.</sub>
 
 You write the roles once. devcrew turns them into subagents in all five editors, teaches them when each role is worth calling, gives them one shared board, and runs a local dashboard that shows what every agent is doing, in every editor, as it happens.
 
@@ -266,6 +266,10 @@ The dashboard runs where devcrew is installed, on `127.0.0.1:4747`. Editors on a
 - **Offline hooks.** When a Windows hook cannot reach the dashboard, it keeps the events in a spool in the Windows home. A dashboard in WSL picks them up from there.
 - **WSL must be running** for a dashboard inside it to receive events.
 Linux and macOS need nothing extra.
+## Panels and team templates
+
+After the splash, the dashboard shows a **panel hub**: **My projects** lists repos not assigned to a team yet — create a panel (**New team**), drag each project onto the right team card, then click the card to open that panel’s dashboard. Each panel is a team type (software delivery, product/design, platform/SRE, games, data/ML). A project belongs to **one** panel (`panelId` in `.devcrew/config.json`). Templates live under `templates/teams/<id>/`; role accountability and references are in [docs/teams/](docs/teams/README.md). New project with another template: `devcrew init --team product-design .`. See [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
+
 ## The dashboard
 It runs on its own at `http://127.0.0.1:4747` (see [Quick start](#quick-start)). devcrew does not start with the operating system: the dashboard starts when an editor opens a devcrew project or a hook fires. It only watches: no button starts, stops or messages an agent, and the **monitor only** badge in the top bar says so. Besides archiving, restoring or removing a project from its view, the only thing it changes is your team's role files, from **Settings > Roles** (see below).
 ![The dashboard](docs/dashboard.png)
@@ -287,7 +291,6 @@ devcrew reads these from files the editors already keep. It never signs in anywh
 Click a card for its journey: a flow chart with one box per column it went through, arrows between them and return arrows labelled *QA rejected*, *Security found problems* or *Review sent it back*. Each box shows who worked there, the editors, the models, the tokens and the time spent. Click a box for every visit to that column: who moved the card there and why, who worked, the models with their tokens, the comments written there and how it left. Cards from before 0.11 have no per-visit record: a column visited once uses its stage totals, and a column visited several times shows its totals, marked *totals, recorded before 0.11*. Below the chart, collapsed sections hold the description, the acceptance criteria, the tokens by model, the comments and the raw history.
 **Activity.** **Live** shows the turns running now: editor, project, roles, what the agent is doing, and counts of commands, edits and errors. Click a row for its prompt, models and a timeline. A finished turn stays for 25 seconds, dimmed, then moves to **History**. When nothing runs, Live says so. **History** lists the finished turns (prompt, roles, duration, counts, tokens) and the recent milestones: prompts, roles starting and finishing, verdicts, card moves, errors and waits. **Raw log** shows every event. The pause button freezes the list; new events wait until you resume. A filter picks the editors shown. On a phone, **Board** and **Activity** are two tabs.
 **Waiting for you.** When a Claude Code agent asks for permission (a command, an edit, a tool) or asks you a question, its project chip turns amber, the top bar shows **waiting for you**, Activity shows a **Waiting for you** row with the editor, the project and what it wants to run, and the browser tab title counts them. It calms down as soon as anything else happens in that session. Codex reports it too. Grok Build, Kiro and Antigravity do not report permission prompts to their hooks.
-**Demo.** `http://127.0.0.1:4747/?demo` runs the dashboard on fake data generated in the page, with a small panel to drive it. It makes no calls to the server. Use it for screenshots and to try the interface.
 **Browsers.** Chrome 111+, Firefox 113+ and Safari 16.4+.
 ## Commands
 

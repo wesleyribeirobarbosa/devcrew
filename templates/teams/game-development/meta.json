@@ -1,0 +1,34 @@
+{
+  "id": "game-development",
+  "title": "Game development",
+  "titlePt": "Desenvolvimento de jogos",
+  "description": "Game development team template (benchmark roles).",
+  "descriptionPt": "Template de time Desenvolvimento de jogos (papéis benchmark).",
+  "version": 1,
+  "benchmarkRoles": [
+    "producer",
+    "game-designer",
+    "game-dev",
+    "game-art",
+    "qa",
+    "coordinator"
+  ],
+  "doc": "docs/teams/game-development.md",
+  "columnOwners": {
+    "backlog": "producer",
+    "todo": "game-designer",
+    "doing": "game-dev",
+    "review": "producer",
+    "qa": "qa"
+  },
+  "autoboard": {
+    "roleKinds": {
+      "producer": "po",
+      "game-designer": "tech-lead",
+      "game-dev": "dev",
+      "game-art": "designer",
+      "qa": "qa",
+      "coordinator": "po"
+    }
+  }
+}

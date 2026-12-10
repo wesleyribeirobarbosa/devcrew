@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { join } from 'node:path';
 import { projectDir } from './paths.js';
 import { canonicalRole } from './roles.js';
+import { DEFAULT_COLUMN_OWNERS, columnOwnersForProject } from './teamBoard.js';
 
 export const COLUMNS = ['backlog', 'todo', 'doing', 'review', 'qa', 'done', 'cancelled'] as const;
 export type Column = (typeof COLUMNS)[number];
@@ -81,8 +82,8 @@ const pushCapped = (list: string[], v: string, cap: number) => {
   if (!list.includes(v) && list.length < cap) list.push(v);
 };
 
-/** Who owns an open column when nobody says: every open card always has a role. */
-export const COLUMN_OWNER: Partial<Record<Column, string>> = { backlog: 'po', todo: 'tech-lead', doing: 'dev', review: 'tech-lead', qa: 'qa' };
+/** Who owns an open column for software delivery (tests and legacy imports). */
+export const COLUMN_OWNER: Partial<Record<Column, string>> = { ...DEFAULT_COLUMN_OWNERS };
 
 /** The last role that moved a card, from its history (for closed cards without an assignee). */
 function lastRole(card: Pick<Card, 'history'>): string | null {
@@ -94,9 +95,10 @@ function lastRole(card: Pick<Card, 'history'>): string | null {
 }
 
 /** An open card is always with a role: the one given, or the column's owner. A closed card keeps who had it. */
-function ensureAssignee(card: Card) {
+function ensureAssignee(card: Card, project: string) {
   if (card.assignee) return;
-  card.assignee = COLUMN_OWNER[card.status] ?? lastRole(card);
+  const owners = columnOwnersForProject(project);
+  card.assignee = owners[card.status] ?? lastRole(card);
 }
 
 /** Cards from before a role was renamed (intern) read as the role it is now (coordinator). */
@@ -199,7 +201,7 @@ export function readBoard(project: string): Board {
     const cards = parsed.cards.filter((c: any) => c && typeof c === 'object').map((c: any) => cleanCard(c));
     for (const c of cards) {
       renamedRoles(c);
-      ensureAssignee(c);
+      ensureAssignee(c, project);
     }
     return { version: 1, next: parsed.next || cards.length + 1, cards };
   } catch {
@@ -281,7 +283,7 @@ export function createCard(project: string, input: NewCard, by = 'agent', note?:
       updatedAt: now(),
     };
     card.history.push({ at: now(), from: null, to: card.status, by, ...(note ? { note } : {}) });
-    ensureAssignee(card);
+    ensureAssignee(card, project);
     b.next += 1;
     b.cards.push(card);
     return card;
@@ -312,8 +314,11 @@ export function updateCard(project: string, id: string, patch: CardPatch, by = '
     if (patch.reject) card.rejections += 1;
     if (patch.assignee !== undefined) card.assignee = patch.assignee || null;
     // Moved to another open column without saying who has it now: that column's owner.
-    else if (moved && COLUMN_OWNER[card.status]) card.assignee = COLUMN_OWNER[card.status]!;
-    ensureAssignee(card);
+    else if (moved) {
+      const owner = columnOwnersForProject(project)[card.status];
+      if (owner) card.assignee = owner;
+    }
+    ensureAssignee(card, project);
     if (patch.session !== undefined) {
       if (patch.session !== card.session) {
         if (note && !moved) card.history.push({ at: now(), from: card.status, to: card.status, by, note });

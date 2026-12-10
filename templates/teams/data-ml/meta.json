@@ -1,0 +1,34 @@
+{
+  "id": "data-ml",
+  "title": "Data & ML",
+  "titlePt": "Dados e ML",
+  "description": "Data & ML team template (benchmark roles).",
+  "descriptionPt": "Template de time Dados e ML (papéis benchmark).",
+  "version": 1,
+  "benchmarkRoles": [
+    "po",
+    "ml-engineer",
+    "data-engineer",
+    "ml-ops",
+    "qa",
+    "coordinator"
+  ],
+  "doc": "docs/teams/data-ml.md",
+  "columnOwners": {
+    "backlog": "po",
+    "todo": "data-engineer",
+    "doing": "ml-engineer",
+    "review": "ml-ops",
+    "qa": "qa"
+  },
+  "autoboard": {
+    "roleKinds": {
+      "po": "po",
+      "ml-engineer": "dev",
+      "data-engineer": "tech-lead",
+      "ml-ops": "tech-lead",
+      "qa": "qa",
+      "coordinator": "po"
+    }
+  }
+}

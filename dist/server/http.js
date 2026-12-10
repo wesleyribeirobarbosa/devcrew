@@ -4,7 +4,11 @@ import { extname, join, normalize as normPath, sep } from 'node:path';
 import { COLUMNS, openCardOf, readBoard } from '../board.js';
 import { loadConfig } from '../config.js';
 import { VERSION, WEB_ROOT, projectDir } from '../paths.js';
+import { PanelDuplicateTeamError, assignProjectToPanel, createPanel, deletePanel, renamePanel, ensurePanelsMigrated, listPanels, panelActivity, panelById, touchPanel, } from '../panels.js';
 import { listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
+import { CUSTOM_TEAM_TEMPLATE, listPanelRoleFiles, savePanelRole, deletePanelRole, syncPanelToProjects } from '../panelRoles.js';
+import { loadTeamGuide } from '../teamGuide.js';
+import { listTeamTemplates, teamTemplateDir } from '../teamTemplates.js';
 import { hostCtx, isProbeable, samePath } from '../pathmap.js';
 import { loadRoles } from '../roles.js';
 import { RoleError, deleteRole, listRoleFiles, saveRole, syncRoles } from './rolesapi.js';
@@ -63,6 +67,7 @@ const MIME = {
     '.ico': 'image/x-icon',
     '.woff2': 'font/woff2',
     '.txt': 'text/plain; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
 };
 /**
  * The dashboard's pages: scripts, styles, fonts and data only from this server, no inline scripts
@@ -92,10 +97,21 @@ export function startServer(opts) {
         for (const c of clients)
             c.write(msg);
     };
+    ensurePanelsMigrated();
     const projects = () => listProjects().map((p) => {
         const c = loadConfig(p.path);
-        return { ...p, name: c.name || p.name };
+        return { ...p, name: c.name || p.name, panelId: c.panelId ?? null, teamTemplateId: c.teamTemplateId ?? null };
     });
+    const panelsPayload = () => {
+        const sessions = store.recentSessions();
+        return listPanels().map((pan) => ({
+            ...pan,
+            active: panelActivity(pan, sessions),
+        }));
+    };
+    const panelRolesPayload = () => Object.fromEntries(listPanels()
+        .filter((p) => p.teamTemplateId === CUSTOM_TEAM_TEMPLATE)
+        .map((p) => [p.id, listPanelRoleFiles(p.id)]));
     const watchBoard = (p) => {
         if (watchers.has(p.path))
             return;
@@ -194,6 +210,11 @@ export function startServer(opts) {
             catch { }
         }
         broadcast('crew', e);
+        if (e.project) {
+            const pid = loadConfig(e.project).panelId;
+            if (pid)
+                touchPanel(pid);
+        }
         // New projects join the dashboard on their first event: devcrew projects with their
         // team and board, other folders (seen through `devcrew watch`) with feed and sessions.
         const isNew = !!e.project && isProbeable(e.project) && existsSync(e.project) && !listProjects().some((p) => samePath(p.path, e.project));
@@ -313,6 +334,9 @@ export function startServer(opts) {
                 const list = projects();
                 return json(res, 200, {
                     projects: list,
+                    panels: panelsPayload(),
+                    panelRoles: panelRolesPayload(),
+                    teamTemplates: listTeamTemplates(),
                     boards: Object.fromEntries(list.map((p) => [p.id, safeBoard(p.path)])),
                     roles: Object.fromEntries(list.map((p) => [p.id, loadRoles(p.path).map(({ prompt: _p, ...r }) => r)])),
                     defaultRoles: loadRoles().map(({ prompt: _p, ...r }) => r),
@@ -322,6 +346,103 @@ export function startServer(opts) {
                     columns: COLUMNS,
                     limits: limits.get(),
                 });
+            }
+            if (method === 'GET' && parts[0] === 'api' && parts[1] === 'team-templates') {
+                if (!parts[2])
+                    return json(res, 200, { templates: listTeamTemplates() });
+                if (parts[3] === 'guide' && !parts[4]) {
+                    const guide = loadTeamGuide(parts[2]);
+                    if (!guide)
+                        throw new HttpError(404, 'Team guide not found.');
+                    return json(res, 200, { guide });
+                }
+            }
+            if (parts[0] === 'api' && parts[1] === 'panels') {
+                const write = method !== 'GET';
+                if (write && req.headers['x-devcrew'] !== 'dashboard')
+                    throw new HttpError(403, 'Forbidden.');
+                if (method === 'GET' && !parts[2])
+                    return json(res, 200, { panels: panelsPayload() });
+                if (method === 'POST' && !parts[2]) {
+                    const data = (await body(req));
+                    const tid = String(data.teamTemplateId ?? '');
+                    if (tid !== CUSTOM_TEAM_TEMPLATE && !teamTemplateDir(tid))
+                        throw new HttpError(400, `Unknown team template: ${tid}`);
+                    let panel;
+                    try {
+                        panel = createPanel(tid);
+                    }
+                    catch (e) {
+                        if (e instanceof PanelDuplicateTeamError)
+                            throw new HttpError(409, e.message);
+                        throw e;
+                    }
+                    broadcast('panels', panelsPayload());
+                    if (tid === CUSTOM_TEAM_TEMPLATE)
+                        broadcast('panelRoles', panelRolesPayload());
+                    return json(res, 201, { panel });
+                }
+                const pan = panelById(parts[2]);
+                if (!pan)
+                    throw new HttpError(404, 'Panel not found.');
+                if (method === 'PATCH' && !parts[3]) {
+                    const data = (await body(req));
+                    const updated = renamePanel(pan.id, String(data.name ?? ''));
+                    if (!updated)
+                        throw new HttpError(400, 'Only custom panels can be renamed.');
+                    broadcast('panels', panelsPayload());
+                    return json(res, 200, { panel: updated });
+                }
+                if (method === 'DELETE' && !parts[3]) {
+                    deletePanel(pan.id);
+                    broadcast('panels', panelsPayload());
+                    broadcast('panelRoles', panelRolesPayload());
+                    return json(res, 200, { ok: true });
+                }
+                if (method === 'POST' && parts[3] === 'projects' && !parts[4]) {
+                    const data = (await body(req));
+                    const proj = projects().find((p) => p.id === data.projectId);
+                    if (!proj)
+                        throw new HttpError(404, 'Project not found.');
+                    assignProjectToPanel(pan.id, proj.path);
+                    broadcast('panels', panelsPayload());
+                    broadcast('projects', projects());
+                    return json(res, 200, { ok: true });
+                }
+                if (method === 'POST' && parts[3] === 'open' && !parts[4]) {
+                    touchPanel(pan.id);
+                    broadcast('panels', panelsPayload());
+                    return json(res, 200, { ok: true });
+                }
+                if (pan.teamTemplateId === CUSTOM_TEAM_TEMPLATE && (parts[3] === 'roles' || parts[3] === 'sync')) {
+                    try {
+                        if (method === 'GET' && parts[3] === 'roles' && !parts[4])
+                            return json(res, 200, { roles: listPanelRoleFiles(pan.id) });
+                        if (method === 'PUT' && parts[3] === 'roles' && parts[4] && !parts[5]) {
+                            const role = savePanelRole(pan.id, decodeURIComponent(parts[4]), await body(req));
+                            broadcast('panelRoles', panelRolesPayload());
+                            return json(res, 200, { role });
+                        }
+                        if (method === 'DELETE' && parts[3] === 'roles' && parts[4] && !parts[5]) {
+                            deletePanelRole(pan.id, decodeURIComponent(parts[4]));
+                            broadcast('panelRoles', panelRolesPayload());
+                            return json(res, 200, { ok: true });
+                        }
+                        if (method === 'POST' && parts[3] === 'sync' && !parts[4]) {
+                            await body(req);
+                            const out = syncPanelToProjects(pan);
+                            broadcast('projects', projects());
+                            broadcast('panelRoles', panelRolesPayload());
+                            return json(res, 200, out);
+                        }
+                    }
+                    catch (err) {
+                        if (err instanceof RoleError)
+                            throw new HttpError(400, err.message);
+                        throw err;
+                    }
+                }
+                throw new HttpError(404, 'Not found.');
             }
             // Settings > Roles: edits .devcrew/roles/*.md and runs `devcrew sync`, like the CLI. It never runs agents.
             // The custom header keeps other web pages out (they cannot send it without a CORS preflight, which this server refuses).

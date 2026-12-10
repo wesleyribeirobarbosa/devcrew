@@ -1,10 +1,10 @@
 /* devcrew dashboard: boot, server stream, render loop and interactions. No build step: native ES modules.
    The dashboard only watches. Its only writes are to its own view: archive, restore and remove a project. */
-import { hooks, loadSnapshot, onProjects, pauseActivity, projectById, receive, resumeActivity, ui } from './model.js';
+import { hooks, loadSnapshot, onProjects, pauseActivity, projectById, receive, resumeActivity, state, ui } from './model.js';
 import { $, extra, fitTop, invalidate, placePop, remeasure, renderActivity, renderAll, renderModal, renderPop, toast } from './view.js';
 import { handoff, motionOn, resetFloor } from './floor.js';
+import { hubApi, initHub, wireHub } from './hub.js';
 
-const DEMO = new URLSearchParams(location.search).has('demo');
 const MOTION_KEY = 'devcrew.motion';
 const SPLASH_MIN_MS = 600;
 const SPLASH_MSGS = ['Connecting to dashboard…', 'Loading projects…', 'Syncing board…'];
@@ -36,9 +36,6 @@ hooks.handoff = handoff;
 try {
   ui.motion = localStorage.getItem(MOTION_KEY) !== 'off';
 } catch {}
-/** Set by the demo module: the same project actions, on its fake data. */
-let demoActions = null;
-
 // ---------- server ----------
 async function api(method, path, body) {
   const res = await fetch(path, body === undefined ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -52,7 +49,11 @@ async function load() {
   loadSnapshot(snap);
   // A pause keeps its moment across a snapshot: the new events are numbered again.
   if (ui.actPaused) pauseActivity();
-  renderAll();
+  try {
+    renderAll();
+  } catch (err) {
+    console.error('devcrew: render failed after load', err);
+  }
 }
 function setConn(cls, text) {
   const conn = $('#conn');
@@ -85,7 +86,11 @@ function connect() {
     // New projects bring their board and roles: read them in a snapshot.
     load().catch(() => invalidate());
   });
+  on('panels', (list) => receive('panels', list));
+  on('panelRoles', (data) => receive('panelRoles', data));
 }
+
+wireHub({ api: hubApi, renderAll: () => renderAll() });
 
 // ---------- interactions (navigation only) ----------
 const focusables = (root) => [...root.querySelectorAll('button:not([disabled]), input, summary, [href], [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null);
@@ -133,7 +138,6 @@ function selectProject(pid) {
 }
 /** Archive, restore and remove go to the server; the confirm step for remove is in the popover. */
 async function projectAction(act, pid) {
-  if (demoActions) return demoActions(act, pid);
   const p = projectById(pid);
   if (act === 'cancel') ui.rowConfirm = null;
   else if (act === 'remove') ui.rowConfirm = pid;
@@ -198,6 +202,12 @@ document.addEventListener('click', (ev) => {
   if (d.colnav) return void $(`.col[data-col="${CSS.escape(d.colnav)}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: motionOn() ? 'smooth' : 'auto' });
   const act = d.act;
   if (act === 'settings') return void import('./settings.js').then((m) => m.openSettings()).catch((e) => toast(String(e.message ?? e), true));
+  if (act === 'hub-back') {
+    ui.panelId = null;
+    ui.current = null;
+    renderAll();
+    return;
+  }
   if (act === 'motion') {
     ui.motion = !ui.motion;
     try {
@@ -274,30 +284,25 @@ window.addEventListener('resize', invalidate);
 window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', invalidate);
 setInterval(invalidate, 1000);
 
-if (DEMO) {
-  document.body.classList.add('app--ready');
-  // Fake data for screenshots and UI checks: no /api call and no stream.
-  extra.title = 'devcrew · demo';
-  import('./demo.js').then((m) => {
-    demoActions = m.projectAction;
-    m.start();
-  });
-} else {
-  startSplash();
-  renderAll();
-  let told = false;
-  const boot = () =>
-    load()
-      .then(() => {
-        endSplash();
-        connect();
-      })
-      .catch((e) => {
-        setConn('down', 'offline');
-        if (!told) toast(`Could not reach the devcrew server: ${e.message}`, true);
-        told = true;
-        // Keep trying: the server may be starting.
-        setTimeout(boot, 5000);
-      });
-  boot();
-}
+startSplash();
+renderAll();
+let told = false;
+let hubReady = false;
+const boot = () =>
+  (hubReady ? Promise.resolve() : initHub().then(() => {
+    hubReady = true;
+  }))
+    .then(() => load())
+    .then(() => {
+      endSplash();
+      renderAll();
+      connect();
+    })
+    .catch((e) => {
+      setConn('down', 'offline');
+      if (!told) toast(`Could not reach the devcrew server: ${e.message}`, true);
+      told = true;
+      // Keep trying: the server may be starting.
+      setTimeout(boot, 5000);
+    });
+boot();

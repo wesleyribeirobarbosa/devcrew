@@ -108,7 +108,6 @@ const freshUi = () => ({
   openSecs: new Set(),
   showAllDone: false,
   motion: true,
-  demoOpen: false,
   chipLevel: 0,
   usageLevel: 0,
   moved: {}, // card key -> highlight until
@@ -117,9 +116,13 @@ const freshUi = () => ({
   laid: {},
   usageOpen: null,
   recv: {},
+  panelId: null,
 });
 export const state = {
   projects: [],
+  panels: [],
+  teamTemplates: [],
+  panelRoles: {},
   boards: {},
   roles: {},
   defaultRoles: [],
@@ -135,12 +138,12 @@ export const state = {
 export const ui = state.ui;
 const projectColors = new Map();
 
-/** Back to an empty dashboard (tests, demo restarts). Keeps the UI preferences. */
+/** Back to an empty dashboard (tests). Keeps the UI preferences. */
 export function resetState() {
-  Object.assign(state, { projects: [], boards: {}, roles: {}, defaultRoles: [], events: [], milestones: [], turns: [], seq: 0, limits: {}, booting: false });
+  Object.assign(state, { projects: [], panels: [], teamTemplates: [], panelRoles: {}, boards: {}, roles: {}, defaultRoles: [], events: [], milestones: [], turns: [], seq: 0, limits: {}, booting: false });
   state.sessions = new Map();
   projectColors.clear();
-  const keep = { motion: ui.motion, demoOpen: ui.demoOpen };
+  const keep = { motion: ui.motion };
   for (const k of Object.keys(ui)) delete ui[k];
   Object.assign(ui, freshUi(), keep);
 }
@@ -162,14 +165,40 @@ function orderRoles(list) {
   return list.map((r, i) => [r, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([r]) => r);
 }
 const roleCache = { key: null, list: [] };
-export const rolesFor = (pid) => orderRoles((state.roles[pid] ?? state.defaultRoles).map(viewRole));
+const SOFTWARE_TEAM = 'software-delivery';
+
+/** Project still has software-delivery roles on disk but config points at another team template. */
+function legacySoftwareRolesOnDisk(pid, teamTemplateId) {
+  if (!teamTemplateId || teamTemplateId === SOFTWARE_TEAM) return false;
+  const disk = state.roles[pid];
+  if (!disk?.length) return true;
+  const soft = new Set(
+    (state.teamTemplates.find((t) => t.id === SOFTWARE_TEAM)?.benchmarkRoles ?? []).map(canonRole),
+  );
+  return disk.every((r) => soft.has(canonRole(r.id)));
+}
+
+export const rolesFor = (pid) => {
+  const p = projectById(pid);
+  const tid = p?.teamTemplateId;
+  if (tid === CUSTOM_PANEL_TEAM && p?.panelId) {
+    const fromPanel = rolesForPanel(p.panelId);
+    if (fromPanel.length) return fromPanel;
+  }
+  if (tid && legacySoftwareRolesOnDisk(pid, tid)) {
+    const fromTemplate = rolesForTeamTemplate(tid);
+    if (fromTemplate.length) return fromTemplate;
+  }
+  return orderRoles((state.roles[pid] ?? state.defaultRoles).map(viewRole));
+};
 /** Stations of the scope: the selected project's roles, or every role of the projects in view (custom ones included). */
 export function scopeRoles() {
   const p = currentProject();
-  const key = `${ui.current}|${state.projects.length}|${Object.keys(state.roles).length}|${state.defaultRoles.length}|${state.rolesRev ?? 0}`;
+  const key = `${ui.panelId ?? ''}|${ui.current}|${state.projects.length}|${Object.keys(state.roles).length}|${state.defaultRoles.length}|${state.rolesRev ?? 0}|${state.teamTemplates.length}|${Object.keys(state.panelRoles ?? {}).length}`;
   if (roleCache.key === key) return roleCache.list;
   let list;
   if (p) list = rolesFor(p.id);
+  else if (ui.panelId) list = rolesForPanel(ui.panelId);
   else {
     const seen = new Map();
     const add = (r) => {
@@ -177,7 +206,7 @@ export function scopeRoles() {
       if (![...seen.values()].some((x) => isRole(x, v.id) || isRole(x, v.name))) seen.set(v.id, v);
     };
     state.defaultRoles.forEach(add);
-    for (const x of state.projects) if (!x.archived && !x.watched) (state.roles[x.id] ?? []).forEach(add);
+    for (const x of state.projects) if (!x.archived && !x.watched && inPanel(x)) (state.roles[x.id] ?? []).forEach(add);
     list = orderRoles([...seen.values()]);
   }
   Object.assign(roleCache, { key, list });
@@ -203,7 +232,66 @@ export const projectColor = (pid) => projectColors.get(pid) ?? 'var(--muted)';
 export const pathColor = (path) => projectColor(projectOfPath(path)?.id);
 export const projectName = (path) => projectOfPath(path)?.name ?? (path ? String(path).split(/[\\/]/).pop() : '');
 /** Archived projects stay out of the main view unless one is selected. */
-export const inScope = (path) => (currentProject() ? path === currentProject().path : !projectOfPath(path)?.archived);
+export const inScope = (path) => {
+  const p = projectOfPath(path);
+  if (!p || p.archived) return false;
+  if (ui.panelId && p.panelId !== ui.panelId) return false;
+  return currentProject() ? path === currentProject().path : true;
+};
+export const panelById = (id) => state.panels.find((p) => p.id === id) ?? null;
+
+/** Projects not linked to any hub panel (inbox). */
+export function hubInboxProjects() {
+  return state.projects.filter((p) => !p.archived && !p.watched && !p.panelId);
+}
+
+/** Matches server `panelActivity`: linked project with a busy or recently live session. */
+export function panelIsLive(panel, now = Date.now()) {
+  if (!panel?.projectIds?.length) return false;
+  const paths = new Set(panel.projectIds.map((id) => projectById(id)?.path).filter(Boolean));
+  return sessions().some((s) => s.project && paths.has(s.project) && (isBusy(s, now) || now - s.lastAt < LIVE_MS));
+}
+
+const roleColor = (id) => {
+  for (const list of [state.defaultRoles, ...Object.values(state.roles)]) {
+    const r = list.find((x) => canonRole(x.id) === canonRole(id));
+    if (r?.color) return r.color;
+  }
+  let h = 0;
+  for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return PROJECT_COLORS[Math.abs(h) % PROJECT_COLORS.length];
+};
+
+const roleLabel = (id) => {
+  for (const list of [state.defaultRoles, ...Object.values(state.roles)]) {
+    const r = list.find((x) => canonRole(x.id) === canonRole(id));
+    if (r) return viewRole(r);
+  }
+  const title = String(id)
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+  return viewRole({ id, name: id, title, short: id.slice(0, 3).toUpperCase(), color: roleColor(id), main: id === 'coordinator' });
+};
+
+/** Benchmark roles of a team template (for the panel hub and floor when no project is filtered). */
+export function rolesForTeamTemplate(teamTemplateId) {
+  const meta = state.teamTemplates.find((t) => t.id === teamTemplateId);
+  const ids = meta?.benchmarkRoles ?? [];
+  return orderRoles(ids.map((id) => roleLabel(id)));
+}
+
+const CUSTOM_PANEL_TEAM = 'custom';
+
+export function rolesForPanel(panelId) {
+  const panel = panelById(panelId);
+  if (!panel) return [];
+  if (panel.teamTemplateId === CUSTOM_PANEL_TEAM) {
+    const list = state.panelRoles?.[panelId] ?? [];
+    return orderRoles(list.map((r) => viewRole(r)));
+  }
+  return rolesForTeamTemplate(panel.teamTemplateId);
+}
 export const sessions = () => [...state.sessions.values()];
 export const isLive = (s, now = Date.now()) => !s.ended && now - s.lastAt < LIVE_MS;
 /** A turn in progress: this is what puts a project in the bar and a figure to work. */
@@ -231,11 +319,11 @@ export function cardByKey(key) {
 }
 export const cardTokens = (c) => sumTokens(c.tokens);
 /** Every instance of a role at work right now. The Coordinator is a busy session with no subagent running. */
-export function instances(role, scoped = true, now = Date.now()) {
+export function instances(role, scoped = true, now = Date.now(), onlyPaths = null) {
   if (!role) return [];
   const out = [];
   for (const s of sessions()) {
-    if (!isBusy(s, now) || (scoped && !inScope(s.project))) continue;
+    if (!isBusy(s, now) || (onlyPaths && !onlyPaths.has(s.project)) || (scoped && !inScope(s.project))) continue;
     if (role.main) {
       // Between two roles of the same turn the main agent only passes the work on: not "working on its own".
       if (s.agents?.length || now < (s.gapUntil ?? 0)) continue;
@@ -248,6 +336,16 @@ export function instances(role, scoped = true, now = Date.now()) {
   }
   return out.sort((a, b) => a.startedAt - b.startedAt);
 }
+
+/** Live instances for a role limited to projects linked to a panel (hub preview = dashboard scope). */
+export function instancesInPanel(role, panelId, now = Date.now()) {
+  const panel = panelById(panelId);
+  if (!panel?.projectIds?.length) return [];
+  const paths = new Set(panel.projectIds.map((id) => projectById(id)?.path).filter(Boolean));
+  if (!paths.size) return [];
+  return instances(role, false, now, paths);
+}
+
 /** What the role modal says the instance is doing: its last action, or why devcrew cannot tell. */
 export function doingNow(i) {
   if (i.last) return i.last;
@@ -334,9 +432,11 @@ export function gaugeModel() {
   return [...list.filter((g) => g.live), ...list.filter((g) => !g.live)];
 }
 /** The chips of the top bar: the selected project, and every project in view with a turn running or an agent waiting. */
+const inPanel = (p) => !ui.panelId || p.panelId === ui.panelId;
+
 export function chipModel() {
   return state.projects
-    .filter((p) => p.id === ui.current || (!p.archived && (running(p.path) || waitingIn(p.path))))
+    .filter((p) => inPanel(p) && (p.id === ui.current || (!p.archived && (running(p.path) || waitingIn(p.path)))))
     .map((p) => ({ p, run: running(p.path), wait: waitingIn(p.path), on: p.id === ui.current, marks: marksOf(p.path) }));
 }
 export function projectStatus(p) {
@@ -348,7 +448,7 @@ export function projectStatus(p) {
 /** The Projects popover: Active now, Idle, Watched, Archived. */
 export function projectGroups(q = '') {
   const query = q.trim().toLowerCase();
-  const all = state.projects.filter((p) => !query || p.name.toLowerCase().includes(query));
+  const all = state.projects.filter((p) => inPanel(p) && (!query || p.name.toLowerCase().includes(query)));
   const active = (p) => !p.archived && (running(p.path) || waitingIn(p.path));
   return [
     ['active', 'Active now', all.filter(active), ''],
@@ -448,6 +548,11 @@ export function receive(type, data) {
   else if (type === 'board') onBoard(data);
   else if (type === 'limits') state.limits = data ?? {};
   else if (type === 'projects') onProjects(data);
+  else if (type === 'panels') (state.panels = data ?? []);
+  else if (type === 'panelRoles') {
+    state.panelRoles = data ?? {};
+    state.rolesRev = (state.rolesRev ?? 0) + 1;
+  }
   else if (type === 'turn') onTurn(data);
   hooks.invalidate();
 }
@@ -665,6 +770,9 @@ export function loadSnapshot(s) {
     state.defaultRoles = s.defaultRoles ?? [];
     state.rolesRev = (state.rolesRev ?? 0) + 1;
     onProjects(s.projects ?? []);
+    state.panels = s.panels ?? [];
+    state.panelRoles = s.panelRoles ?? {};
+    state.teamTemplates = s.teamTemplates ?? [];
     state.boards = s.boards ?? {};
     state.limits = s.limits ?? {};
     state.seq = 0;

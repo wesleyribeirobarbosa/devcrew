@@ -4,13 +4,24 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-10
+
+- **Panel hub:** after the splash, a multi-panel hub (PT/EN) lists team panels, **My projects** inbox chips, drag-and-drop assignment, create/delete panels, and filtered dashboard per panel. Custom panels with Settings > Roles scoped to the panel blueprint.
+- **Five team templates:** `software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml` under `templates/teams/` with docs in `docs/teams/` and `devcrew init --team <id>`.
+- **Inbox migration:** first load on this version clears legacy auto-panels and leaves projects unassigned until you organize them on the hub (`hubVersion: 1`).
+- **Autoboard per template:** column owners and automatic board moves respect each template’s `meta.json` (`columnOwners`, `autoboard.roleKinds`).
+- **Settings:** roles list shows a **benchmark** / **padrão** tag for template default roles.
+- **Office preview:** choosing a team template opens a full-floor preview before the panel is created.
+- **Team templates:** benchmark `TEAM.md` and role prompts for non-software templates; `scripts/enrich-team-templates.mjs` to regenerate from software role baselines.
+- **Removed** the `?demo` fake-data mode from the dashboard and obsolete hub GIF/prototype assets.
+
 ## [0.12.6] - 2026-12-10
 - **Cursor subagent sessions:** child conversation hooks (file edits, tools) are correlated to the parent chat via `subagentStart`, so the automatic board no longer opens a new `Edit <path>` card per subagent on a fresh `cursor:<uuid>` session.
 - **Cursor file edits outside the repo:** `afterFileEdit` events whose absolute path is outside the workspace root (including Grok Build internal paths under `~/.cursor/projects/…`) are ignored.
 - **Cursor turn end:** when `stop` fires on the parent session but `subagentStop` never arrived, stale `active` roles are cleared and dev/security handoffs run so cards move out of `doing` instead of staying **stalled**.
 
 ## [0.12.5] - 2026-12-09
-- **Dashboard splash:** opening the live dashboard shows a short branded splash (logo, status line, progress bar) until the first successful API load, then fades out with a minimum display time. Skipped for `?demo`; respects `prefers-reduced-motion`.
+- **Dashboard splash:** opening the live dashboard shows a short branded splash (logo, status line, progress bar) until the first successful API load, then fades out with a minimum display time. Respects `prefers-reduced-motion`.
 - **Dashboard host check:** loopback `Host` headers without an explicit port (for example `127.0.0.1` from the terminal link) are allowed again, fixing `{"error":"Forbidden host."}` on open.
 - **Release automation:** pushing a `v*` git tag runs the Release workflow, which publishes `@bytecode.std/devcrew` to npm and updates the GitHub release with `devcrew.tgz` and CHANGELOG notes. Documented trusted-publisher setup for maintainers.
 
