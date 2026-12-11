@@ -4,6 +4,10 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-10
+
+- **CI:** release test updated for multi-template README wording (same docs as 0.14.1).
+
 ## [0.14.1] - 2026-12-10
 
 - **Docs:** README (EN + `docs/README.pt-BR.md`) and npm `description` now describe **five team templates** and list default agent ids per template (`software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml`). Expanded [docs/teams/README.md](docs/teams/README.md) and new [docs/teams/README.pt-BR.md](docs/teams/README.pt-BR.md).
