@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-10T18:30:05.638Z",
+  "updatedAt": "2026-12-11T13:46:43.726Z",
   "sources": {
     "cursor-hooks": {
       "sha256": "d6db9794b81bb1b0e89b3b934dc20ff150aad9ffbdfd4156f5e5c217e34e43d6",
@@ -20,9 +20,9 @@
       "textLength": 112254
     },
     "claude-hooks": {
-      "sha256": "4cd0c327ec6ca10d512abde94800dc9f57b1684df7d9f778b13613b8636d2343",
+      "sha256": "c9de30d2f1bcb250162977d218307bab158d3f3758f89bb29c1c013bd9edfe71",
       "url": "https://code.claude.com/docs/en/hooks",
-      "fetchedAt": "2026-12-10T18:29:40.549Z",
+      "fetchedAt": "2026-12-11T13:46:44.768Z",
       "required": {
         "SubagentStart": true,
         "SubagentStop": true,
@@ -34,7 +34,7 @@
         "Notification": true,
         "agent_type": true
       },
-      "textLength": 1388426
+      "textLength": 1389794
     },
     "kiro-hooks": {
       "sha256": "8ad82c1d17f63c181e3f652f28e9513a690760a0a07f16e0160ea56e2430f320",
@@ -54,9 +54,9 @@
       "textLength": 25651
     },
     "codex-hooks": {
-      "sha256": "1b0c53f65ba199ce92fd0d856ab5a12d05dd63145879e46f01e90ff8075bdbf2",
+      "sha256": "896e75faec0f37bcd988a202ee845e301f93f9682f334ef2b43b55399ae880a1",
       "url": "https://learn.chatgpt.com/docs/hooks",
-      "fetchedAt": "2026-12-10T18:29:40.748Z",
+      "fetchedAt": "2026-12-11T13:46:45.191Z",
       "required": {
         "hooks.json": true,
         "SubagentStart": true,
@@ -69,7 +69,7 @@
         "agent_id": true,
         "trusted": true
       },
-      "textLength": 53601
+      "textLength": 53639
     },
     "antigravity-hooks": {
       "sha256": "bebd29936ef94a66cb8624b0de50f4a8cb09969655cf5a90afa8d4e2078cdc64",
