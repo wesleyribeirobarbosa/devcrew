@@ -2,7 +2,7 @@
 
 *[Leia em português](docs/README.pt-BR.md)*
 
-**A fixed dev team of agents (Product Owner, Tech Lead, Developer, Security Engineer, QA) for Claude Code, Grok Build (formerly Cursor), Kiro, Codex and Antigravity, with a local dashboard that watches everything they do.**
+**Agent teams for Claude Code, Grok Build (formerly Cursor), Kiro, Codex and Antigravity — five official templates (software, product design, platform/SRE, games, data/ML) or custom panels, a self-moving board, panel hub and a local dashboard that watches everything they do.**
 
 [![CI](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml/badge.svg)](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wesleyribeirobarbosa/devcrew?color=ff5fa2)](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest)
@@ -19,7 +19,7 @@ You write the roles once. devcrew turns them into subagents in all five editors,
 
 **devcrew never does the work.** It does not run agents, call models or edit code. Your editors do the work; devcrew sets them up, watches, and keeps the board in step.
 
-- **One team, every editor.** `po`, `tech-lead`, `dev`, `security` and `qa` become subagents in Claude Code (`.claude/agents`), Grok Build (`.cursor/agents`), Kiro (`.kiro/agents`), Codex (`.codex/agents`) and Antigravity (`.agents/agents`), generated from the same files in `.devcrew/roles`.
+- **Pick a team shape, one sync everywhere.** Five templates ship with benchmark roles — default **`software-delivery`** (`po`, `tech-lead`, `designer`, `dev`, `security`, `qa`); also **`product-design`**, **`platform-sre`**, **`game-development`**, **`data-ml`**, or a **custom** panel. `devcrew init --team game-development .` (or choose a template on the hub). Roles become subagents in all editors (`.claude/agents`, `.cursor/agents`, `.kiro/agents`, `.codex/agents`, `.agents/agents`) from `.devcrew/roles`. Full role list: [docs/teams/README.md](docs/teams/README.md).
 - **A board that runs itself.** Calling a role creates the card, each role moves it, QA's verdict finishes or rejects it, and "cancel" drops it, all from the editors' hooks. Agents add criteria and findings through an MCP server, so the same card follows the work from one editor to another.
 - **A live dashboard.** Editor hooks send each prompt, tool call, file edit and subagent start/stop to `http://127.0.0.1:4747`. You see every project at once, which role is working, where, on what and with which model, and how close each editor is to its plan's limit. The main agent shows up as the **Coordinator**: it talks to you, calls the roles and keeps the board, and lights up when it works alone (a question, a quick look).
 - **The right roles, not all of them.** The team instructions tell the main agent to call only the roles a task needs: a typo needs nobody, a clear bug needs `dev` and `qa`, an unclear feature starts with the `po`.
@@ -282,7 +282,17 @@ After the splash you always land on the **panel hub** ([guide](docs/hub.md), PT)
 
 <sub>Hub screenshot at the top uses sample data — preview with `http://127.0.0.1:4747/?hub-demo` on localhost; your hub shows real repos.</sub>
 
-Each panel uses one **team template**: `software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml` (or a custom panel). A project belongs to **one** panel (`panelId` in `.devcrew/config.json`). Templates live under `templates/teams/<id>/`; accountability notes are in [docs/teams/](docs/teams/README.md). Create a repo with a template: `devcrew init --team product-design .`. Decisions and migration: [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
+Each panel uses one **team template** (or custom roles). A project belongs to **one** panel (`panelId` in `.devcrew/config.json`). `devcrew init` defaults to **`software-delivery`**; other templates: `--team product-design`, `platform-sre`, `game-development`, `data-ml`.
+
+| Template | Default agents (invoke by id) |
+| --- | --- |
+| **software-delivery** | `po`, `tech-lead`, `designer`, `dev`, `security`, `qa` |
+| **product-design** | `design-lead`, `ux-researcher`, `product-designer`, `ui-designer`, `design-system`, `design-qa` |
+| **platform-sre** | `platform-pm`, `platform-engineer`, `sre`, `security`, `qa` |
+| **game-development** | `producer`, `game-designer`, `game-dev`, `game-art`, `qa` |
+| **data-ml** | `po`, `ml-engineer`, `data-engineer`, `ml-ops`, `qa` |
+
+Templates live under `templates/teams/<id>/`. Role briefs and when to call whom: [docs/teams/README.md](docs/teams/README.md). Decisions and migration: [docs/adr/001-panels-and-i18n.md](docs/adr/001-panels-and-i18n.md).
 
 **Hub-only UI**
 

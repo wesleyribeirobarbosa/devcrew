@@ -4,6 +4,10 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-10
+
+- **Docs:** README (EN + `docs/README.pt-BR.md`) and npm `description` now describe **five team templates** and list default agent ids per template (`software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml`). Expanded [docs/teams/README.md](docs/teams/README.md) and new [docs/teams/README.pt-BR.md](docs/teams/README.pt-BR.md).
+
 ## [0.14.0] - 2026-12-10
 
 - **Hub multi-ambiente (WSL ↔ Windows):** com `devcrew serve` no WSL ou no Windows, o dashboard expõe `environments.primary` e `environments.peer` em `GET /api/state` quando o outro `~/.devcrew` é alcançável (WSL → `/mnt/c/Users/…`; Windows → `wsl.exe` ou `DEVCREW_WSL_HOME`). No hub: filtro **Todos / principal / par**, badge nos cards do par, painéis do par sem excluir nem aceitar DnD da inbox.

@@ -2,7 +2,7 @@
 
 *[Read in English](../README.md)*
 
-**Uma equipe fixa de agentes (Product Owner, Tech Lead, Developer, Security Engineer, QA) para Claude Code, Grok Build (antigo Cursor), Kiro, Codex e Antigravity, com um painel local que acompanha tudo o que eles fazem.**
+**Equipes de agentes para Claude Code, Grok Build (antigo Cursor), Kiro, Codex e Antigravity — cinco templates oficiais (software, produto/design, plataforma/SRE, jogos, dados/ML) ou painéis custom, quadro automático, hub de painéis e dashboard local.**
 
 [![CI](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml/badge.svg)](https://github.com/wesleyribeirobarbosa/devcrew/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wesleyribeirobarbosa/devcrew?color=ff5fa2)](https://github.com/wesleyribeirobarbosa/devcrew/releases/latest)
@@ -19,7 +19,7 @@ Você escreve os papéis uma vez. O devcrew transforma esses papéis em subagent
 
 **O devcrew nunca faz o trabalho.** Ele não roda agentes, não chama modelos e não edita código. Quem trabalha são os seus editores; o devcrew configura, observa e mantém o quadro em dia.
 
-- **Uma equipe, todos os editores.** `po`, `tech-lead`, `dev`, `security` e `qa` viram subagentes no Claude Code (`.claude/agents`), no Grok Build (`.cursor/agents`), no Kiro (`.kiro/agents`), no Codex (`.codex/agents`) e no Antigravity (`.agents/agents`), gerados dos mesmos arquivos em `.devcrew/roles`.
+- **Escolha o formato do time, um sync em todos os editores.** Cinco templates com papéis benchmark — padrão **`software-delivery`** (`po`, `tech-lead`, `designer`, `dev`, `security`, `qa`); também **`product-design`**, **`platform-sre`**, **`game-development`**, **`data-ml`** ou painel **custom**. `devcrew init --team game-development .` (ou escolha no hub). Os papéis viram subagentes nos cinco editores a partir de `.devcrew/roles`. Lista completa: [docs/teams/README.pt-BR.md](teams/README.pt-BR.md).
 - **Um quadro que anda sozinho.** Chamar um papel cria o card, cada papel move o card, o veredito do QA conclui ou reprova, e "cancela" descarta. Tudo a partir dos hooks dos editores. Os agentes escrevem critérios e achados por um servidor MCP, então o mesmo card segue o trabalho do Grok Build para o Claude Code e para o Kiro.
 - **Um painel ao vivo.** Os hooks dos editores mandam cada prompt, uso de ferramenta, edição de arquivo e início/fim de subagente para `http://127.0.0.1:4747`. Você vê todos os projetos de uma vez, qual papel está trabalhando, onde, em quê e com qual modelo, e o quanto cada editor está perto do limite do plano. O agente principal aparece como **Coordinator** (coordenador): ele conversa com você, chama os papéis e cuida do quadro, e acende quando trabalha sozinho (uma pergunta, uma olhada rápida).
 - **Os papéis certos, não todos.** As instruções da equipe dizem ao agente principal para chamar só os papéis que a tarefa precisa: um erro de digitação não precisa de ninguém, um bug claro precisa de `dev` e `qa`, uma feature vaga começa pelo `po`.
@@ -282,7 +282,17 @@ Depois da splash você cai sempre no **hub de painéis** ([guia](hub.md)). A par
 
 <sub>Captura do hub no topo usa dados de exemplo — em localhost abra `http://127.0.0.1:4747/?hub-demo`; o seu hub mostra os repositórios reais.</sub>
 
-Cada painel usa um **template de time**: `software-delivery`, `product-design`, `platform-sre`, `game-development`, `data-ml` (ou painel custom). Um projeto pertence a **um** painel (`panelId` em `.devcrew/config.json`). Templates em `templates/teams/<id>/`; notas de accountability em [docs/teams/](teams/README.md). Novo repo: `devcrew init --team product-design .`. Decisões e migração: [ADR 001](adr/001-panels-and-i18n.md).
+Cada painel usa um **template de time** (ou papéis custom). Um projeto pertence a **um** painel (`panelId` em `.devcrew/config.json`). O `devcrew init` padrão é **`software-delivery`**; outros: `--team product-design`, `platform-sre`, `game-development`, `data-ml`.
+
+| Template | Agentes padrão (id para invocar) |
+| --- | --- |
+| **software-delivery** | `po`, `tech-lead`, `designer`, `dev`, `security`, `qa` |
+| **product-design** | `design-lead`, `ux-researcher`, `product-designer`, `ui-designer`, `design-system`, `design-qa` |
+| **platform-sre** | `platform-pm`, `platform-engineer`, `sre`, `security`, `qa` |
+| **game-development** | `producer`, `game-designer`, `game-dev`, `game-art`, `qa` |
+| **data-ml** | `po`, `ml-engineer`, `data-engineer`, `ml-ops`, `qa` |
+
+Templates em `templates/teams/<id>/`. Papéis e quando chamar cada um: [teams/README.pt-BR.md](teams/README.pt-BR.md). Migração: [ADR 001](adr/001-panels-and-i18n.md).
 
 **Só no hub**
 

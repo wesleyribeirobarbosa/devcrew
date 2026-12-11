@@ -68,7 +68,7 @@ Criar projeto já com template:
 devcrew init --team product-design .
 ```
 
-Documentação por template: [docs/teams/README.md](./teams/README.md).
+Documentação por template e **tabela de papéis padrão de cada time**: [docs/teams/README.md](./teams/README.md) ([PT](./teams/README.pt-BR.md)).
 
 ## Painel (dashboard filtrado)
 
