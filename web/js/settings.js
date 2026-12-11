@@ -9,6 +9,9 @@ const CUSTOM_TEAM = 'custom';
 const DEFAULT_PANEL_NAMES = new Set(['Novo painel', 'New panel']);
 
 async function call(method, path, body) {
+  if (method !== 'GET' && method !== 'HEAD' && ui.readOnlyEnv) {
+    throw new Error(t('dash.readOnlyEnv'));
+  }
   const headers = { 'x-devcrew': 'dashboard' };
   if (body !== undefined) headers['content-type'] = 'application/json';
   const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -128,6 +131,11 @@ export function settingsOnLocaleChange() {
 /** @param {{ panelId?: string, focusName?: boolean, pendingCustomSetup?: boolean }} [opts] */
 export async function openSettings(opts = {}) {
   await loadLocale();
+  if (ui.readOnlyEnv) {
+    const { toast } = await import('./view.js');
+    toast(t('dash.readOnlyEnv'), true);
+    return;
+  }
   if (!S.dlg) {
     S.dlg = h('dialog', { class: 'settings', 'aria-labelledby': 'set-title' });
     S.dlg.addEventListener('click', (e) => {

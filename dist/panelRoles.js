@@ -11,8 +11,11 @@ import { deleteRole, listRoleFiles, listRoleMarkdownDir, saveRole, RoleError } f
 /** Team template id for user-defined panels (one panel per devcrew install). */
 export const CUSTOM_TEAM_TEMPLATE = 'custom';
 /** Fake project root: `panel-templates/<id>/.devcrew/roles/*.md` */
+export function panelProjectRootAt(home, panelId) {
+    return join(home, 'panel-templates', panelId);
+}
 export function panelProjectRoot(panelId) {
-    return join(homeDir(), 'panel-templates', panelId);
+    return panelProjectRootAt(homeDir(), panelId);
 }
 /** Seeds the Coordinator role for a new custom panel. */
 export function ensureCustomPanelTemplate(panelId) {
@@ -24,6 +27,12 @@ export function ensureCustomPanelTemplate(panelId) {
     const seed = join(TEMPLATES, 'teams', 'software-delivery', 'roles', 'coordinator.md');
     if (existsSync(seed))
         atomicWrite(coord, readFileSync(seed, 'utf8'));
+}
+export function listPanelRoleFilesAt(home, panelId) {
+    const root = panelProjectRootAt(home, panelId);
+    if (!existsSync(join(projectDir(root), 'roles')))
+        return [];
+    return listRoleFiles(root);
 }
 export function listPanelRoleFiles(panelId) {
     ensureCustomPanelTemplate(panelId);

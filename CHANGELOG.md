@@ -4,6 +4,13 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-10
+
+- **Hub multi-ambiente (WSL ↔ Windows):** com `devcrew serve` no WSL ou no Windows, o dashboard expõe `environments.primary` e `environments.peer` em `GET /api/state` quando o outro `~/.devcrew` é alcançável (WSL → `/mnt/c/Users/…`; Windows → `wsl.exe` ou `DEVCREW_WSL_HOME`). No hub: filtro **Todos / principal / par**, badge nos cards do par, painéis do par sem excluir nem aceitar DnD da inbox.
+- **Painel do par (somente leitura):** abrir um time do par monta snapshot (projetos, quadros, papéis, sessões derivadas de `events.jsonl`); mutações na API, Settings e inbox ficam bloqueadas; **Hub** restaura o ambiente principal; SSE do servidor principal não mistura estado no modo par.
+- **Docs:** guia do usuário [docs/ambientes-wsl-windows.md](docs/ambientes-wsl-windows.md); README (EN + `docs/README.pt-BR.md`) e [docs/hub.md](docs/hub.md) atualizados; notas de release em [docs/qa/dual-env-release-0.14.md](docs/qa/dual-env-release-0.14.md).
+- **Testes:** `test/environments.test.ts`; filtro do hub no `dashboard-model`; `npm test` e `check:locale` (517 chaves EN/PT).
+
 ## [0.13.7] - 2026-12-10
 
 - **Kiro (CLI / background subagents):** `KiroState` links child `sess_*` sessions to the coordinator chat; deferred `invoke_sub_agent` no longer emits a premature `subagent.stop`; child `SessionEnd` finishes the role; tool/file edits mark sessions busy; job-notification prompts are dropped; fewer spurious `Save <file>` board cards while a team subagent is active.

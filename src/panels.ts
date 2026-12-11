@@ -28,8 +28,22 @@ interface PanelStore {
 
 const HUB_INBOX_VERSION = 1;
 
+function panelsFileAt(home: string) {
+  return join(home, 'panels.json');
+}
+
 function panelsFile() {
-  return join(homeDir(), 'panels.json');
+  return panelsFileAt(homeDir());
+}
+
+function readStoreAt(home: string): PanelStore {
+  try {
+    const raw = JSON.parse(readFileSync(panelsFileAt(home), 'utf8')) as PanelStore;
+    if (!raw || !Array.isArray(raw.panels)) return { panels: [] };
+    return raw;
+  } catch {
+    return { panels: [] };
+  }
 }
 
 function readStore(): PanelStore {
@@ -121,6 +135,10 @@ export function ensurePanelsMigrated(): Panel[] {
   dirty = dedupePanelsByTeam(store) || dirty;
   if (dirty) writeStore(store);
   return store.panels;
+}
+
+export function listPanelsAt(home: string): Panel[] {
+  return readStoreAt(home).panels;
 }
 
 export function listPanels(): Panel[] {

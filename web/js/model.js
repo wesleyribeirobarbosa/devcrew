@@ -132,10 +132,18 @@ const freshUi = () => ({
   usageOpen: null,
   recv: {},
   panelId: null,
+  /** Hub filter: all | primary | peer */
+  hubEnvFilter: 'all',
+  /** Dashboard opened from primary or peer environment */
+  panelEnvId: 'primary',
+  /** Peer environment is view-only on the dashboard */
+  readOnlyEnv: false,
 });
 export const state = {
   projects: [],
   panels: [],
+  environments: null,
+  _savedPrimary: null,
   teamTemplates: [],
   panelRoles: {},
   boards: {},
@@ -255,9 +263,129 @@ export const inScope = (path) => {
 };
 export const panelById = (id) => state.panels.find((p) => p.id === id) ?? null;
 
+export const envPeer = () => state.environments?.peer ?? null;
+export const hasPeerEnvironment = () => {
+  const p = envPeer();
+  return !!p && (p.panels?.length > 0 || p.projects?.length > 0);
+};
+
+function withEnvId(list, envId) {
+  return (list ?? []).map((x) => ({ ...x, envId }));
+}
+
+/** Hub environment filter: all | primary | peer */
+export function hubEnvFilter() {
+  return ui.hubEnvFilter ?? 'all';
+}
+
+export function setHubEnvFilter(next) {
+  const v = next === 'peer' || next === 'primary' ? next : 'all';
+  ui.hubEnvFilter = v;
+  try {
+    localStorage.setItem('devcrew-hub-env', v);
+  } catch {}
+}
+
+export function loadHubEnvFilter() {
+  try {
+    const v = localStorage.getItem('devcrew-hub-env');
+    if (v === 'peer' || v === 'primary' || v === 'all') ui.hubEnvFilter = v;
+  } catch {}
+}
+
+export function hubPanelsForFilter() {
+  const f = hubEnvFilter();
+  const pri = withEnvId(state.panels, 'primary');
+  const peer = withEnvId(envPeer()?.panels, 'peer');
+  if (f === 'primary') return pri;
+  if (f === 'peer') return peer;
+  return [...pri, ...peer];
+}
+
+export function hubProjectsForFilter() {
+  const f = hubEnvFilter();
+  const pri = withEnvId(state.projects, 'primary');
+  const peer = withEnvId(envPeer()?.projects, 'peer');
+  if (f === 'primary') return pri;
+  if (f === 'peer') return peer;
+  return [...pri, ...peer];
+}
+
+export function hubBoardForProject(pid, envId = 'primary') {
+  if (envId === 'peer') return envPeer()?.boards?.[pid];
+  return state.boards[pid];
+}
+
+export function projectByIdEnv(id, envId = 'primary') {
+  if (envId === 'peer') return envPeer()?.projects?.find((p) => p.id === id) ?? null;
+  return projectById(id);
+}
+
 /** Projects not linked to any hub panel (inbox). */
 export function hubInboxProjects() {
-  return state.projects.filter((p) => !p.archived && !p.watched && !p.panelId);
+  return hubProjectsForFilter().filter((p) => !p.archived && !p.watched && !p.panelId);
+}
+
+/** Live activity for hub panel tiles (primary uses SSE sessions; peer uses snapshot sessions). */
+export function panelIsLiveForEnv(panel, envId = 'primary', now = Date.now()) {
+  if (!panel?.projectIds?.length) return false;
+  const paths = new Set(panel.projectIds.map((id) => projectByIdEnv(id, envId)?.path).filter(Boolean));
+  const list = envId === 'peer' ? (envPeer()?.sessions ?? []) : sessions();
+  return list.some((s) => s.project && paths.has(s.project) && (isBusy(s, now) || now - s.lastAt < LIVE_MS));
+}
+
+function applyPeerDashboard(peer) {
+  state.projects = peer.projects ?? [];
+  state.panels = peer.panels ?? [];
+  state.boards = peer.boards ?? {};
+  state.panelRoles = peer.panelRoles ?? {};
+  state.roles = peer.roles ?? {};
+  state.sessions = new Map((peer.sessions ?? []).map((x) => [x.key, { ...x, agents: x.agents ?? [], active: x.active ?? [], models: x.models ?? {} }]));
+  state.seq = 0;
+  state.events = (peer.events ?? []).map((e) => ({ ...e, role: canonRole(e.role), seq: ++state.seq }));
+  state.turns = peer.turns ?? [];
+  state.milestones = state.events.filter((e) => MILESTONES.includes(e.kind)).map((e) => milestoneOf(e));
+}
+
+export function mountPeerEnvironmentForDashboard() {
+  const peer = envPeer();
+  if (!peer) return false;
+  if (!state._savedPrimary) {
+    state._savedPrimary = {
+      projects: state.projects,
+      panels: state.panels,
+      boards: state.boards,
+      panelRoles: state.panelRoles,
+      roles: state.roles,
+      sessions: state.sessions,
+      events: state.events,
+      turns: state.turns,
+      milestones: state.milestones,
+      seq: state.seq,
+    };
+  }
+  applyPeerDashboard(peer);
+  ui.panelEnvId = 'peer';
+  ui.readOnlyEnv = true;
+  return true;
+}
+
+export function restorePrimaryEnvironmentAfterPeer() {
+  const s = state._savedPrimary;
+  if (!s) return;
+  state.projects = s.projects;
+  state.panels = s.panels;
+  state.boards = s.boards;
+  state.panelRoles = s.panelRoles;
+  state.roles = s.roles;
+  state.sessions = s.sessions;
+  state.events = s.events;
+  state.turns = s.turns;
+  state.milestones = s.milestones;
+  state.seq = s.seq;
+  state._savedPrimary = null;
+  ui.panelEnvId = 'primary';
+  ui.readOnlyEnv = false;
 }
 
 /** Matches server `panelActivity`: linked project with a busy or recently live session. */
@@ -302,6 +430,17 @@ export function rolesForPanel(panelId) {
   const panel = panelById(panelId);
   if (!panel) return [];
   const fromApi = state.panelRoles?.[panelId];
+  if (fromApi?.length) return orderRoles(fromApi.map((r) => viewRole(r)));
+  if (panel.teamTemplateId === CUSTOM_PANEL_TEAM) return [];
+  return rolesForTeamTemplate(panel.teamTemplateId);
+}
+
+/** Hub tile roles when panels may come from the peer snapshot (not in `state.panels`). */
+export function rolesForHubPanel(panel) {
+  if (!panel) return [];
+  const envId = panel.envId ?? 'primary';
+  if (envId !== 'peer') return rolesForPanel(panel.id);
+  const fromApi = envPeer()?.panelRoles?.[panel.id];
   if (fromApi?.length) return orderRoles(fromApi.map((r) => viewRole(r)));
   if (panel.teamTemplateId === CUSTOM_PANEL_TEAM) return [];
   return rolesForTeamTemplate(panel.teamTemplateId);
@@ -583,6 +722,8 @@ export function cardFlow(card, now = Date.now()) {
 
 // ---------- stream reducers ----------
 export function receive(type, data) {
+  // SSE is always from the primary server; do not mix it into a mounted peer dashboard.
+  if (ui.readOnlyEnv && type !== 'limits') return;
   if (type === 'crew') onCrew(data);
   else if (type === 'board') onBoard(data);
   else if (type === 'limits') state.limits = data ?? {};
@@ -805,6 +946,14 @@ export function boardMilestones() {
 export function loadSnapshot(s) {
   state.booting = true;
   try {
+    if (ui.readOnlyEnv && state._savedPrimary) {
+      state.environments = s.environments ?? null;
+      if (state.environments?.primary) state.environments.primary.writable = true;
+      if (state.environments?.peer) state.environments.peer.writable = false;
+      const peer = envPeer();
+      if (peer && ui.panelId) applyPeerDashboard(peer);
+      return;
+    }
     state.roles = s.roles ?? {};
     state.defaultRoles = s.defaultRoles ?? [];
     state.rolesRev = (state.rolesRev ?? 0) + 1;
@@ -812,6 +961,13 @@ export function loadSnapshot(s) {
     state.panels = s.panels ?? [];
     state.panelRoles = s.panelRoles ?? {};
     state.teamTemplates = s.teamTemplates ?? [];
+    state.environments = s.environments ?? null;
+    if (state.environments?.primary) {
+      state.environments.primary.writable = true;
+    }
+    if (state.environments?.peer) {
+      state.environments.peer.writable = false;
+    }
     state.boards = s.boards ?? {};
     state.limits = s.limits ?? {};
     state.seq = 0;

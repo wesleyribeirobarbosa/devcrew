@@ -5,16 +5,28 @@ import { applyChromeI18n, currentLocale, loadLocale, t, tf } from './i18n.js';
 import {
   ago,
   esc,
+  envPeer,
+  hasPeerEnvironment,
+  hubBoardForProject,
+  hubEnvFilter,
   hubInboxProjects,
+  hubPanelsForFilter,
+  hubProjectsForFilter,
   instancesInPanel,
   isBusy,
+  loadHubEnvFilter,
   loadSnapshot,
+  mountPeerEnvironmentForDashboard,
   openCard,
   panelById,
   panelIsLive,
+  panelIsLiveForEnv,
   projectById,
+  projectByIdEnv,
   projectName,
-  rolesForPanel,
+  restorePrimaryEnvironmentAfterPeer,
+  setHubEnvFilter,
+  rolesForHubPanel,
   rolesForTeamTemplate,
   sessions,
   state,
@@ -133,8 +145,9 @@ function templateTitle(meta) {
 function roleCountsForPanel(panel, live) {
   const counts = new Map();
   if (!live) return counts;
-  for (const r of rolesForPanel(panel.id)) {
-    const n = instancesInPanel(r, panel.id).length;
+  const envId = panel.envId ?? 'primary';
+  for (const r of rolesForHubPanel(panel)) {
+    const n = envId === 'peer' ? 0 : instancesInPanel(r, panel.id).length;
     if (n) counts.set(r.id, n);
   }
   return counts;
@@ -199,8 +212,8 @@ function officeHtml(teamTemplateId, countByRole, compact, opts) {
 }
 
 function officeForPanel(panel, compact, opts = {}) {
-  const live = panelIsLive(panel);
-  return officeHtmlRoles(rolesForPanel(panel.id), roleCountsForPanel(panel, live), compact, {
+  const live = panelIsLiveForEnv(panel, panel.envId ?? 'primary');
+  return officeHtmlRoles(rolesForHubPanel(panel), roleCountsForPanel(panel, live), compact, {
     stagger: live,
     ...opts,
   });
@@ -211,12 +224,15 @@ function infoBtn(templateId, className = 'hub-panel__info') {
 }
 
 function panelOpenCardCount(panel) {
-  return (panel.projectIds ?? []).reduce((n, pid) => n + (state.boards[pid]?.cards ?? []).filter(openCard).length, 0);
+  const envId = panel.envId ?? 'primary';
+  return (panel.projectIds ?? []).reduce((n, pid) => n + (hubBoardForProject(pid, envId)?.cards ?? []).filter(openCard).length, 0);
 }
 
 function panelDoingLabel(panel) {
-  const paths = new Set((panel.projectIds ?? []).map((id) => projectById(id)?.path).filter(Boolean));
-  const busy = sessions().filter((s) => s.project && paths.has(s.project) && isBusy(s));
+  const envId = panel.envId ?? 'primary';
+  const paths = new Set((panel.projectIds ?? []).map((id) => projectByIdEnv(id, envId)?.path).filter(Boolean));
+  const list = envId === 'peer' ? (envPeer()?.sessions ?? []) : sessions();
+  const busy = list.filter((s) => s.project && paths.has(s.project) && isBusy(s));
   if (!busy.length) return '';
   const names = [...new Set(busy.map((s) => projectName(s.project)).filter(Boolean))];
   const lead = names.slice(0, 2).join(', ');
@@ -266,7 +282,7 @@ function bindHubDnD() {
   });
   hub.addEventListener('dragover', (ev) => {
     const panel = ev.target.closest('.hub-panel[data-panel]:not(.hub-panel--add)');
-    if (!panel) return;
+    if (!panel || panel.dataset.env === 'peer') return;
     ev.preventDefault();
     ev.dataTransfer.dropEffect = 'move';
     panel.classList.add('hub-panel--drop-over');
@@ -277,7 +293,7 @@ function bindHubDnD() {
   });
   hub.addEventListener('drop', async (ev) => {
     const panel = ev.target.closest('.hub-panel[data-panel]:not(.hub-panel--add)');
-    if (!panel) return;
+    if (!panel || panel.dataset.env === 'peer') return;
     ev.preventDefault();
     ev.stopPropagation();
     panel.classList.remove('hub-panel--drop-over');
@@ -316,8 +332,10 @@ function addTeamHubCard() {
 }
 
 function panelTile(p) {
+  const envId = p.envId ?? 'primary';
   const isCustom = p.teamTemplateId === CUSTOM_TEAM;
-  const live = panelIsLive(p);
+  const live = panelIsLiveForEnv(p, envId);
+  const envBadge = envId === 'peer' ? `<span class="hub-panel__env">${esc(envPeer()?.label ?? t('hub.env.peer'))}</span>` : '';
   const n = p.projectIds?.length ?? 0;
   const openN = panelOpenCardCount(p);
   const title = panelLabel(p);
@@ -331,15 +349,20 @@ function panelTile(p) {
     ? `<time class="hub-panel__when muted" datetime="${esc(String(p.lastActiveAt))}">${esc(lastTxt)}</time>`
     : '';
   const doing = live ? panelDoingLabel(p) : '';
-  const roleN = rolesForPanel(p.id).length;
+  const roleN = rolesForHubPanel(p).length;
   const roleSlots = roleN > 0 ? roleN : 6;
   const heatClass = openN ? ' hub-panel--has-heat' : '';
-  return `<article class="hub-panel ${live ? 'hub-panel--live' : 'hub-panel--idle'}${heatClass} ${isCustom ? 'hub-panel--custom' : ''}" data-panel="${esc(p.id)}" data-roles="${roleN}" style="--hub-roles: ${roleSlots}">
-    <div class="hub-panel__open" role="button" tabindex="0" data-act="panel-open" data-id="${esc(p.id)}" aria-label="${esc(t('hub.open'))}: ${esc(title)}">
+  const del =
+    envId === 'primary'
+      ? `<button type="button" class="hub-panel__delete" data-act="panel-delete" data-id="${esc(p.id)}" aria-label="${esc(t('hub.deletePanel'))}">×</button>`
+      : '';
+  return `<article class="hub-panel ${live ? 'hub-panel--live' : 'hub-panel--idle'}${heatClass} ${isCustom ? 'hub-panel--custom' : ''} hub-panel--env-${envId}" data-panel="${esc(p.id)}" data-env="${esc(envId)}" data-roles="${roleN}" style="--hub-roles: ${roleSlots}">
+    <div class="hub-panel__open" role="button" tabindex="0" data-act="panel-open" data-id="${esc(p.id)}" data-env="${esc(envId)}" aria-label="${esc(t('hub.open'))}: ${esc(title)}">
       <div class="hub-panel__glow" aria-hidden="true"></div>
       <header class="hub-panel__head">
         ${isCustom ? '' : infoBtn(p.teamTemplateId, 'hub-panel__info hub-panel__info--inline')}
         <h2 class="hub-panel__title">${esc(cardTitle)}</h2>
+        ${envBadge}
       </header>
       <div class="hub-panel__sub">
         <p class="hub-panel__meta">${n} ${t('hub.projects')}${cardStat ? ` · ${cardStat}` : ''} ${status}</p>
@@ -348,7 +371,7 @@ function panelTile(p) {
       ${openN ? panelHeatmapHtml(p) : ''}
       <div class="hub-panel__floor">${officeForPanel(p, false)}</div>
     </div>
-    <button type="button" class="hub-panel__del iconbtn" data-act="panel-delete" data-id="${esc(p.id)}" title="${esc(t('hub.delete'))}" aria-label="${esc(t('hub.delete'))}">×</button>
+    ${del ? `<button type="button" class="hub-panel__del iconbtn" data-act="panel-delete" data-id="${esc(p.id)}" title="${esc(t('hub.delete'))}" aria-label="${esc(t('hub.delete'))}">×</button>` : ''}
   </article>`;
 }
 
@@ -570,9 +593,11 @@ export function renderHub() {
     return;
   }
 
-  const active = state.panels.filter((p) => panelIsLive(p));
-  const idle = state.panels.filter((p) => !panelIsLive(p));
+  const hubPanels = hubPanelsForFilter();
+  const active = hubPanels.filter((p) => panelIsLiveForEnv(p, p.envId ?? 'primary'));
+  const idle = hubPanels.filter((p) => !panelIsLiveForEnv(p, p.envId ?? 'primary'));
   const existing = new Set(state.panels.map((p) => p.teamTemplateId));
+  const envBar = hubEnvFilterBar();
   const { official: addTiles, customAdd, hasOfficial } = buildAddTeamTiles(existing);
   document.body.classList.toggle('hub-add-open', addTeamOpen);
 
@@ -611,6 +636,7 @@ export function renderHub() {
       <header class="hub__bar">
         <div class="hub__bar-brand">${LOGO_SVG}<span class="hub__bar-name">dev<b>crew</b></span></div>
         <span class="hub__bar-spacer" aria-hidden="true"></span>
+        ${envBar}
         <button type="button" class="hub__help" data-act="hub-help-open">${t('hub.helpBtn')}</button>
         <label class="hub__lang" title="${esc(t('hub.lang'))}">
           <span class="sr-only">${t('hub.lang')}</span>
@@ -632,18 +658,34 @@ export function renderHub() {
   maybeOfferHubHelp();
 }
 
-export async function openPanel(id) {
+export async function openPanel(id, envId = 'primary') {
+  if (envId === 'peer') mountPeerEnvironmentForDashboard();
+  else restorePrimaryEnvironmentAfterPeer();
   ui.panelId = id;
+  ui.panelEnvId = envId;
   ui.current = null;
   ui.seatSnap = true;
-  try {
-    await api('POST', `/api/panels/${id}/open`, {});
-  } catch {}
+  if (envId !== 'peer') {
+    try {
+      await api('POST', `/api/panels/${id}/open`, {});
+    } catch {}
+  }
   renderAll?.();
+}
+
+function hubEnvFilterBar() {
+  if (!hasPeerEnvironment()) return '';
+  const f = hubEnvFilter();
+  const pri = state.environments?.primary?.label ?? t('hub.env.primary');
+  const peer = envPeer()?.label ?? t('hub.env.peer');
+  const btn = (id, label) =>
+    `<button type="button" class="hub__env-btn${f === id ? ' is-on' : ''}" data-act="hub-env" data-env="${esc(id)}">${esc(label)}</button>`;
+  return `<div class="hub__env" role="group" aria-label="${esc(t('hub.env.filterAria'))}">${btn('all', t('hub.env.all'))}${btn('primary', pri)}${btn('peer', peer)}</div>`;
 }
 
 export async function initHub() {
   await loadLocale();
+  loadHubEnvFilter();
   if (hubBound) return;
   hubBound = true;
   document.getElementById('hub')?.addEventListener('keydown', (ev) => {
@@ -671,7 +713,11 @@ export async function initHub() {
     if (act === 'add-team-close') return closeAddTeamPicker();
     if (act === 'hub-help-open') return openHubHelp();
     if (act === 'hub-help-close') return closeHubHelp();
-    if (act === 'panel-open') return openPanel(btn.dataset.id);
+    if (act === 'hub-env') {
+      setHubEnvFilter(btn.dataset.env);
+      return renderHub();
+    }
+    if (act === 'panel-open') return openPanel(btn.dataset.id, btn.dataset.env || 'primary');
     if (act === 'panel-create') {
       ev.stopPropagation();
       addTeamOpen = false;

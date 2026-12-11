@@ -10,6 +10,10 @@ Guia do hub introduzido na **0.13.x**: como organizar projetos em times, abrir o
 
 Volte ao hub pelo botão **Hub** na barra superior (ou pelo logo).
 
+### WSL + Windows no mesmo hub
+
+Com `devcrew serve` no WSL (ou no Windows com o par acessível), o hub pode listar painéis do **outro** ambiente em somente leitura. Veja [Ambientes WSL e Windows](ambientes-wsl-windows.md).
+
 ```mermaid
 flowchart LR
   splash[Splash] --> hub[Hub]

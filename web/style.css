@@ -1109,6 +1109,35 @@ body:not(.app--ready) .hub {
 }
 .hub__bar-name b { color: var(--text); font-weight: 700; }
 .hub__bar-spacer { flex: 1; }
+.hub__env {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.hub__env-btn {
+  font: 500 11.5px/1 var(--sans);
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: color-mix(in srgb, var(--panel) 90%, var(--bg));
+  color: var(--muted);
+  cursor: pointer;
+}
+.hub__env-btn.is-on {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--cyan) 45%, var(--line));
+  background: color-mix(in srgb, var(--cyan) 12%, var(--panel));
+}
+.hub-panel__env {
+  font: 600 9px/1 var(--sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--amber);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.app--readonly-peer .ro { border-color: color-mix(in srgb, var(--amber) 50%, var(--line)); }
 .hub-pulse {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: -8px 0 20px; padding: 10px 14px;
   border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--panel) 85%, var(--bg));

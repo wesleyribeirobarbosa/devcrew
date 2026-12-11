@@ -189,6 +189,13 @@ function renderTop() {
     const tail = `${conn ? conn.outerHTML : ''}${ro ? ro.outerHTML : ''}`;
     setHtml(topActions, `${hubBtn}${settingsBtnHtml()}${tail}`);
   }
+  document.body.classList.toggle('app--readonly-peer', !!ui.readOnlyEnv);
+  const roBadge = $('#ro');
+  if (roBadge) {
+    const lbl = roBadge.querySelector('.ro__l');
+    if (lbl) lbl.textContent = ui.readOnlyEnv ? t('dash.readOnlyEnvShort') : t('dash.chrome.monitorLabel');
+    roBadge.title = ui.readOnlyEnv ? t('dash.readOnlyEnvTitle') : t('dash.chrome.monitorTitle');
+  }
   document.body.classList.toggle('no-motion', false);
   const panelProjects = state.projects.filter((p) => !ui.panelId || p.panelId === ui.panelId);
   setHtml($('#projects-tab'), `<svg class="ic tab__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v6.5H2Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="tab__txt">${esc(t('dash.top.projects'))}</span><b>${panelProjects.length}</b>${ICON.chevron}`);

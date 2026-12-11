@@ -1,6 +1,6 @@
 /* devcrew dashboard: boot, server stream, render loop and interactions. No build step: native ES modules.
    The dashboard only watches. Its only writes are to its own view: archive, restore and remove a project. */
-import { hooks, loadSnapshot, onProjects, pauseActivity, projectById, receive, resumeActivity, state, ui } from './model.js';
+import { hooks, loadSnapshot, onProjects, pauseActivity, projectById, receive, resumeActivity, restorePrimaryEnvironmentAfterPeer, state, ui } from './model.js';
 import { $, extra, fitTop, invalidate, placePop, remeasure, renderActivity, renderAll, renderModal, renderPop, toast } from './view.js';
 import { handoff, motionOn, resetFloor } from './floor.js';
 import { hubDemoSnapshot, isHubDemo } from './hub-demo.js';
@@ -44,6 +44,10 @@ hooks.handoff = handoff;
 ui.motion = true;
 // ---------- server ----------
 async function api(method, path, body, opts = {}) {
+  const mutating = method !== 'GET' && method !== 'HEAD';
+  if (mutating && ui.readOnlyEnv) {
+    throw new Error(t('dash.readOnlyEnv'));
+  }
   const headers = { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(opts.headers ?? {}) };
   const res = await fetch(path, body === undefined ? { method, headers } : { method, headers, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
@@ -246,7 +250,9 @@ document.addEventListener('click', (ev) => {
   if (act === 'settings') return void import('./settings.js').then((m) => m.openSettings()).catch((e) => toast(String(e.message ?? e), true));
   if (act === 'hub-back') {
     ev.preventDefault();
+    restorePrimaryEnvironmentAfterPeer();
     ui.panelId = null;
+    ui.panelEnvId = 'primary';
     ui.current = null;
     renderAll();
     return;

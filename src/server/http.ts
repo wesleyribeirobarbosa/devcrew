@@ -17,6 +17,8 @@ import {
   panelById,
   touchPanel,
 } from '../panels.js';
+import { listEnvironments } from '../environments.js';
+import { snapshotEnvironment } from '../environmentSnapshot.js';
 import { type ProjectEntry, isEphemeralTestProject, listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
 import {
   CUSTOM_TEAM_TEMPLATE,
@@ -358,6 +360,9 @@ export function startServer(opts: ServerOptions) {
 
       if (method === 'GET' && path === '/api/state') {
         const list = projects();
+        const liveSessions = store.recentSessions();
+        const envs = listEnvironments();
+        const environments = Object.fromEntries(envs.map((e) => [e.id, snapshotEnvironment(e, liveSessions)]));
         return json(res, 200, {
           projects: list,
           panels: panelsPayload(),
@@ -366,11 +371,12 @@ export function startServer(opts: ServerOptions) {
           boards: Object.fromEntries(list.map((p) => [p.id, safeBoard(p.path)])),
           roles: Object.fromEntries(list.map((p) => [p.id, loadRoles(p.path).map(({ prompt: _p, ...r }) => r)])),
           defaultRoles: loadRoles().map(({ prompt: _p, ...r }) => r),
-          sessions: store.recentSessions(),
+          sessions: liveSessions,
           events: store.recentEvents(500),
           turns: store.recentTurns(80),
           columns: COLUMNS,
           limits: limits.get(),
+          environments,
         });
       }
 

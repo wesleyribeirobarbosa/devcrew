@@ -3,7 +3,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "version": "0.13.7",
+  "version": "0.14.0",
   "description": "A fixed dev team of agents (PO, Tech Lead, Dev, Security, QA, Coordinator) for Claude Code, Grok Build (formerly Cursor), Kiro, Codex and Antigravity, with a self-moving board and a local dashboard that watches everything they do.",
   "keywords": [
     "claude-code",

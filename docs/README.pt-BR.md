@@ -267,6 +267,7 @@ O painel roda onde o devcrew está instalado, em `127.0.0.1:4747`. Editores de o
 - **`devcrew` para o MCP.** O editor inicia o servidor MCP com o comando `devcrew`, então o devcrew também precisa estar instalado no sistema do editor: no Windows, rode `npm install -g` lá também. A partir do WSL, o devcrew também grava uma entrada MCP com `wsl.exe` nos perfis do Antigravity no Windows que têm uma pasta `.gemini`, para o Antigravity do Windows usar a instalação do WSL.
 - **Hooks sem painel.** Quando um hook do Windows não alcança o painel, ele guarda os eventos num spool na pasta do usuário do Windows. Um painel no WSL recolhe os eventos de lá.
 - **O WSL precisa estar rodando** para um painel dentro dele receber eventos.
+- **Hub com dois ambientes (WSL ↔ Windows).** Se o `~/.devcrew` do outro sistema estiver acessível, o hub lista os dois: filtro **Todos / principal / par** e painéis do par em **somente leitura**. Veja [ambientes-wsl-windows.md](ambientes-wsl-windows.md).
 Linux e macOS não precisam de nada extra.
 ## Painéis e templates de time
 

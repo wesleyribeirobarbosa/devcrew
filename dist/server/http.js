@@ -5,6 +5,8 @@ import { COLUMNS, openCardOf, readBoard } from '../board.js';
 import { loadConfig } from '../config.js';
 import { VERSION, WEB_ROOT, projectDir } from '../paths.js';
 import { PanelDuplicateTeamError, assignProjectToPanel, unassignProjectFromPanel, createPanel, deletePanel, renamePanel, ensurePanelsMigrated, listPanels, panelActivity, panelById, touchPanel, } from '../panels.js';
+import { listEnvironments } from '../environments.js';
+import { snapshotEnvironment } from '../environmentSnapshot.js';
 import { isEphemeralTestProject, listProjects, registerProject, setArchived, unregisterProject } from '../registry.js';
 import { CUSTOM_TEAM_TEMPLATE, listOfficialTeamRoleFilesEnriched, listPanelRoleFiles, savePanelRole, deletePanelRole, syncPanelToProjects, } from '../panelRoles.js';
 import { loadTeamGuide } from '../teamGuide.js';
@@ -335,6 +337,9 @@ export function startServer(opts) {
             }
             if (method === 'GET' && path === '/api/state') {
                 const list = projects();
+                const liveSessions = store.recentSessions();
+                const envs = listEnvironments();
+                const environments = Object.fromEntries(envs.map((e) => [e.id, snapshotEnvironment(e, liveSessions)]));
                 return json(res, 200, {
                     projects: list,
                     panels: panelsPayload(),
@@ -343,11 +348,12 @@ export function startServer(opts) {
                     boards: Object.fromEntries(list.map((p) => [p.id, safeBoard(p.path)])),
                     roles: Object.fromEntries(list.map((p) => [p.id, loadRoles(p.path).map(({ prompt: _p, ...r }) => r)])),
                     defaultRoles: loadRoles().map(({ prompt: _p, ...r }) => r),
-                    sessions: store.recentSessions(),
+                    sessions: liveSessions,
                     events: store.recentEvents(500),
                     turns: store.recentTurns(80),
                     columns: COLUMNS,
                     limits: limits.get(),
+                    environments,
                 });
             }
             if (method === 'GET' && parts[0] === 'api' && parts[1] === 'team-templates') {

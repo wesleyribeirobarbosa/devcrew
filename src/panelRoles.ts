@@ -19,8 +19,12 @@ export type TemplateRoleFile = RoleFile & {
 export const CUSTOM_TEAM_TEMPLATE = 'custom';
 
 /** Fake project root: `panel-templates/<id>/.devcrew/roles/*.md` */
+export function panelProjectRootAt(home: string, panelId: string) {
+  return join(home, 'panel-templates', panelId);
+}
+
 export function panelProjectRoot(panelId: string) {
-  return join(homeDir(), 'panel-templates', panelId);
+  return panelProjectRootAt(homeDir(), panelId);
 }
 
 /** Seeds the Coordinator role for a new custom panel. */
@@ -31,6 +35,12 @@ export function ensureCustomPanelTemplate(panelId: string) {
   if (existsSync(coord)) return;
   const seed = join(TEMPLATES, 'teams', 'software-delivery', 'roles', 'coordinator.md');
   if (existsSync(seed)) atomicWrite(coord, readFileSync(seed, 'utf8'));
+}
+
+export function listPanelRoleFilesAt(home: string, panelId: string): RoleFile[] {
+  const root = panelProjectRootAt(home, panelId);
+  if (!existsSync(join(projectDir(root), 'roles'))) return [];
+  return listRoleFiles(root);
 }
 
 export function listPanelRoleFiles(panelId: string): RoleFile[] {

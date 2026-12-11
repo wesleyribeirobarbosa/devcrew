@@ -81,3 +81,4 @@ npm run check:locale        # paridade en/pt + anti-regressão de strings fixas
 | --- | --- | --- | --- |
 | 0.13.6 | [QA A](7fb7e717-b8fb-4bea-91a0-dc10bdb63384) **fail** | [QA B](ca54669c-45c9-47f7-9f0a-888360ff3922) **fail** | Tag saiu antes do gate; menu ⋯ OK; Activity/Usage/Board ainda com EN fixo. |
 | 0.13.7+ | Rodar dois `qa` em paralelo de novo após `dev` | Idem | Exigir `npm test` (incl. `check:locale`) verde + dois `VERDICT: pass`. |
+| 0.14.0 | Hub dual-env: `npm test` + checklist [dual-env-release-0.14.md](dual-env-release-0.14.md) | Smoke WSL + `C:\Users\…\.devcrew` | API `environments`, filtro hub, painel par read-only, Hub restaura primary. |

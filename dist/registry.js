@@ -29,8 +29,11 @@ export function isEphemeralTestProject(path) {
         return false;
     return isOsTempDirectory(dirname(p));
 }
+export function registryFileAt(home) {
+    return join(home, 'projects.json');
+}
 function registryFile() {
-    return join(homeDir(), 'projects.json');
+    return registryFileAt(homeDir());
 }
 function loadRegistryRaw() {
     try {
@@ -51,6 +54,22 @@ function pruneEphemeralRegistryEntries(list) {
         atomicWrite(registryFile(), JSON.stringify(kept, null, 2) + '\n');
     }
     return kept;
+}
+function loadRegistryRawAt(home) {
+    try {
+        const list = JSON.parse(readFileSync(registryFileAt(home), 'utf8'));
+        return Array.isArray(list) ? list : [];
+    }
+    catch {
+        return [];
+    }
+}
+/** Projects registered in another devcrew home (read-only hub view). */
+export function listProjectsAt(home) {
+    const list = process.env.VITEST === 'true' ? loadRegistryRawAt(home) : loadRegistryRawAt(home).filter((p) => !isEphemeralTestProject(p.path));
+    return list
+        .filter((p) => existsSync(projectDir(p.path)) || (p.watched && existsSync(p.path)))
+        .map((p) => ({ ...p, watched: !existsSync(join(projectDir(p.path), 'roles')) }));
 }
 export function listProjects() {
     const pruned = pruneEphemeralRegistryEntries(loadRegistryRaw());

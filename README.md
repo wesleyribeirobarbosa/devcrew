@@ -267,6 +267,7 @@ The dashboard runs where devcrew is installed, on `127.0.0.1:4747`. Editors on a
 - **`devcrew` for MCP.** The editor starts the MCP server with the `devcrew` command, so devcrew must also be installed on the editor's OS: on Windows, run `npm install -g` there too. From WSL, devcrew also writes a `wsl.exe` MCP entry into the Windows Antigravity profiles that have a `.gemini` folder, so Windows Antigravity can use the WSL install.
 - **Offline hooks.** When a Windows hook cannot reach the dashboard, it keeps the events in a spool in the Windows home. A dashboard in WSL picks them up from there.
 - **WSL must be running** for a dashboard inside it to receive events.
+- **Dual-environment hub (WSL ↔ Windows).** When the other OS’s `~/.devcrew` is reachable, the hub shows both: filter **All / primary / peer**, open peer panels in **read-only** mode. See [docs/ambientes-wsl-windows.md](docs/ambientes-wsl-windows.md) (PT).
 Linux and macOS need nothing extra.
 ## Panels and team templates
 

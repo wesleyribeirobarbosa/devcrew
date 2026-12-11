@@ -10,9 +10,14 @@ import {
   gaugeModel,
   isBusy,
   openCard,
+  hubBoardForProject,
+  envPeer,
+  hubPanelsForFilter,
+  hubProjectsForFilter,
   panelById,
-  panelIsLive,
+  panelIsLiveForEnv,
   projectById,
+  projectByIdEnv,
   projectName,
   projectOfPath,
   sessions,
@@ -31,18 +36,19 @@ function panelShortLabel(panel) {
 }
 
 function linkedOpenCards() {
-  return state.projects
+  return hubProjectsForFilter()
     .filter((p) => !p.archived && !p.watched && p.panelId)
     .flatMap((p) =>
-      (state.boards[p.id]?.cards ?? [])
+      (hubBoardForProject(p.id, p.envId ?? 'primary')?.cards ?? [])
         .filter(openCard)
-        .map((c) => ({ ...c, pid: p.id, panelId: p.panelId })),
+        .map((c) => ({ ...c, pid: p.id, panelId: p.panelId, envId: p.envId ?? 'primary' })),
     );
 }
 
 export function panelHeatmapHtml(panel) {
   const counts = Object.fromEntries(COLS.map((col) => [col, 0]));
-  for (const c of linkedOpenCards().filter((x) => x.panelId === panel.id)) {
+  const envId = panel.envId ?? 'primary';
+  for (const c of linkedOpenCards().filter((x) => x.panelId === panel.id && (x.envId ?? 'primary') === envId)) {
     const col = COLS.includes(c.status) ? c.status : 'backlog';
     counts[col]++;
   }
@@ -86,7 +92,7 @@ function ideRows() {
 
 function projectRows() {
   const since = Date.now() - DAY_MS;
-  const rows = state.projects
+  const rows = hubProjectsForFilter()
     .filter((p) => !p.archived && !p.watched && p.panelId)
     .map((p) => {
       const sess = sessions().filter((s) => s.project === p.path && s.lastAt >= since);
@@ -100,7 +106,7 @@ function projectRows() {
   const top = Math.max(1, ...rows.map((x) => x.n));
   return rows.map(({ p, last, busy, n }) => {
     const w = Math.round((n / top) * 100);
-    const panel = panelById(p.panelId);
+    const panel = hubPanelsForFilter().find((x) => x.id === p.panelId && (x.envId ?? 'primary') === (p.envId ?? 'primary')) ?? panelById(p.panelId);
     return `<li class="hub-sum__proj">
       <span class="hub-sum__lbl" title="${esc(p.name)}">${esc(p.name)}<span class="hub-sum__tag">${esc(panelShortLabel(panel))}</span></span>
       <span class="hub-sum__val">${busy ? t('hub.sumLive') : ago(last)}</span>
@@ -110,12 +116,14 @@ function projectRows() {
 }
 
 function teamRows() {
-  return state.panels
+  return hubPanelsForFilter()
     .map((panel) => {
-      const paths = new Set((panel.projectIds ?? []).map((id) => projectById(id)?.path).filter(Boolean));
-      const busy = sessions().filter((s) => s.project && paths.has(s.project) && isBusy(s)).length;
-      const open = linkedOpenCards().filter((c) => c.panelId === panel.id).length;
-      const live = panelIsLive(panel);
+      const envId = panel.envId ?? 'primary';
+      const paths = new Set((panel.projectIds ?? []).map((id) => projectByIdEnv(id, envId)?.path).filter(Boolean));
+      const sess = envId === 'peer' ? (envPeer()?.sessions ?? []) : sessions();
+      const busy = sess.filter((s) => s.project && paths.has(s.project) && isBusy(s)).length;
+      const open = linkedOpenCards().filter((c) => c.panelId === panel.id && (c.envId ?? 'primary') === envId).length;
+      const live = panelIsLiveForEnv(panel, envId);
       const score = busy * 3 + open + (live ? 2 : 0);
       return { panel, busy, open, live, score };
     })

@@ -21,6 +21,34 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+describe('hub environments', () => {
+  it('merges primary and peer panels when filter is all', () => {
+    snapshot({
+      panels: [{ id: 'p1', name: 'WSL team', teamTemplateId: 'software-delivery', projectIds: [] }],
+      environments: {
+        primary: { id: 'primary', label: 'WSL', panels: [], projects: [], boards: {}, panelRoles: {}, roles: {}, sessions: [], writable: true },
+        peer: {
+          id: 'peer',
+          label: 'Windows',
+          writable: false,
+          panels: [{ id: 'p2', name: 'Win team', teamTemplateId: 'software-delivery', projectIds: [] }],
+          projects: [],
+          boards: {},
+          panelRoles: {},
+          roles: {},
+          sessions: [],
+        },
+      },
+    });
+    expect(M.hubPanelsForFilter()).toHaveLength(2);
+    M.setHubEnvFilter('primary');
+    expect(M.hubPanelsForFilter()).toHaveLength(1);
+    expect(M.hubPanelsForFilter()[0].envId).toBe('primary');
+    M.setHubEnvFilter('peer');
+    expect(M.hubPanelsForFilter()[0].envId).toBe('peer');
+  });
+});
+
 describe('stream reducers', () => {
   it('receives projects, limits, boards and finished turns', () => {
     snapshot();
