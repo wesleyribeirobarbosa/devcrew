@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-12T06:53:27.589Z",
+  "updatedAt": "2026-12-13T05:28:31.168Z",
   "sources": {
     "cursor-hooks": {
       "sha256": "d6db9794b81bb1b0e89b3b934dc20ff150aad9ffbdfd4156f5e5c217e34e43d6",
@@ -20,9 +20,9 @@
       "textLength": 112254
     },
     "claude-hooks": {
-      "sha256": "f1f14ff658a3156d1aa0b70161fadfb72ec9ec78ef57a39fb122f524b92b74f8",
+      "sha256": "391e4bd106d2fe82ac15e6cd67d122c83007a04bd563bdade862cccc92523597",
       "url": "https://code.claude.com/docs/en/hooks",
-      "fetchedAt": "2026-12-12T06:53:29.562Z",
+      "fetchedAt": "2026-12-13T05:28:32.815Z",
       "required": {
         "SubagentStart": true,
         "SubagentStop": true,
@@ -72,9 +72,9 @@
       "textLength": 53756
     },
     "antigravity-hooks": {
-      "sha256": "afec667d070f873dbfebbb1a4d7b020ec1ced583e9314f4d4912593ea58d6d0d",
+      "sha256": "aa9bf0e044856043256826d798d82de1f6ced65c1225d250dd98945ec5b0b02e",
       "url": "https://antigravity.google/docs/hooks/",
-      "fetchedAt": "2026-12-12T06:53:29.855Z",
+      "fetchedAt": "2026-12-13T05:28:33.510Z",
       "required": {
         "hooks.json": true,
         "SessionStart": true,
@@ -84,7 +84,7 @@
         ".agents/hooks.json": true,
         "invoke_subagent": true
       },
-      "textLength": 26157
+      "textLength": 27702
     }
   }
 }
