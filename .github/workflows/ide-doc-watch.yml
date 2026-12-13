@@ -4,7 +4,7 @@ name: IDE doc watch
 
 on:
   schedule:
-  - cron: '0 14 * * *'
+  - cron: '0 14 * * 1' # segunda-feira, 14:00 UTC
   workflow_dispatch:
 
 permissions:

@@ -1,11 +1,12 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-13T05:28:31.168Z",
+  "updatedAt": "2026-12-13T14:00:52.320Z",
   "sources": {
     "cursor-hooks": {
+      "snippetKeys": [],
       "sha256": "d6db9794b81bb1b0e89b3b934dc20ff150aad9ffbdfd4156f5e5c217e34e43d6",
       "url": "https://cursor.com/docs/agent/hooks",
-      "fetchedAt": "2026-12-10T18:29:40.255Z",
+      "fetchedAt": "2026-12-13T14:00:50.909Z",
       "required": {
         "hooks.json": true,
         "subagentStart": true,
@@ -20,9 +21,13 @@
       "textLength": 112254
     },
     "claude-hooks": {
+      "snippetKeys": [
+        "dba35fa75e1a",
+        "ea6ba93005bb"
+      ],
       "sha256": "391e4bd106d2fe82ac15e6cd67d122c83007a04bd563bdade862cccc92523597",
       "url": "https://code.claude.com/docs/en/hooks",
-      "fetchedAt": "2026-12-13T05:28:32.815Z",
+      "fetchedAt": "2026-12-13T14:00:51.186Z",
       "required": {
         "SubagentStart": true,
         "SubagentStop": true,
@@ -37,9 +42,10 @@
       "textLength": 1387900
     },
     "kiro-hooks": {
+      "snippetKeys": [],
       "sha256": "ac913a15f6cd5010fb2d093341e8f2365563db3567d9c1cdf7a7b7a24f6e32d3",
       "url": "https://kiro.dev/docs/hooks/types/",
-      "fetchedAt": "2026-12-12T06:53:29.712Z",
+      "fetchedAt": "2026-12-13T14:00:51.728Z",
       "required": {
         "PreToolUse": true,
         "PostToolUse": true,
@@ -54,9 +60,12 @@
       "textLength": 26538
     },
     "codex-hooks": {
+      "snippetKeys": [
+        "eac436600f82"
+      ],
       "sha256": "4495d9c475945c1d04495be8df5759c73a30fa205b5f6c1ce1ff839c8194f015",
       "url": "https://learn.chatgpt.com/docs/hooks",
-      "fetchedAt": "2026-12-12T06:53:29.780Z",
+      "fetchedAt": "2026-12-13T14:00:51.915Z",
       "required": {
         "hooks.json": true,
         "SubagentStart": true,
@@ -72,9 +81,10 @@
       "textLength": 53756
     },
     "antigravity-hooks": {
+      "snippetKeys": [],
       "sha256": "aa9bf0e044856043256826d798d82de1f6ced65c1225d250dd98945ec5b0b02e",
       "url": "https://antigravity.google/docs/hooks/",
-      "fetchedAt": "2026-12-13T05:28:33.510Z",
+      "fetchedAt": "2026-12-13T14:00:52.286Z",
       "required": {
         "hooks.json": true,
         "SessionStart": true,

@@ -20,7 +20,7 @@
         "sessionEnd",
         "stop"
       ],
-      "watchTerms": ["subagent", "hooks", "trusted", "workspace"]
+      "watchTerms": ["subagentStart", "subagentStop", "beforeSubmitPrompt", "afterFileEdit", "hooks.json"]
     },
     {
       "id": "claude-hooks",
@@ -39,7 +39,7 @@
         "Notification",
         "agent_type"
       ],
-      "watchTerms": ["hooks", "subagent", "matcher", "deprecated"]
+      "watchTerms": ["SubagentStart", "SubagentStop", "SessionStart", "SessionEnd", "UserPromptSubmit", "PostToolUse", "PermissionRequest", "agent_type"]
     },
     {
       "id": "kiro-hooks",
@@ -81,7 +81,7 @@
         "agent_id",
         "trusted"
       ],
-      "watchTerms": ["hooks", "subagent", "trust", "matcher"]
+      "watchTerms": ["SubagentStart", "SubagentStop", "PermissionRequest", "SessionEnd", "codex_hooks"]
     },
     {
       "id": "antigravity-hooks",
@@ -98,7 +98,7 @@
         ".agents/hooks.json",
         "invoke_subagent"
       ],
-      "watchTerms": ["PreToolUse", "matcher", "deprecated", "removed"]
+      "watchTerms": ["PreToolUse", "PreInvocation", "PostToolUse", "invoke_subagent", "hooks.json"]
     }
   ],
   "breakingPatterns": [

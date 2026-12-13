@@ -79,28 +79,37 @@ function termHits(haystack, terms) {
 }
 
 /**
+ * Procura linguagem de breaking perto de termos monitorados. Cada trecho tem uma chave estável
+ * (hash da janela ao redor do padrão) para só reportar o que é NOVO em relação à baseline.
  * @param {string} text
  * @param {string[]} watchTerms
  * @param {string[]} breakingPatterns
+ * @param {Set<string>} seen chaves já vistas na baseline
  */
-function breakingSnippets(text, watchTerms, breakingPatterns) {
+function breakingSnippets(text, watchTerms, breakingPatterns, seen) {
   const n = norm(text);
+  /** @type {Array<{ watch: string, pattern: string, excerpt: string, key: string }>} */
   const snippets = [];
-  for (const watch of watchTerms) {
-    const w = norm(watch);
-    let idx = n.indexOf(w);
-    while (idx !== -1 && snippets.length < 12) {
-      const slice = n.slice(Math.max(0, idx - 120), Math.min(n.length, idx + w.length + 120));
-      for (const pat of breakingPatterns) {
-        if (slice.includes(norm(pat))) {
-          snippets.push({ watch, pattern: pat, excerpt: slice.slice(0, 280) });
-          break;
-        }
-      }
-      idx = n.indexOf(w, idx + w.length);
+  /** @type {Set<string>} */
+  const keys = new Set();
+  for (const pat of breakingPatterns) {
+    const p = norm(pat);
+    let idx = n.indexOf(p);
+    while (idx !== -1) {
+      const slice = n.slice(Math.max(0, idx - 120), Math.min(n.length, idx + p.length + 120));
+      idx = n.indexOf(p, idx + p.length);
+      // Ruído de bundle JS (ex.: _jsx(_components...)) repete o mesmo texto da página.
+      if (slice.includes('_jsx') || slice.includes('children:')) continue;
+      const watch = watchTerms.find((w) => slice.includes(norm(w)));
+      if (!watch) continue;
+      const core = slice.slice(60, 60 + p.length + 60);
+      const key = sha(`${watch}|${p}|${core}`).slice(0, 12);
+      if (keys.has(key)) continue;
+      keys.add(key);
+      snippets.push({ watch, pattern: pat, excerpt: slice.slice(0, 280), key });
     }
   }
-  return snippets;
+  return { all: [...keys], fresh: snippets.filter((x) => !seen.has(x.key)).slice(0, 8) };
 }
 
 /**
@@ -149,13 +158,15 @@ async function runWatch(config, baseline) {
     const digest = sha(body);
     const required = termHits(body, source.requiredTerms);
     const missing = source.requiredTerms.filter((t) => !required[t]);
-    const snippets = breakingSnippets(body, source.watchTerms ?? [], config.breakingPatterns ?? []);
+    const seen = new Set(prev?.snippetKeys ?? []);
+    const { all: snippetKeys, fresh: snippets } = breakingSnippets(body, source.watchTerms ?? [], config.breakingPatterns ?? [], seen);
     const changed = !prev || prev.sha256 !== digest;
 
-    if (prev?.sha256 === digest) {
+    if (prev?.sha256 === digest && prev.snippetKeys) {
       next.sources[source.id] = prev;
     } else {
       next.sources[source.id] = {
+        snippetKeys,
         sha256: digest,
         url: finalUrl,
         fetchedAt: new Date().toISOString(),
@@ -178,14 +189,14 @@ async function runWatch(config, baseline) {
       });
     }
 
-    if (changed && snippets.length) {
+    if (snippets.length) {
       findings.push({
         id: source.id,
         severity: 'medium',
         kind: 'breaking_language',
         editor: source.editor,
         title: source.title,
-        message: 'A documentação mudou e menciona depreciação/remoção perto de integrações que o devcrew usa.',
+        message: 'Surgiram trechos NOVOS de depreciação/remoção perto de termos que o devcrew usa (trechos já conhecidos são ignorados).',
         adapter: source.adapter,
         url: finalUrl,
         snippets,
@@ -203,7 +214,7 @@ async function runWatch(config, baseline) {
 /** @param {Array<Record<string, unknown>>} findings */
 function findingsFingerprint(findings) {
   const key = findings
-    .map((f) => `${f.id}:${f.kind}:${f.severity}`)
+    .map((f) => `${f.id}:${f.kind}:${f.severity}:${(f.snippets ?? []).map((x) => x.key).sort().join(',')}:${(f.missing ?? []).join(',')}`)
     .sort()
     .join('|');
   return sha(key).slice(0, 12);
@@ -266,8 +277,9 @@ function openIssue(config, findings, fp) {
       cwd: ROOT,
     });
     const open = JSON.parse(listed);
-    if (open.some((i) => i.title.includes(fp))) {
-      console.log('Issue aberta já existe para este fingerprint:', fp);
+    if (open.length) {
+      // Já existe alerta aberto: não abre outra (evita uma issue por execução).
+      console.log(`Já há ${open.length} issue(s) aberta(s) do monitor; nenhuma nova criada (fingerprint ${fp}).`);
       return;
     }
   } catch {
