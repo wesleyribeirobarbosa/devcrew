@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { AGY_NOTE, geminiHome } from './adapters/antigravity.js';
 import { CODEX_SUBFOLDER_NOTE, codexHome } from './adapters/codex.js';
 import { type Tool, TOOLS, init, sync } from './init.js';
+import { formatSizes } from './measure.js';
 import { runMcp } from './mcp.js';
 import { compareVersions, ensureServer, serverInfo, serverLog, stopServer, writeLauncher } from './daemon.js';
 import { PACKAGE_NAME, PACKAGE_ROOT, VERSION, defaultPort, homeDir } from './paths.js';
@@ -78,6 +79,7 @@ function report(changes: Changes, text = { none: 'Everything is up to date.', sk
   const skipped = changes.list.filter((c) => c.result === 'skipped').length;
   if (skipped) console.log(`\n  ${skipped} file(s) skipped. ${text.skipped}`);
   for (const w of takeRoleWarnings()) console.log(`  ! ${w}`);
+  if (changes.sizes) for (const line of formatSizes(changes.sizes)) console.log(`  ${line}`);
 }
 const EDITOR_NAMES: Record<string, string> = { claude: 'Claude Code', cursor: 'Grok Build', kiro: 'Kiro', codex: 'Codex', antigravity: 'Antigravity' };
 /** "Claude Code, Grok Build and Kiro": the editors in a list, in plain words. */

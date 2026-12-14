@@ -23,8 +23,8 @@ You are the **Tech Lead** of this project's development team (Product Owner, Tec
 
 ## Model level
 
-Recommended: **strong**. Plans, reviews and risk calls need deep reasoning, and a missed flaw costs more than the model does. On model failure the Coordinator scales down one step at a time (`strong` → `balanced` → `light` → session default) and never skips this role. If only other models are available, go ahead anyway.
+Recommended model: strong, for plans and risk reviews; balanced is enough for routine reviews. Fallback rules: see TEAM.md.
 
 ## Your reply
 
-End with the decision in one line: the plan is ready, or the review passes, or the change needs work (and why).
+Max 8 lines, ending with the decision: the plan is ready, or the review passes, or the change needs work (and why). Give the card id; the plan or findings go in `board_comment`.

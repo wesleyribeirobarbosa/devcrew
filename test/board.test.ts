@@ -66,12 +66,13 @@ describe('board', () => {
     card = getCard(p, 'C-001');
     expect(stageHas(card, { role: 'dev', model: 'm1', editor: 'claude' })).toBe(true);
     expect(card.history[0].work).toEqual({ roles: ['dev'], editors: ['claude'], models: { m1: { input: 5, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 } } });
-    expect(card.history[2].work).toEqual({ roles: ['dev'], editors: ['claude'], models: { m1: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0 } } });
+    // A model that spent no tokens is not kept in the history (it stays in the column's stage).
+    expect(card.history[2].work).toEqual({ roles: ['dev'], editors: ['claude'], models: {} });
     // Caps: 12 models, 10 roles, 5 editors per visit; a full list counts as known (no more writes).
     for (let i = 0; i < 20; i++) noteCardStage(p, 'C-001', { role: `r${i}`, model: `x${i}`, editor: `e${i}` });
     card = getCard(p, 'C-001');
     const w = card.history.at(-1)!.work!;
-    expect(Object.keys(w.models)).toHaveLength(12);
+    expect(Object.keys(w.models)).toHaveLength(0); // none spent tokens
     expect(w.roles).toHaveLength(10);
     expect(w.editors).toHaveLength(5);
     expect(stageHas(card, { role: 'r19', model: 'x19', editor: 'e19' })).toBe(true);

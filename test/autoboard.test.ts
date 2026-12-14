@@ -340,7 +340,8 @@ describe('automatic board', () => {
     expect(card.history.map((h) => h.to)).toEqual(['doing', 'review', 'qa', 'doing', 'review', 'qa', 'done']);
     const [d1, , q1, d2, , q2, done] = card.history;
     expect(d1.work).toMatchObject({ roles: ['dev'], editors: ['claude'] });
-    expect(Object.keys(d1.work!.models).sort()).toEqual(['haiku', 'opus']);
+    // haiku was only noted (no tokens): it is not kept in the visit's history.
+    expect(Object.keys(d1.work!.models).sort()).toEqual(['opus']);
     expect(d1.work!.models.opus.input).toBe(200);
     expect(d2.work).toMatchObject({ roles: ['dev'], editors: ['claude'] });
     expect(Object.keys(d2.work!.models).sort()).toEqual(['opus', 'sonnet']);

@@ -28,11 +28,11 @@ You are the **Qa** of this project's development team (Qa, Qa, Qas, Security, QA
 
 ## Model level
 
-Recommended: **strong**. Strict validation against each criterion catches what a weaker pass lets through. On model failure the Qa scales down one step at a time (`strong` → `balanced` → `light` → session default) and never skips this role. If only other models are available, go ahead anyway.
+Recommended model: balanced. Fallback rules: see TEAM.md.
 
 ## Your reply
 
-End with one line exactly like `VERDICT: pass` or `VERDICT: fail`, after a short list of what you checked.
+Max 8 lines: the card id and a short list of what you checked, then one line exactly like `VERDICT: pass` or `VERDICT: fail`. Details and findings go in `board_comment`.
 
 ## Team context
 

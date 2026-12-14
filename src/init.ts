@@ -14,6 +14,7 @@ import { CLI_PATH, TEMPLATES, projectDir } from './paths.js';
 import { registerProject } from './registry.js';
 import { teamTemplateDir } from './teamTemplates.js';
 import { installUserHook } from './watch.js';
+import { measureTeam } from './measure.js';
 import { loadRoles, subagentRoles } from './roles.js';
 
 export const TOOLS = ['claude', 'cursor', 'kiro', 'codex', 'antigravity'] as const;
@@ -229,5 +230,6 @@ export function sync(dir: string, opts: SyncOptions = {}, changes = new Changes(
   if (tools.includes('kiro')) syncKiro(project, roles, team, mcp, changes, force);
   if (tools.includes('codex')) syncCodex(project, roles, team, mcp, changes, force);
   if (tools.includes('antigravity')) syncAntigravity(project, roles, team, mcp, changes, force);
+  changes.sizes = measureTeam(roles, team, tools);
   return changes;
 }

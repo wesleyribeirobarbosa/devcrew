@@ -545,7 +545,7 @@ describe('MCP project argument', () => {
     for (const t of Object.values(tools)) {
       const shape = t.inputSchema?.shape ?? t.inputSchema;
       expect(Object.keys(shape)).toContain('project');
-      expect(shape.project.description).toMatch(/workspace path/);
+      expect(shape.project.description).toMatch(/workspace path/i);
       expect(shape.project.isOptional()).toBe(true);
     }
     const call = async (name: string, args: any) => (await tools[name].handler(args, {})).content[0].text;
@@ -553,7 +553,7 @@ describe('MCP project argument', () => {
     expect(created.title).toBe('From Antigravity');
     expect(readBoard(b).cards).toHaveLength(1);
     expect(readBoard(a).cards).toHaveLength(0);
-    expect(JSON.parse(await call('board_list', { project: b }))).toHaveLength(1);
+    expect(JSON.parse(await call('board_list', { project: b })).cards).toHaveLength(1);
     expect(JSON.parse(await call('board_get', { id: created.id, project: b })).title).toBe('From Antigravity');
     expect(await call('board_comment', { id: created.id, text: 'hi', project: b })).toMatch(/Comment added/);
     expect(JSON.parse(await call('board_update', { id: created.id, status: 'todo', project: b })).status).toBe('todo');

@@ -25,11 +25,17 @@ describe('model level', () => {
 
   it('templates recommend the expected levels', () => {
     const levels = Object.fromEntries(defaultRoles().map((r) => [r.id, r.modelLevel]));
-    expect(levels).toEqual({ po: 'balanced', 'tech-lead': 'strong', designer: 'strong', dev: 'balanced', security: 'strong', qa: 'strong', coordinator: undefined });
+    expect(levels).toEqual({ po: 'balanced', 'tech-lead': 'strong', designer: 'strong', dev: 'balanced', security: 'strong', qa: 'balanced', coordinator: undefined });
     for (const r of defaultRoles()) {
+      // The fallback rule lives once in TEAM.md; each role only names its level in one line.
       expect(r.prompt).toContain('## Model level');
-      expect(r.prompt).toContain('go ahead anyway');
+      expect(r.prompt).toContain('Fallback rules: see TEAM.md');
+      expect(r.prompt).not.toContain('go ahead anyway');
+      if (r.modelLevel) expect(r.prompt).toContain(`Recommended model: ${r.modelLevel}`);
+      expect(r.prompt).toMatch(r.id === 'coordinator' ? /^/ : /Max 8 lines/);
     }
+    expect(defaultRoles().find((r) => r.id === 'qa')!.prompt).toContain('strong only for an ambiguous bug, a release or a sensitive area');
+    expect(defaultRoles().find((r) => r.id === 'qa')!.prompt).toContain('`VERDICT: pass` or `VERDICT: fail`');
   });
 
   it('TEAM.md has the column and the rule', () => {
@@ -39,6 +45,9 @@ describe('model level', () => {
     expect(team).toContain('`strong` → `balanced` → `light` → omit the model parameter');
     expect(team).toContain('never cancel or skip the role for model reasons');
     expect(team).toContain('Never wait for an answer and never refuse to run a role because of its model');
+    expect(team).toContain('pass the card id');
+    expect(team).toContain('at most 8 lines');
+    expect(Buffer.byteLength(team)).toBeLessThan(4300);
   });
 
   it('generated agent files carry no model_level and keep model: inherit', () => {

@@ -245,9 +245,56 @@ export function mutateBoard<T>(project: string, fn: (board: Board) => T): T {
   return withLock(project, () => {
     const board = readBoard(project);
     const out = fn(board);
+    compactBoard(board);
+    archiveStale(project, board);
     writeBoard(project, board);
     return out;
   });
+}
+
+/** Longest `note` a history entry keeps. */
+export const NOTE_MAX = 300;
+/** Closed cards untouched for this long move to archive.json. */
+export const ARCHIVE_AFTER_DAYS = 30;
+
+const zeroTokens = (t: unknown) => !isRec(t) || Object.values(t).every((n) => typeof n !== 'number' || n === 0);
+
+/** Drops what only adds bytes: history notes past NOTE_MAX and visit models that spent no tokens. */
+export function compactBoard(board: Board) {
+  for (const c of board.cards) {
+    for (const h of c.history) {
+      if (typeof h.note === 'string' && h.note.length > NOTE_MAX) h.note = h.note.slice(0, NOTE_MAX - 1) + '…';
+      if (!isRec(h.work) || !isRec(h.work.models)) continue;
+      for (const [m, t] of Object.entries(h.work.models)) if (zeroTokens(t)) delete h.work.models[m];
+    }
+  }
+}
+
+export function archiveFile(project: string): string {
+  return join(projectDir(project), 'archive.json');
+}
+
+/** Cards that left the board (done or cancelled long ago), oldest first. Missing or broken file: none. */
+export function readArchive(project: string): Card[] {
+  try {
+    const parsed = JSON.parse(readFileSync(archiveFile(project), 'utf8'));
+    return Array.isArray(parsed.cards) ? parsed.cards.filter(isRec).map((c: any) => cleanCard(c)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Moves done/cancelled cards untouched for ARCHIVE_AFTER_DAYS to archive.json (the file is written before the board drops them, so nothing is lost). */
+export function archiveStale(project: string, board: Board, at = Date.now()) {
+  const limit = at - ARCHIVE_AFTER_DAYS * 86_400_000;
+  const old = board.cards.filter((c) => !OPEN.includes(c.status) && Date.parse(c.updatedAt) < limit);
+  if (!old.length) return;
+  const kept = readArchive(project).filter((a) => !old.some((c) => c.id === a.id));
+  const file = archiveFile(project);
+  const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ version: 1, cards: [...kept, ...old] }, null, 2) + '\n');
+  renameSync(tmp, file);
+  board.cards = board.cards.filter((c) => !old.includes(c));
 }
 
 const now = () => new Date().toISOString();
@@ -367,8 +414,8 @@ export function stageHas(card: Card, note: StageNote): boolean {
   const w: Partial<VisitWork> | null = last && last.to === card.status ? (isObj(last.work) ? last.work : {}) : null;
   const inList = (list: unknown, v: string, cap: number) => Array.isArray(list) && (list.includes(v) || list.length >= cap);
   const visitHas = (k: 'roles' | 'editors', v: string | null | undefined) => !v || !w || inList(w[k], v, WORK_CAPS[k]);
-  const visitModel = !note.model || !w || (isObj(w.models) && (!!w.models[note.model] || Object.keys(w.models).length >= WORK_CAPS.models));
-  return (!note.role || !!st?.roles?.includes(note.role)) && (!note.model || !!st?.models?.[note.model]) && visitHas('roles', note.role) && visitModel && visitHas('editors', note.editor);
+  // A model that spent no tokens is not kept in the visit (see compactBoard), so only the column's list says it was noted.
+  return (!note.role || !!st?.roles?.includes(note.role)) && (!note.model || !!st?.models?.[note.model]) && visitHas('roles', note.role) && visitHas('editors', note.editor);
 }
 
 /** Notes a role that worked, a model used (without tokens) or the editor, in the card's current column and visit. Not an update either. */
@@ -406,8 +453,15 @@ export function deleteCard(project: string, id: string): void {
   });
 }
 
+/** A card of the board, or of the archive when it was archived. */
 export function getCard(project: string, id: string): Card {
-  return find(readBoard(project), id);
+  const board = readBoard(project);
+  const key = String(id).trim().toLowerCase();
+  if (!board.cards.some((c) => c.id.toLowerCase() === key)) {
+    const old = readArchive(project).find((c) => c.id.toLowerCase() === key);
+    if (old) return old;
+  }
+  return find(board, id);
 }
 
 /** The open card an editor session is working on, if any. */

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import type { TeamSizes } from './measure.js';
 import { dirname, join, relative } from 'node:path';
 import { type PathCtx, hostCtx } from './pathmap.js';
 import { CLI_PATH } from './paths.js';
@@ -18,6 +19,8 @@ export interface Change {
 /** Collects what init/sync did, with paths relative to the project. */
 export class Changes {
   list: Change[] = [];
+  /** Set by `sync`: what the team text costs in bytes and estimated tokens. */
+  sizes?: TeamSizes;
   constructor(readonly project: string) {}
   add(file: string, result: WriteResult, note?: string) {
     const rel = relative(this.project, file);

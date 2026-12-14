@@ -36,7 +36,12 @@ Write the design on the card (`board_comment`) and, when it is long, in a file u
 - When the spec is complete, say so on the card and hand it to `dev`.
 
 ## Model level
-This role decides how people will use the product, so it does best with a strong reasoning model. If the recommended level is not callable, the Product Designer scales down (`strong` → `balanced` → `light` → session default) and still runs this role. If only other models are available, go ahead anyway.
+
+Recommended model: balanced. Fallback rules: see TEAM.md.
+
+## Your reply
+
+Max 8 lines: the card id and the result. Details go in `board_comment`.
 
 ## Team context
 

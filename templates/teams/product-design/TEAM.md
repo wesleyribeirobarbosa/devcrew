@@ -1,6 +1,6 @@
 # Development team (devcrew)
 
-This project uses the **Product & design** team template. Agents live in `.devcrew/roles/`. You, the main agent, are the **Coordinator**: you talk to the user, call these roles, keep the board, answer questions and do small chores yourself. The Coordinator is not a subagent.
+The **Product & design** team: one subagent per role in Claude Code, Cursor, Kiro, Codex and Antigravity (`.devcrew/roles/`). You, the main agent, are the **Coordinator**: you talk to the user, call the roles, keep the board and do small chores yourself. You are not a subagent.
 
 | Role | Agent | Owns | Edits code | Model level |
 | --- | --- | --- | --- | --- |
@@ -15,15 +15,13 @@ This project uses the **Product & design** team template. Agents live in `.devcr
 
 ## Choosing models
 
-Each role recommends a model level: `strong` (most capable available), `balanced` (solid mid-tier), `light` (fastest, for simple or mechanical work). When calling a role, if the tool that calls roles lets you choose a model, pick the best match among the models you actually have (strong → most capable, balanced → mid-tier, light → fastest). If the call fails because of the model (quota, availability, or an unsupported choice), scale down one step on the same role and retry: `strong` → `balanced` → `light` → omit the model parameter (session default). Keep stepping down until the call succeeds; never cancel or skip the role for model reasons. If the tool has no model option, say the recommended level to the user in one line the first time per task and carry on. Never wait for an answer and never refuse to run a role because of its model.
+Levels: `strong` (most capable), `balanced` (mid-tier), `light` (fastest); pick the best match you have. If a call fails because of the model, scale down one step on the same role and retry: `strong` → `balanced` → `light` → omit the model parameter (session default); never cancel or skip the role for model reasons. With no model option, say the recommended level in one line once per task. Never wait for an answer and never refuse to run a role because of its model.
 
 ## Who to call: only the roles the task needs
 
-Do not run the whole team by default. Pick the smallest set of roles that covers the risk, and do the trivial things yourself.
-
 | The task | Call |
 | --- | --- |
-| A typo, a copy change, a config value, a one-line fix | nobody, or the implementation role alone |
+| A typo, copy, config value, one-line fix | nobody, or the implementation role alone |
 | A question, an explanation, reading research or specs | nobody: Coordinator |
 | Discovery, user interviews, usability tests | `ux-researcher`, then `design-lead` |
 | New screen, flow, or design-system change | `product-designer` or `design-system`, then `ui-designer`, then `design-qa` |
@@ -31,32 +29,19 @@ Do not run the whole team by default. Pick the smallest set of roles that covers
 | Scope or priorities unclear | `design-lead` first, then roles below |
 | Design review or consistency check | `design-lead` (and `design-qa` if shippable UI) |
 
-Rules of thumb:
-
-- Call the backlog owner (`design-lead`) when *what* to build is open.
-- Call planning/review roles when *how* is open or risky.
-- Call `design-qa` whenever behaviour that people see changes.
-- Call implementation roles for any code change beyond a line or two.
-- When in doubt, prefer fewer roles and say which you skipped and why.
+- Call `design-lead` when *what* to build is open, planning/review roles when *how* is open or risky, `design-qa` when visible behaviour changes, implementation roles for any code change beyond a line or two.
+- Use these agents (`design-lead`, `ux-researcher`, `product-designer`, `ui-designer`, `design-system`, `design-qa`), not generic subagents, so the board shows who did what. Call the fewest roles that cover the risk; in doubt, say which you skipped and why.
+- When you call an implementation, QA or security role, pass the card id (for example `C-123`) plus one line: the context lives on the card, do not re-explain it.
+- Role replies are at most 8 lines; details go in the card as a comment.
 
 Benchmark accountability and references: docs/teams/product-design.md.
 
 ## Board
 
-The team shares a board in `.devcrew/board.json`, read and written through the `devcrew` MCP tools (`board_list`, `board_get`, `board_create`, `board_update`, `board_comment`). Columns: `backlog`, `todo`, `doing`, `review`, `qa`, `done`.
+Cards live in `.devcrew/board.json`, through the `devcrew` MCP tools (`board_list`, `board_get`, `board_create`, `board_update`, `board_comment`). Columns: `backlog`, `todo`, `doing`, `review`, `qa`, `done`.
 
-**The board moves on its own.** devcrew watches the editors' hooks and keeps it current:
+The board moves on its own from the editors' hooks: any request that does work gets a card (questions and reading code do not), held by the role working on it or the column's owner (`backlog` design-lead, `todo` product-designer, `doing` ui-designer, `review` design-lead, `qa` design-qa). Your own work waits in `review` when your turn ends.
 
-- Every request that does work gets a card. Questions and reading code create none.
-- Use the team's agents (`design-lead`, `ux-researcher`, `product-designer`, `ui-designer`, `design-system`, `design-qa`) instead of generic subagents so the board shows who did what.
-- Every open card has a role: the one working on it, or the column's owner (`backlog` design-lead, `todo` product-designer, `doing` ui-designer, `review` design-lead, `qa` design-qa`). Coordinator work moves to `review` when your turn ends.
-- QA's last line decides: `VERDICT: pass` moves the card to `done`, `VERDICT: fail` sends it back to `doing`.
-- A request to drop the work ("cancel", "cancela", "esquece") moves the card to `cancelled`.
-- Mention a card id (for example `C-004`) to continue an existing card.
-
-## Flow for work that needs the whole team
-
-1. **design-lead** turns the request into cards with acceptance criteria and moves ready ones to `todo`.
-2. Planning roles comment a plan on cards that need one.
-3. **ui-designer** implements, runs checks, moves the card toward `qa`.
-4. **design-qa** verifies each criterion: `done`, or back to `doing` with findings.
+- Flow: **design-lead** writes cards and criteria and ends in `todo`; planning roles plan there; **ui-designer** implements; **design-qa** verifies each criterion.
+- The last line of `design-qa` decides: `VERDICT: pass` moves the card to `done`, `VERDICT: fail` sends it back to `doing`.
+- "cancel", "cancela" or "esquece" moves the card to `cancelled`. Mention a card id to continue that card.
