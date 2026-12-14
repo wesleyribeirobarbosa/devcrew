@@ -25,7 +25,18 @@ const NEW_STATUS: Record<string, Column> = { po: 'backlog', 'tech-lead': 'todo',
 /** Editors' own subagents that only look around (no card for them): Explore, Plan, Kiro's context-gatherer… */
 const LOOKING = /explore|context|gather|guide|plan|search|research|statusline/i;
 
-export const CANCEL_WORDS = /\b(cancel(a|ar|e|led)?|esquece|deixa (pra|para) l[aá]|desist[ea]|abort(a|ar)?|para tudo|n[aã]o precisa mais|drop it|never ?mind|forget it)\b/i;
+export const CANCEL_WORDS = /\b(cancel(a|ar|e|led)?|esquece|deixa (pra|para) l[aá]|desist[ea]|para tudo|n[aã]o precisa mais|never ?mind)\b/i;
+
+/** Longest prompt still read as "drop it": longer text is a report or a brief, not a cancel order. */
+const CANCEL_MAX_CHARS = 160;
+/** Prompt-like messages that are not typed by the user: subagent hand-backs, task and system notices. */
+const NOT_USER_TEXT = /^\s*<(agent-message|task-notification|system-reminder)|\[Subagent hand-back\]/i;
+
+/** True only for a short prompt typed by the user that asks to drop the work. */
+export function isCancelRequest(text: string): boolean {
+  const t = text.trim();
+  return t.length <= CANCEL_MAX_CHARS && !NOT_USER_TEXT.test(t) && CANCEL_WORDS.test(t);
+}
 
 export { verdict };
 /** The verdict of a finished role: read by normalize from its full reply, else from the detail. */
@@ -251,7 +262,7 @@ export class AutoBoard {
     switch (e.kind) {
       case 'prompt': {
         const open = current();
-        if (open && CANCEL_WORDS.test(e.detail ?? e.title)) {
+        if (open && isCancelRequest(e.detail ?? e.title)) {
           updateCard(project, open.id, { status: 'cancelled' }, 'human', `cancelled: "${clip(e.detail ?? e.title, 120)}"`);
           return;
         }

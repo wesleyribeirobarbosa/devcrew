@@ -98,6 +98,15 @@ describe('automatic board', () => {
     expect(getCard(project, 'C-001').status).toBe('cancelled');
   });
 
+  it('does not cancel on cancel words inside a subagent hand-back or a long report', () => {
+    prompt('Add online leaderboards');
+    start('dev');
+    prompt('<agent-message from="dev" [Subagent hand-back]>triggers are reverted on abort; cancel the timer</agent-message>');
+    prompt(`Done. ${'Details of the change. '.repeat(12)} We can cancel the old path later.`);
+    prompt('please abort the retry loop in the client');
+    expect(getCard(project, 'C-001').status).not.toBe('cancelled');
+  });
+
   it('picks up an existing card mentioned in the prompt', () => {
     prompt('Work on the jump');
     start('dev');
