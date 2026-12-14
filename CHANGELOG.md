@@ -4,6 +4,42 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-13
+
+Token savings release: devcrew now organises the work **and** trims what it makes agents read. Sizes are bytes; tokens are estimated as bytes / 4.
+
+**Fixed**
+- **Auto-board:** a subagent hand-back (or any long text) containing a word like `abort` no longer cancels the open card (#6). Only short prompts (≤160 chars) typed by the user cancel; `<agent-message>`, `[Subagent hand-back]`, task notifications and system reminders are ignored; `abort`, `drop it` and `forget it` left the cancel words.
+
+**Token savings (before → after)**
+
+| Item | Before | After | Saved |
+| --- | --- | --- | --- |
+| `TEAM.md` (loaded every session in Claude Code) | 6,893 B (~1,723 tok) | 4,086 B (~1,022 tok) | −41% (~700 tok) |
+| `AGENTS.md` (Codex, Antigravity) | 7,014 B | 4,207 B | −40% |
+| Kiro steering / Cursor rule | 6,996 B / ~7,065 B | 4,189 B / 4,258 B | −40% |
+| Role files (all seven) | 17,060 B | 15,660 B | −8% |
+| MCP tool schemas (`tools/list`) | 5,086 B | 3,904 B | −23% |
+| `board_get`, largest card (C-012) | 24,073 B | 599 B | −97% |
+| `board_get`, median of 22 cards | 3,755 B | 380 B | −90% |
+| `board_list`, 22 cards (1 open) | 5,162 B | 246 B | −95% |
+| `board_create` reply | 961 B | ~140 B | −85% |
+| `team_roles` reply | ~2.6 KB | 561 B | −78% |
+
+Measured on this repo's own board and in a throw-away project (`init`, then a JSON-RPC client against `devcrew mcp`). Not measured: the effect of shorter role replies or of passing card ids instead of re-explaining, and real editor sessions.
+
+**Changed (MCP, behaviour)**
+- `board_get` returns the card plus its last 5 comments; `full: true` returns everything (history, stages, tokens, session). It also finds archived cards.
+- `board_list` hides `done`/`cancelled` by default and takes `limit` (50), `assignee`, `all` and a list for `status`. It always returns `{ cards, note? }` (was a bare array): clients that read the array must read `cards`.
+- `board_create` returns a card summary; `team_roles` is compact (`full: true` adds titles and descriptions).
+- Tool descriptions and schemas are shorter.
+
+**Changed (team text)**
+- `TEAM.md` and every team template trimmed, with two new rules: hand over work with the card id plus one line, and roles reply in at most 8 lines (details go in `board_comment`). The repeated "Model level" paragraph is now one line per role. `qa` defaults to `balanced` (`strong` only for ambiguous bugs, releases and sensitive areas).
+- **Board size:** history no longer stores zero-token models, notes are cut at 300 chars, and `done`/`cancelled` cards untouched for 30 days move to `.devcrew/archive.json`.
+- **Measuring:** `devcrew sync` prints the size of the team text, the generated rules and the roles, and warns when an editor may load the same text twice. `DEVCREW_MCP_STATS=1` logs the bytes each MCP call returns.
+- **Maintenance:** IDE doc watch now runs weekly, reports only new deprecation snippets and opens no issue while one is open.
+
 ## [0.14.2] - 2026-12-10
 
 - **CI:** release test updated for multi-template README wording (same docs as 0.14.1).
