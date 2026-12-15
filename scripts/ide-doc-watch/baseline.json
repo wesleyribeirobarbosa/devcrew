@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-13T14:00:52.320Z",
+  "updatedAt": "2026-12-15T11:06:26.090Z",
   "sources": {
     "cursor-hooks": {
       "snippetKeys": [],
@@ -25,9 +25,9 @@
         "dba35fa75e1a",
         "ea6ba93005bb"
       ],
-      "sha256": "391e4bd106d2fe82ac15e6cd67d122c83007a04bd563bdade862cccc92523597",
+      "sha256": "17eda85e0d67d0b94369116dc262379b604a243f6cb5c049fa0aa62424b93ff6",
       "url": "https://code.claude.com/docs/en/hooks",
-      "fetchedAt": "2026-12-13T14:00:51.186Z",
+      "fetchedAt": "2026-12-15T11:06:26.997Z",
       "required": {
         "SubagentStart": true,
         "SubagentStop": true,
@@ -39,13 +39,13 @@
         "Notification": true,
         "agent_type": true
       },
-      "textLength": 1387900
+      "textLength": 1388033
     },
     "kiro-hooks": {
       "snippetKeys": [],
-      "sha256": "ac913a15f6cd5010fb2d093341e8f2365563db3567d9c1cdf7a7b7a24f6e32d3",
+      "sha256": "bdc775cf4c30394c480389ec69ddf0cbec620b2b23450163e2fe8c864c64eb1f",
       "url": "https://kiro.dev/docs/hooks/types/",
-      "fetchedAt": "2026-12-13T14:00:51.728Z",
+      "fetchedAt": "2026-12-15T11:06:27.232Z",
       "required": {
         "PreToolUse": true,
         "PostToolUse": true,
@@ -63,9 +63,9 @@
       "snippetKeys": [
         "eac436600f82"
       ],
-      "sha256": "4495d9c475945c1d04495be8df5759c73a30fa205b5f6c1ce1ff839c8194f015",
+      "sha256": "81447818fb12739684b8f2ab7a53867bbc49432a21f7b3c39dfd53f4e4bc8c17",
       "url": "https://learn.chatgpt.com/docs/hooks",
-      "fetchedAt": "2026-12-13T14:00:51.915Z",
+      "fetchedAt": "2026-12-15T11:06:27.347Z",
       "required": {
         "hooks.json": true,
         "SubagentStart": true,
@@ -78,13 +78,13 @@
         "agent_id": true,
         "trusted": true
       },
-      "textLength": 53756
+      "textLength": 54051
     },
     "antigravity-hooks": {
       "snippetKeys": [],
-      "sha256": "aa9bf0e044856043256826d798d82de1f6ced65c1225d250dd98945ec5b0b02e",
+      "sha256": "844b3468bb6f2e8a547e84e1d835bd8b5aaf2db83e64879e847722f6f6931529",
       "url": "https://antigravity.google/docs/hooks/",
-      "fetchedAt": "2026-12-13T14:00:52.286Z",
+      "fetchedAt": "2026-12-15T11:06:27.532Z",
       "required": {
         "hooks.json": true,
         "SessionStart": true,
@@ -94,7 +94,7 @@
         ".agents/hooks.json": true,
         "invoke_subagent": true
       },
-      "textLength": 27702
+      "textLength": 29264
     }
   }
 }
