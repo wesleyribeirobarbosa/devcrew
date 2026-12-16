@@ -25,7 +25,7 @@ const NEW_STATUS: Record<string, Column> = { po: 'backlog', 'tech-lead': 'todo',
 /** Editors' own subagents that only look around (no card for them): Explore, Plan, Kiro's context-gatherer… */
 const LOOKING = /explore|context|gather|guide|plan|search|research|statusline/i;
 
-export const CANCEL_WORDS = /\b(cancel(a|ar|e|led)?|esquece|deixa (pra|para) l[aá]|desist[ea]|para tudo|n[aã]o precisa mais|never ?mind)\b/i;
+export const CANCEL_WORDS = /(?<![\p{L}\p{N}_])(cancel(a|ar|e|led)?|esquece|deixa (pra|para) l[aá]|desist[ea]|para tudo|n[aã]o precisa mais|never ?mind)(?![\p{L}\p{N}_])/iu;
 
 /** Longest prompt still read as "drop it": longer text is a report or a brief, not a cancel order. */
 const CANCEL_MAX_CHARS = 160;

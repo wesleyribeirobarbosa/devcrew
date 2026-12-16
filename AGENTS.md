@@ -37,8 +37,10 @@ Levels: `strong` (most capable), `balanced` (mid-tier), `light` (fastest); pick 
 - `qa` only when visible behaviour changes, not for refactors covered by tests, docs or tooling.
 - `dev` never designs a screen on the fly. Use these agents, not generic subagents, so the board shows who did what.
 - Call the fewest roles that cover the risk; in doubt, say which you skipped and why.
-- When you call `dev`, `qa` or `security`, pass the card id (for example `C-123`) plus one line: the context lives on the card, do not re-explain it.
-- Role replies are at most 8 lines; details go in the card as a comment.
+- When you call a role, pass the card id (for example `C-123`), one line of context and a file allowlist (or "no list: explore"): the rest lives on the card.
+- Role replies are at most 8 lines; details go in the card as a comment. `qa`, `security` and `tech-lead` reviews add a findings table and end with `VERDICT:`.
+- Batch fixes: one `dev` pass and one review pass, not a round per finding. Reviews cover files changed since the last one.
+- With no commits, `isolation: "worktree"` fails: run in place and say so; never commit for the user.
 
 ## Board
 
@@ -49,4 +51,5 @@ The board moves on its own from the editors' hooks: any request that does work g
 - Flow: `po` writes cards and criteria and ends in `todo`; `tech-lead` plans there; `dev` implements in `doing`, then `review`/`qa`; `security` reviews sensitive changes; `qa` verifies each criterion.
 - The last line of `qa` or `security` decides: `VERDICT: pass` moves the card on (`qa`: `done`), `VERDICT: fail` sends it back to `doing`.
 - "cancel", "cancela" or "esquece" moves the card to `cancelled`. Mention a card id to continue that card.
+- If the `board_*` tools are not available to you, return the findings in the summary table and the Coordinator records them on the card.
 <!-- devcrew:end -->

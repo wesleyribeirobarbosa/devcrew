@@ -61,7 +61,7 @@ describe('init and sync', () => {
     expect(read(join(p, 'CLAUDE.md'))).toBe(once.claudeMd);
 
     const settings = json(join(p, '.claude/settings.json'));
-    expect(settings.permissions.allow).toEqual(['Bash(npm test)']);
+    expect(settings.permissions.allow).toEqual(['Bash(npm test)', 'mcp__devcrew']);
     const post = settings.hooks.PostToolUse.flatMap((g: any) => g.hooks.map((h: any) => h.command));
     expect(post).toContain('npm run lint');
     expect(post.filter((c: string) => c.includes('.devcrew/hook.mjs'))).toHaveLength(1);
@@ -151,7 +151,7 @@ describe('init and sync', () => {
     const after = ['.claude', '.cursor', '.kiro'].flatMap((d) => files(join(p, d)).map((f) => `${d}/${f}`));
     for (const f of before) expect(after).toContain(f);
     const settings = json(join(p, '.claude/settings.json'));
-    expect(settings.permissions).toEqual({ allow: ['Bash(npm test)'] });
+    expect(settings.permissions).toEqual({ allow: ['Bash(npm test)', 'mcp__devcrew'] });
     expect(settings.hooks.Stop.some((g: any) => g.hooks.some((h: any) => h.command === 'say done'))).toBe(true);
     expect(json(join(p, '.kiro/settings/mcp.json')).mcpServers.github).toEqual({ command: 'gh-mcp' });
     expect(json(join(p, '.cursor/mcp.json')).mcpServers.db).toEqual({ command: 'db-mcp' });

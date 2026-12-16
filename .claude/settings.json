@@ -123,5 +123,10 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "allow": [
+      "mcp__devcrew"
+    ]
   }
 }

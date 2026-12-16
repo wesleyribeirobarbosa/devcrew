@@ -78,6 +78,7 @@ function report(changes: Changes, text = { none: 'Everything is up to date.', sk
   if (changes.list.every((c) => c.result === 'unchanged' && !c.note)) console.log(`  ${text.none}`);
   const skipped = changes.list.filter((c) => c.result === 'skipped').length;
   if (skipped) console.log(`\n  ${skipped} file(s) skipped. ${text.skipped}`);
+  for (const i of changes.info) console.log(`  ${i}`);
   for (const w of takeRoleWarnings()) console.log(`  ! ${w}`);
   if (changes.sizes) for (const line of formatSizes(changes.sizes)) console.log(`  ${line}`);
 }

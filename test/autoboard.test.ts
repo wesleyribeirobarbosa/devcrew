@@ -107,6 +107,21 @@ describe('automatic board', () => {
     expect(getCard(project, 'C-001').status).not.toBe('cancelled');
   });
 
+  it('cancels on a Portuguese cancel phrase that ends in an accented letter', () => {
+    prompt('Add online leaderboards');
+    start('dev');
+    prompt('deixa pra lá');
+    expect(getCard(project, 'C-001').status).toBe('cancelled');
+  });
+
+  it('does not cancel when a cancel word is only part of a longer word', () => {
+    prompt('Add online leaderboards');
+    start('dev');
+    prompt('cancelamento de pedidos');
+    prompt('esquecemos o logo');
+    expect(getCard(project, 'C-001').status).not.toBe('cancelled');
+  });
+
   it('picks up an existing card mentioned in the prompt', () => {
     prompt('Work on the jump');
     start('dev');

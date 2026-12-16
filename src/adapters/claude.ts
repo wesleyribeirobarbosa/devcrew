@@ -61,9 +61,47 @@ export function removeClaudeHooks(settings: any) {
   if (!Object.keys(settings.hooks).length) delete settings.hooks;
 }
 
+/** The Claude Code permission rule that covers every tool of the devcrew MCP server (the `board_*` ones). */
+export const MCP_ALLOW = 'mcp__devcrew';
+
+const rules = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const coversDevcrew = (r: string) => r === MCP_ALLOW || r.startsWith(`${MCP_ALLOW}__`);
+
+/**
+ * Pre-approves the devcrew MCP tools in `permissions.allow`, so background subagents (which cannot ask)
+ * can use the board. A rule the user put in `deny` or `ask` wins: nothing is added then.
+ * Returns what happened: 'added', 'present' or 'blocked'.
+ */
+export function mergeClaudePermissions(settings: any): 'added' | 'present' | 'blocked' {
+  const perms = settings.permissions;
+  if (perms && typeof perms === 'object' && !Array.isArray(perms)) {
+    if ([...rules(perms.deny), ...rules(perms.ask)].some(coversDevcrew)) return 'blocked';
+    if (rules(perms.allow).includes(MCP_ALLOW)) return 'present';
+  }
+  if (!perms || typeof perms !== 'object' || Array.isArray(perms)) settings.permissions = {};
+  if (!Array.isArray(settings.permissions.allow)) settings.permissions.allow = [];
+  settings.permissions.allow.push(MCP_ALLOW);
+  return 'added';
+}
+
+/** Removes exactly devcrew's allow entry, and `allow`/`permissions` when that leaves them empty. */
+export function removeClaudePermissions(settings: any) {
+  const perms = settings.permissions;
+  if (!perms || typeof perms !== 'object' || !Array.isArray(perms.allow)) return;
+  perms.allow = perms.allow.filter((r: unknown) => r !== MCP_ALLOW);
+  if (!perms.allow.length) delete perms.allow;
+  if (!Object.keys(perms).length) delete settings.permissions;
+}
+
 export function syncClaude(project: string, roles: Role[], mcp: McpLaunch, changes: Changes, force: boolean) {
   for (const role of roles) writeOwned(changes, join(project, '.claude', 'agents', `${role.name}.md`), claudeAgent(role), force);
-  mergeJson(changes, join(project, '.claude', 'settings.json'), (d) => mergeClaudeHooks(d));
+  const perm = { state: 'present' as ReturnType<typeof mergeClaudePermissions> };
+  mergeJson(changes, join(project, '.claude', 'settings.json'), (d) => {
+    mergeClaudeHooks(d);
+    perm.state = mergeClaudePermissions(d);
+  });
+  if (perm.state === 'added') changes.info.push('Claude Code: board tools (mcp__devcrew) pre-approved in .claude/settings.json, so background subagents can use them.');
+  else if (perm.state === 'blocked') changes.info.push('Claude Code: mcp__devcrew is in your deny/ask rules, so the board tools were not pre-approved (background subagents cannot use them).');
   mergeJson(changes, join(project, '.mcp.json'), (d) => {
     d.mcpServers ??= {};
     d.mcpServers.devcrew = { type: 'stdio', command: mcp.command, args: mcp.args };

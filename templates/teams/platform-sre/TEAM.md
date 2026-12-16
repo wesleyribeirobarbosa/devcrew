@@ -30,8 +30,10 @@ Levels: `strong` (most capable), `balanced` (mid-tier), `light` (fastest); pick 
 
 - Call `platform-pm` when *what* to build is open, planning/review roles when *how* is open or risky, `qa` when visible behaviour changes, implementation roles for any code change beyond a line or two.
 - Use these agents (`platform-pm`, `platform-engineer`, `sre`, `security`, `qa`), not generic subagents, so the board shows who did what. Call the fewest roles that cover the risk; in doubt, say which you skipped and why.
-- When you call an implementation, QA or security role, pass the card id (for example `C-123`) plus one line: the context lives on the card, do not re-explain it.
-- Role replies are at most 8 lines; details go in the card as a comment.
+- When you call a role, pass the card id (for example `C-123`), one line of context and a file allowlist (or "no list: explore"): the rest lives on the card.
+- Role replies are at most 8 lines; details go in the card as a comment. `qa` and security reviews add a findings table and end with `VERDICT:`.
+- Batch fixes: one implementation pass and one review pass, not a round per finding. Reviews cover files changed since the last one.
+- With no commits, `isolation: "worktree"` fails: run in place and say so; never commit for the user.
 
 Benchmark accountability and references: docs/teams/platform-sre.md.
 
@@ -44,3 +46,4 @@ The board moves on its own from the editors' hooks: any request that does work g
 - Flow: **platform-pm** writes cards and criteria and ends in `todo`; planning roles plan there; **platform-engineer** implements; **qa** verifies each criterion.
 - The last line of `qa` decides: `VERDICT: pass` moves the card to `done`, `VERDICT: fail` sends it back to `doing`.
 - "cancel", "cancela" or "esquece" moves the card to `cancelled`. Mention a card id to continue that card.
+- If the `board_*` tools are not available to you, return the findings in the summary table and the Coordinator records them on the card.

@@ -8,7 +8,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync,
 import { homedir } from 'node:os';
 import { join, parse, resolve } from 'node:path';
 import { geminiHooksFile, geminiSymlinked, geminiTargets, removeAgyHooks, removeGeminiMcp } from './adapters/antigravity.js';
-import { removeClaudeHooks } from './adapters/claude.js';
+import { removeClaudeHooks, removeClaudePermissions } from './adapters/claude.js';
 import { codexHome, codexHooksEmpty, removeCodexHooks } from './adapters/codex.js';
 import { cursorHome, removeCursorHooks } from './adapters/cursor.js';
 import { Changes, MARKER, isDevcrewMcpEntry, mergeJson, removeBlock, removeOwned, removeTomlBlock } from './files.js';
@@ -98,7 +98,10 @@ export function removeProject(dir) {
     removeOwned(changes, join(project, '.cursor', 'rules', 'devcrew.mdc'));
     removeOwned(changes, join(project, '.kiro', 'hooks', 'devcrew.json'));
     removeOwned(changes, join(project, '.kiro', 'steering', 'devcrew.md'));
-    unmergeJson(changes, join(project, '.claude', 'settings.json'), removeClaudeHooks);
+    unmergeJson(changes, join(project, '.claude', 'settings.json'), (d) => {
+        removeClaudeHooks(d);
+        removeClaudePermissions(d);
+    });
     unmergeJson(changes, join(project, '.cursor', 'hooks.json'), removeCursorHooks, cursorEmpty);
     unmergeJson(changes, join(project, '.codex', 'hooks.json'), removeCodexHooks, codexHooksEmpty);
     removeTomlBlock(changes, join(project, '.codex', 'config.toml'));

@@ -19,6 +19,8 @@ export interface Change {
 /** Collects what init/sync did, with paths relative to the project. */
 export class Changes {
   list: Change[] = [];
+  /** One-line notices printed after the file list. */
+  info: string[] = [];
   /** Set by `sync`: what the team text costs in bytes and estimated tokens. */
   sizes?: TeamSizes;
   constructor(readonly project: string) {}

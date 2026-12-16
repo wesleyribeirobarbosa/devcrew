@@ -160,3 +160,15 @@ describe('size measurement', () => {
     expect(measureTeam(loadRoles(p), 'team text', ['claude']).rules).toHaveLength(1);
   });
 });
+
+describe('templates: hand-back and fixed context', () => {
+  const read = (f: string) => readFileSync(new URL(`../templates/${f}`, import.meta.url), 'utf8');
+  it('keeps TEAM.md small', () => {
+    expect(Buffer.byteLength(read('TEAM.md'))).toBeLessThanOrEqual(4600);
+  });
+  it('review roles ask for a machine-readable VERDICT and the review roles keep a ledger', () => {
+    for (const r of ['security', 'qa', 'tech-lead']) expect(read(`roles/${r}.md`)).toContain('VERDICT: pass');
+    for (const r of ['security', 'qa']) expect(read(`roles/${r}.md`)).toContain('Findings ledger');
+    expect(read('roles/tech-lead.md')).toContain('OWNER DECISIONS');
+  });
+});

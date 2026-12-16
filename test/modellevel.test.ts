@@ -47,7 +47,7 @@ describe('model level', () => {
     expect(team).toContain('Never wait for an answer and never refuse to run a role because of its model');
     expect(team).toContain('pass the card id');
     expect(team).toContain('at most 8 lines');
-    expect(Buffer.byteLength(team)).toBeLessThan(4300);
+    expect(Buffer.byteLength(team)).toBeLessThan(4600);
   });
 
   it('generated agent files carry no model_level and keep model: inherit', () => {
