@@ -4,6 +4,14 @@ All notable changes to devcrew. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-16
+
+- **Claude Code: board tools for background subagents (#14).** `devcrew init`/`sync` now pre-approve the devcrew MCP server (`permissions.allow: ["mcp__devcrew"]` in `.claude/settings.json`), so `security`, `qa` and other subagents that cannot prompt for permission can use `board_*`. It merges with your own permissions, never touches `deny`/`ask` (if `mcp__devcrew` is there, it is respected and a note is printed), and `devcrew uninstall` removes only that entry. If the tools are still unavailable, roles return their findings in the summary table and the Coordinator writes them to the card.
+- **Review roles (#8, #9, #11, #12, #13).** `security`, `qa` and `tech-lead` reply in two parts: a compact summary with a findings table and a final machine-readable `VERDICT: pass|fail`, and the full detail as a `board_comment` instead of in the reply. `security` and `qa` review the files changed since the last review first and keep a "Findings ledger" on the card (open, partial, fixed) for re-reviews; `security` separates "blocks real data" from "can wait" and lists a pre-launch checklist; `qa` starts from a clean state and runs every documented command and the real entrypoints, with a "Docs vs. reality" section; `tech-lead` reviews with a rules/ADR compliance matrix and ends with an owner-decisions list; `dev` adds smoke tests for entrypoints and tests at integration boundaries.
+- **Team text (#14, #7).** `TEAM.md` (4.5 KB, still about a third smaller than 0.14) tells the Coordinator to pass the card id, one line of context and a file allowlist when calling a role, to batch fixes into one dev pass and one review pass, and to run in place when `isolation: "worktree"` fails in a repo without commits (never commit on the user's behalf).
+- **Fix:** "deixa pra lá" at the end of a prompt now cancels the open card (the word boundary failed after an accented letter); cancel words that are only part of a longer word (`cancelamento`, `esquecemos`) do not.
+- **Note:** the review-role changes add roughly 500–750 bytes to each review subagent; their effect on total token use has not been measured in real sessions.
+
 ## [0.15.0] - 2026-12-13
 
 Token savings release: devcrew now organises the work **and** trims what it makes agents read. Sizes are bytes; tokens are estimated as bytes / 4.
